@@ -23,7 +23,7 @@ import {
 } from '../../utils/pspUitbetaling'
 import { leesVerslag, leesTekstlaag, verslagFoutTekst, type VerslagLezing } from './bank/verslagLezen'
 import { modelNaam } from '../../utils/claudeScan'
-import { uploadBijlage, uploadFoutSleutel } from '../../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, bijlageUrl } from '../../utils/bijlage'
 import {
   bankVoorstellen, bankVoorstelSleutel, btwKiezerKandidaten, accijnsKiezerKandidaten, AANGIFTE_MARGE_CENT,
   type BankVoorstel, type FactuurKiezerSoort,
@@ -407,7 +407,7 @@ function BankSectie() {
     setPspVerslag({txId: tx.id, gelezen: null, bezig: true, fout: null})
     let gelezen: PspVerslag | null = null
     try {
-      const r = await fetch(`${ADDON_BASE}api/file/${encodeURIComponent(bestand)}`)
+      const r = await fetch(bijlageUrl(bestand))
       if (r.ok) gelezen = await leesTekstlaag(await r.arrayBuffer())
     } catch { gelezen = null }
     if (pspTxRef.current !== tx.id) return
@@ -1003,7 +1003,7 @@ function BankSectie() {
 
   // ── Handelingen per transactie (⋯-menu en het transactievenster) ──────────
   const heeftCreditnotas = (inkoopFacturen || []).some((f: any) => (Number(f?.totaal_bruto) || 0) < 0)
-  const verslagUrl = (tx: any): string | null => tx?.verslag?.bestand ? `${ADDON_BASE}api/file/${tx.verslag.bestand}` : null
+  const verslagUrl = (tx: any): string | null => tx?.verslag?.bestand ? bijlageUrl(tx.verslag.bestand) : null
   // Het uitbetalingsverslag bij een PSP-uitbetaling: koppelen (of een ander)
   // en openen. Een kosten­regel die nog openstaat ("factuur volgt") of een
   // automatische kostenpost kan alsnog met de factuur van de PSP verrekend worden.

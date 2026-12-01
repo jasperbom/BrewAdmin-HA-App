@@ -23,7 +23,8 @@
 // van hetzelfde bedrag mag nooit stil aan dezelfde factuur blijven hangen.
 
 import {
-  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie,
+  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie, scoreMatch,
+  type MatchKandidaat,
 } from './bank'
 import { besteMatchBinnenDatum, btwAangifteMatch, accijnsAangifteMatch } from './bankVoorstel'
 
@@ -42,6 +43,24 @@ export interface AutoKoppelResultaat {
   koppelingen: Record<string, any>
   /** Automatisch gekoppelde accijnsmaanden: op betaald met de transactiedatum. */
   accijnsBetaald: { maand: string, datum: string }[]
+}
+
+/**
+ * Noemt de transactie een ándere, al betaalde factuur sterker dan de open
+ * kandidaat? Open facturen gaan voor, maar een open factuur die alleen op het
+ * bedrag past mag het niet winnen van een betaalde factuur waarvan het nummer
+ * of de naam in de omschrijving staat: "Betaling factuur F2026-0010" van café
+ * De Kroeg hing anders stil aan de open factuur van een andere klant met
+ * toevallig hetzelfde bedrag. Geeft de betaalde factuur terug als die uniek de
+ * beste is en hoger scoort dan de open kandidaat; anders null.
+ */
+function sterkerBenoemd<T extends MatchKandidaat & { datum?: unknown }>(
+  tx: any, open: T | null, betaald: T[], bezet: Set<number>,
+): T | null {
+  if (!open) return null
+  const retro = besteMatchBinnenDatum(tx, betaald, bezet)
+  if (!retro.kandidaat) return null
+  return scoreMatch(tx, retro.kandidaat) > scoreMatch(tx, open) ? retro.kandidaat : null
 }
 
 /** De nieuwe transacties van een import automatisch koppelen (zie boven). */
@@ -90,6 +109,12 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
     if (tx.storno) return tx
     if (tx.type === 'C') {
       const open = besteMatchBinnenDatum(tx, verkoopKandidaat(openVerkoop), bezetVerkoop)
+      const benoemd = sterkerBenoemd(tx, open.kandidaat, verkoopKandidaat(verkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetVerkoop)
+      if (benoemd) {
+        koppelingen[key] = {soort: 'verkoop', factuurId: benoemd.id}
+        bezetVerkoop.add(benoemd.id)
+        return {...tx, gekoppeldFactuurId: benoemd.id, autoGematcht: true, retroGematcht: true}
+      }
       if (open.kandidaat) {
         koppelingen[key] = {soort: 'verkoop', factuurId: open.kandidaat.id}
         bezetVerkoop.add(open.kandidaat.id)
@@ -139,6 +164,12 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
       }
     } else {
       const open = besteMatchBinnenDatum(tx, inkoopKandidaat(openInkoop), bezetInkoop)
+      const benoemd = sterkerBenoemd(tx, open.kandidaat, inkoopKandidaat(inkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetInkoop)
+      if (benoemd) {
+        koppelingen[key] = {soort: 'inkoop', factuurId: benoemd.id}
+        bezetInkoop.add(benoemd.id)
+        return {...tx, gekoppeldInkoopId: benoemd.id, autoGematcht: true, retroGematcht: true}
+      }
       if (open.kandidaat) {
         koppelingen[key] = {soort: 'inkoop', factuurId: open.kandidaat.id}
         bezetInkoop.add(open.kandidaat.id)

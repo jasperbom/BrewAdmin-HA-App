@@ -200,7 +200,25 @@ DELTA_PREFIX             = '/api/delta/'
 COMMIT_MAX_KEYS          = 50
 MAIL_MAX_CONTENT         = 20 * 1024 * 1024  # 20 MB — mail + attachments
 MAIL_SECURITY_VALUES     = {'none', 'starttls', 'ssl'}
-MAIL_EMAIL_RE            = re.compile(r'^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$')
+MAIL_EMAIL_MAX           = 254  # RFC 5321: langer is geen geldig adres
+_MAIL_EMAIL_VORM         = re.compile(r'^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$')
+
+
+class _MailEmailRe:
+    """Adrestoets met een lengtegrens ervoor. De regex loopt op een adres als
+    `a@.....@` kwadratisch terug en houdt daarbij de hele server vast (GIL):
+    48.000 tekens = tientallen seconden, een megabyte = uren. Dat kon met één
+    verzoek aan /api/mail/send, en zonder account met een From-kop in een mail
+    aan het factuurpostvak."""
+
+    @staticmethod
+    def match(adres):
+        if not isinstance(adres, str) or len(adres) > MAIL_EMAIL_MAX:
+            return None
+        return _MAIL_EMAIL_VORM.match(adres)
+
+
+MAIL_EMAIL_RE            = _MailEmailRe
 
 # Whitelist van toegestane HA service-calls. Houdt de attack-surface klein:
 # alleen schrijfacties die de UI expliciet aanbiedt zijn toegestaan. Voeg een
@@ -463,8 +481,18 @@ def _is_private_url(url: str) -> bool:
     return False
 
 
+# Namen die nooit een data-key mogen zijn. `brewadmin_sessies` is de naam van
+# het sessiebestand van de directe-toegangspoort: stond die naam als key in de
+# database, dan maakte de opstartreparatie er echte sessies van — een rol die
+# mag schrijven kon zo een sessie voor een beheerder klaarzetten. `options` is
+# het bestand van de Supervisor. Geldt voor elke weg (data, commit, delta,
+# restore), want ze lopen allemaal langs `_valid_key`.
+_GERESERVEERDE_KEYS = frozenset(('brewadmin_sessies', 'options'))
+
+
 def _valid_key(key: str) -> bool:
-    return bool(key) and all(c.isalnum() or c == '_' for c in key)
+    return (bool(key) and all(c.isalnum() or c == '_' for c in key)
+            and key not in _GERESERVEERDE_KEYS)
 
 
 def _valid_upload_filename(name: str) -> bool:
@@ -1916,7 +1944,7 @@ def _schrijf_key(conn: sqlite3.Connection, key: str, waarde) -> tuple[str, int]:
         for seq, el in enumerate(waarde):
             rid = None
             if isinstance(el, dict) and el.get('id') is not None:
-                rid = str(el['id'])
+                rid = _record_id_tekst(el['id'])
             rows.append((key, seq, rid, _json_compact(el)))
         conn.executemany(
             'INSERT INTO records(key, seq, record_id, data) VALUES(?,?,?,?)', rows)
@@ -2202,6 +2230,21 @@ _APPEND_ONLY = (
 )
 
 
+def _record_id_tekst(rid):
+    """De id zoals de app hem ziet. `1`, `1.0` en `1e0` zijn in Python drie
+    verschillende teksten, maar in de browser één en hetzelfde getal: zonder
+    deze stap kwam er een tweede record met "id 1" naast het origineel, en zat
+    de key daarna op slot (de app stuurt beide als `1` terug)."""
+    if rid is None:
+        return None
+    if isinstance(rid, bool):
+        return str(rid)
+    if isinstance(rid, float) and rid == rid and rid not in (float('inf'), float('-inf')) \
+            and rid == int(rid):
+        return str(int(rid))
+    return str(rid)
+
+
 def _append_only_groepen(regels) -> tuple[dict, list]:
     """Regels per id (zelfde normalisatie als `record_id` in _schrijf_key:
     None of str(id)) als lijst van canonieke JSON-vormen, plus de canonieke
@@ -2211,8 +2254,7 @@ def _append_only_groepen(regels) -> tuple[dict, list]:
     for r in regels:
         canon = json.dumps(r, sort_keys=True)
         if isinstance(r, dict):
-            rid = None if r.get('id') is None else str(r['id'])
-            per_id.setdefault(rid, []).append(canon)
+            per_id.setdefault(_record_id_tekst(r.get('id')), []).append(canon)
         else:
             los.append(canon)
     return per_id, los
@@ -2552,10 +2594,15 @@ def _sessies_migratiekopieen_op() -> None:
 
 
 def _sessies_repareer_migratie() -> None:
-    """Reparatie voor installaties die al door de oude migratiebug zijn geraakt:
-    daar slokte de JSON→SQLite-migratie het sessiebestand op als data-key. Zet
-    de sessies terug op schijf en haal de tokens uit de database — daar horen ze
-    niet, de data-API zou ze anders gewoon uitserveren."""
+    """Opruimen voor installaties die door de oude migratiebug zijn geraakt:
+    daar slokte de JSON→SQLite-migratie het sessiebestand op als data-key.
+    De tokens gaan uit de database en uit de migratiekopieën.
+
+    Ze worden bewust NIET teruggezet als sessies. Wat in de database staat kan
+    via de data-API geschreven zijn; er sessies van maken liet een rol met
+    schrijfrecht een sessie voor een beheerder klaarzetten (zelfgekozen token,
+    geldig na de eerstvolgende herstart). Wie door de oude bug was uitgelogd,
+    logt één keer opnieuw in."""
     stem = Path(SESSIE_BESTAND_NAAM).stem
     try:
         gelezen = _lees_key_bytes(stem)
@@ -2566,14 +2613,6 @@ def _sessies_repareer_migratie() -> None:
     if gelezen is None:
         _sessies_migratiekopieen_op()
         return
-    pad = _sessie_bestand()
-    if not pad.exists():
-        try:
-            pad.write_text(gelezen[0].decode('utf-8'), encoding='utf-8')
-            os.chmod(pad, 0o600)
-        except (OSError, UnicodeDecodeError) as exc:
-            _log('sessie', f'kon sessies niet terugzetten: {exc}',
-                 level=logging.ERROR)
     try:
         with _data_lock:
             conn = _db()
@@ -2585,7 +2624,8 @@ def _sessies_repareer_migratie() -> None:
         _log('sessie', f'kon sessietokens niet uit de database halen: {exc}',
              level=logging.ERROR)
         return
-    _log('sessie', 'sessies teruggezet uit de database (oude migratiebug)')
+    _log('sessie', 'sessietokens uit de database verwijderd (niet hersteld)',
+         level=logging.WARNING)
     _sessies_migratiekopieen_op()
 
 
@@ -7539,6 +7579,14 @@ class BrouwerijServer(http.server.ThreadingHTTPServer):
 
 class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
 
+    # Zonder tijdslimiet hield elke verbinding die niets stuurt een thread en
+    # een bestandsnummer vast, voor altijd — op de directe poort zonder login.
+    # Een paar honderd stille verbindingen legden zo ook de ingress plat. De
+    # limiet geldt per lees-/schrijfactie op de verbinding van de browser, niet
+    # voor het werk daartussen (een scan via Claude mag gerust drie minuten
+    # duren); een keep-alive-verbinding die zo lang stil is, sluit gewoon.
+    timeout = 120
+
     # ── helpers ────────────────────────────────────────────────────────────
 
     def _add_security_headers(self, html: bool = False) -> None:
@@ -7979,6 +8027,17 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 MOLLIE_PAYMENT_PATH in path or INBOX_OPHALEN_PATH in path):
             self._rol_geweigerd(rol)
             return
+
+        # Tweede slot op de schrijfroutes: alleen een echt JSON-verzoek. De
+        # app stuurt dat altijd. Een verzoek dat door een omweg op deze route
+        # belandt (een adres waarin `..` de route verlegde, een formulier op
+        # een andere site) komt als text/plain of form-data binnen en strandt
+        # hier — zo kon "bijlage verwijderen" de rollentabel leegmaken.
+        if (API_DATA_PREFIX in path or COMMIT_PATH in path or DELTA_PREFIX in path):
+            soort = (self.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+            if soort != 'application/json':
+                self._json(415, {'error': 'content-type', 'expected': 'application/json'})
+                return
 
         # Brewfather PATCH proxy (voorraad push)
         if BF_PATCH_PREFIX in path:
@@ -8883,6 +8942,12 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Length', len(inhoud))
         self.send_header('Cache-Control', 'public, max-age=3600')
         self.send_header('ETag', etag)
+        # Een SVG-logo kan script bevatten. Als <img> draait dat nooit, maar
+        # wie het adres rechtstreeks opent krijgt een document op de origin
+        # van de app (op de directe poort zelfs zonder login). `sandbox` +
+        # geen script-src: het blijft een plaatje.
+        self.send_header('Content-Security-Policy',
+                         "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         self._add_security_headers()
         self.end_headers()
         if self.command != 'HEAD':
@@ -9520,11 +9585,11 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         # daarna met een dubbel record in de opslag, verloor permanent
         # delta-ondersteuning via de teller-check verderop, en bij een
         # append-only key was die dubbel niet meer weg te krijgen.
-        upsert_ids = [str(rec['id']) for rec in upserts]
+        upsert_ids = [_record_id_tekst(rec['id']) for rec in upserts]
         if len(set(upsert_ids)) != len(upsert_ids):
             self._json(400, {'error': 'invalid delta: dubbele id in upsert'})
             return
-        if set(upsert_ids) & {str(d) for d in deletes}:
+        if set(upsert_ids) & {_record_id_tekst(d) for d in deletes}:
             self._json(400, {'error': 'invalid delta: id in upsert én delete'})
             return
         expected = self.headers.get('X-Data-Version')
@@ -9557,7 +9622,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             if key in _APPEND_ONLY:
                 # Append-only: alleen nieuwe records; wijzigen/verwijderen
                 # loopt via de volledige POST die het canonieke 422 geeft.
-                if deletes or any(str(rec['id']) in bestaand for rec in upserts):
+                if deletes or any(_record_id_tekst(rec['id']) in bestaand for rec in upserts):
                     self._json(400, {'error': 'append-only'})
                     return
             if key in _LOTCODE_KEYS:
@@ -9565,8 +9630,8 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 # code staat meestal al in een record dat hier niet meekomt.
                 huidig_rec = [(r[0], json.loads(r[1])) for r in conn.execute(
                     'SELECT record_id, data FROM records WHERE key=? ORDER BY seq', (key,))]
-                weg = {str(d) for d in deletes}
-                per_id = {str(rec['id']): rec for rec in upserts}
+                weg = {_record_id_tekst(d) for d in deletes}
+                per_id = {_record_id_tekst(rec['id']): rec for rec in upserts}
                 na = [per_id.pop(rid, rec) for rid, rec in huidig_rec if rid not in weg]
                 na.extend(per_id.values())
                 lotcode_fout = _lotcode_guard_fout(key, na, [rec for _rid, rec in huidig_rec])
@@ -9577,14 +9642,14 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 with conn:
                     for d in deletes:
                         conn.execute('DELETE FROM records WHERE key=? AND record_id=?',
-                                     (key, str(d)))
+                                     (key, _record_id_tekst(d)))
                     volgende_seq = conn.execute(
                         'SELECT COALESCE(MAX(seq), -1) + 1 FROM records WHERE key=?',
                         (key,)).fetchone()[0]
                     for rec in upserts:
-                        rid = str(rec['id'])
+                        rid = _record_id_tekst(rec['id'])
                         data_json = _json_compact(rec)
-                        if rid in bestaand and rid not in {str(d) for d in deletes}:
+                        if rid in bestaand and rid not in {_record_id_tekst(d) for d in deletes}:
                             conn.execute(
                                 'UPDATE records SET data=? WHERE key=? AND record_id=?',
                                 (data_json, key, rid))

@@ -7,6 +7,7 @@ import type { PspVerslagInfo } from '../../../utils/pspUitbetaling'
 import { voorafBlokkadeSleutel, type TeFactureren } from '../../../utils/orderFactuur'
 import { modelNaam } from '../../../utils/claudeScan'
 import { geldCent, korteDatum } from './bankTekst'
+import { bijlageUrl } from '../../../utils/bijlage'
 
 // ── Het uitbetalingsverslag bij een PSP-uitbetaling ─────────────────────────
 // De PDF van Mollie (of een andere PSP) bij deze uitbetaling: wat de app eruit
@@ -101,7 +102,7 @@ const VerslagBlok: React.FC<VerslagBlokProps> = ({
       )}
       {info && (
         <p className="text-sm text-gray-700 break-words">
-          <a href={`${ADDON_BASE}api/file/${info.bestand}`} target="_blank" rel="noopener noreferrer"
+          <a href={bijlageUrl(info.bestand)} target="_blank" rel="noopener noreferrer"
             className="t-accent-text font-medium hover:underline break-all">{info.naam || t('fct_bijlage_openen')}</a>
           {[
             referentie,

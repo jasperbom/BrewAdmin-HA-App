@@ -47,7 +47,11 @@ export const parseMT940 = (text: string): any => {
   const parseAmt = (s: string) => parseFloat(s.replace(',','.'))
   const parseDate6 = (s: string) => {
     const yy=s.slice(0,2),mm=s.slice(2,4),dd=s.slice(4,6)
-    const yr = parseInt(yy) <= (new Date().getFullYear()%100) ? '20'+yy : '19'+yy
+    // Tweecijferig jaar: alles tot en met volgend jaar is deze eeuw. Zonder
+    // dat ene jaar speling werd een valutadatum van 2 januari op een afschrift
+    // dat je op 31 december inleest "1927" — de transactie viel dan buiten
+    // elke periode en elke koppeling.
+    const yr = parseInt(yy) <= (new Date().getFullYear()%100) + 1 ? '20'+yy : '19'+yy
     return `${yr}-${mm}-${dd}`
   }
   // Parse SEPA-structured :86: field into counterparty + description

@@ -26,7 +26,7 @@ import { herbruikbareBetaallink, betaallinkRecord } from '../../utils/mollieLink
 import { htmlToPdfBase64 } from '../../utils/pdf'
 import { qrDataUrl } from '../../utils/qr'
 import { factuurMailBetaalVars } from '../../utils/factuurMail'
-import { uploadBijlage, uploadFoutSleutel } from '../../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, verwijderBijlage } from '../../utils/bijlage'
 import {
   FACTUUR_STATUS_FILTERS, INKOOP_STATUS_FILTERS, filterVerkoopFacturen, filterInkoopFacturen,
   telVerkoopStatussen, telInkoopStatussen, verkoopTotalen, inkoopTotalen, periodeGeldtVoorStatus,
@@ -407,7 +407,7 @@ function FacturenSectie() {
     // De bevestiging zit in de knop zelf (BevestigKnop in het detail).
     logAudit(auditLog, setAuditLog, {entiteit:'Inkoopfactuur', entiteit_id:id, actie:'verwijderd', omschrijving:`${f?.leverancier||''} — ${f?.factuurnummer||''}`});
     if (f?.bijlage?.bestand) {
-      fetch(`${ADDON_BASE}api/delete_upload/${f.bijlage.bestand}`, {method:'POST', body:'{}'}).catch(()=>{});
+      verwijderBijlage(f.bijlage.bestand);
     }
     setInkoopFacturen((prev: any) => prev.filter((f: any)=>f.id!==id));
     // Was dit de factuur van een PSP waarmee uitbetalingen verrekend zijn, dan

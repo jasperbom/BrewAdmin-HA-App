@@ -163,3 +163,36 @@ describe('autoKoppelImport: de rest is ongewijzigd', () => {
     expect(r.koppelingen).toEqual({})
   })
 })
+
+describe('de omschrijving noemt een andere factuur dan de open kandidaat', () => {
+  it('verkoop: de genoemde, al betaalde factuur wint van een open factuur met alleen hetzelfde bedrag', () => {
+    const verkoop = [
+      vf({ id: 10, factuurnummer: 'F2026-0010', klant_naam: 'Cafe De Kroeg', bruto: 121, status: 'betaald' }),
+      vf({ id: 20, factuurnummer: 'F2026-0020', klant_naam: 'Slijterij Jansen', bruto: 121, datum: '2026-03-05' }),
+    ]
+    const t = tx({ bedrag: 121, tegenpartij: 'Cafe De Kroeg', omschrijving: 'Betaling factuur F2026-0010' })
+    const r = autoKoppelImport([t], ctx({ verkoopFacturen: verkoop }))
+    expect(r.koppelingen[txKey(t)]).toEqual({ soort: 'verkoop', factuurId: 10 })
+    expect(r.transacties[0]).toMatchObject({ gekoppeldFactuurId: 10, autoGematcht: true, retroGematcht: true })
+  })
+  it('inkoop: idem voor een afschrijving', () => {
+    const inkoop = [
+      ikf({ id: 10, factuurnummer: 'INV-778', leverancier: 'Mouterij Dingemans', totaal_bruto: 250, status: 'betaald' }),
+      ikf({ id: 20, factuurnummer: '2026-104', leverancier: 'Hopleverancier', totaal_bruto: 250, datum: '2026-03-05' }),
+    ]
+    const t = tx({ type: 'D', bedrag: 250, tegenpartij: 'Mouterij Dingemans', omschrijving: 'INV-778' })
+    const r = autoKoppelImport([t], ctx({ inkoopFacturen: inkoop }))
+    expect(r.koppelingen[txKey(t)]).toEqual({ soort: 'inkoop', factuurId: 10 })
+  })
+  it('noemt de omschrijving niets, dan gaat de open factuur nog steeds voor', () => {
+    const verkoop = [
+      vf({ id: 10, factuurnummer: 'F2026-0010', klant_naam: 'Cafe De Kroeg', bruto: 121, status: 'betaald' }),
+      vf({ id: 20, factuurnummer: 'F2026-0020', klant_naam: 'Slijterij Jansen', bruto: 121 }),
+    ]
+    const t = tx({ bedrag: 121, tegenpartij: 'Onbekend', omschrijving: 'betaling' })
+    expect(autoKoppelImport([t], ctx({ verkoopFacturen: verkoop })).koppelingen[txKey(t)]).toEqual({ soort: 'verkoop', factuurId: 20 })
+    // En noemt hij de open factuur zelf, dan uiteraard die.
+    const t2 = tx({ bedrag: 121, tegenpartij: 'Slijterij Jansen', omschrijving: 'F2026-0020' })
+    expect(autoKoppelImport([t2], ctx({ verkoopFacturen: verkoop })).koppelingen[txKey(t2)]).toEqual({ soort: 'verkoop', factuurId: 20 })
+  })
+})

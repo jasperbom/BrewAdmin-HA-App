@@ -149,17 +149,20 @@ export const afnemerVanUitlevering = (
   bestellingen: Bestelling[] = []
 ): AfnemerGegevens | null => {
   const direct = String(u?.bestemming_naam || '').trim()
+  // De bestelling achter de uitlevering (via de pickregel). Ook als de naam al
+  // op de uitlevering staat: daar staat geen e-mailadres bij, en zonder adres
+  // valt een webshopklant zonder klantkaart buiten de waarschuwingsmail.
+  const pick = u?.id == null ? undefined : (picks || []).find(p =>
+    p.uitlevering_id === u.id || (p.uitlevering_ids || []).includes(u.id as number))
+  const viaOrder = pick ? uitBestelling((bestellingen || []).find(b => b.id === pick.bestelling_id)) : null
   if (direct) {
     return {
       naam: direct,
-      adres: String(u?.bestemming_adres || '') || undefined,
+      adres: String(u?.bestemming_adres || '') || viaOrder?.adres || undefined,
+      email: viaOrder?.email,
     }
   }
-  if (u?.id == null) return null
-  const pick = (picks || []).find(p =>
-    p.uitlevering_id === u.id || (p.uitlevering_ids || []).includes(u.id as number))
-  if (!pick) return null
-  return uitBestelling((bestellingen || []).find(b => b.id === pick.bestelling_id))
+  return viaOrder
 }
 
 /** Resolver-functie voor één traceeractie, zodat de pickregels maar één keer

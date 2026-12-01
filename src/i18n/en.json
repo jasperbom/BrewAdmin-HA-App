@@ -4162,6 +4162,7 @@
   "err_verkoop_geen_agp": "A domestic sale never ships straight from the tax warehouse. Release the beer first (button Release for sale), then pick from free stock.",
   "err_verkoop_vrij_ontoereikend": "Not enough free stock outside the tax warehouse ({beschikbaar}). Release from the tax warehouse first; then you can sell.",
   "err_verkoop_vrij_tekort": "There is not (or no longer) enough free stock outside the tax warehouse. Release first and try again.",
+  "err_verkoop_niet_vrij": "One of the selected lots is blocked or not yet released for sale (incident, failed check, quarantine or label). Choose another lot.",
   "info_verkoop_vrije_voorraad": "Sales come from free stock outside the tax warehouse. If the beer is still in the tax warehouse, release it first — that books the excise duty. The sale comes after.",
   "picking_levering_titel": "Delivery: type, destination and carrier",
   "picking_levering_uitleg": "Domestic (private and business): free stock only — if the beer is still in the tax warehouse, release it first. Export and intra-EU ship under duty suspension straight from the tax warehouse, without Dutch excise duty.",

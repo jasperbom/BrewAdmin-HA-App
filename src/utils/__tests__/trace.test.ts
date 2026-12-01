@@ -358,6 +358,22 @@ describe('afnemer via de pickketen (webshop- en handmatige orders)', () => {
     expect(afnemerVanUitlevering(eigen, picks, orders)?.naam).toBe('Afwijkend afleveradres')
   })
 
+  it('geeft het e-mailadres van de bestelling mee, ook als de naam al op de uitlevering staat', () => {
+    // Sinds de order zijn afnemer op de uitlevering zet, stond er wél een naam
+    // maar geen adres: een webshopklant zonder klantkaart viel buiten de
+    // waarschuwingsmail bij een terugroepactie.
+    const metNaam = {...zonderNaam[0], bestemming_naam: 'Café De Kroon', bestemming_adres: ''}
+    const a = afnemerVanUitlevering(metNaam, picks, orders)
+    expect(a).toEqual({naam: 'Café De Kroon', adres: 'Markt 1 1234 AB Utrecht', email: 'kroon@example.nl'})
+    // Het adres op de uitlevering gaat voor dat van de order.
+    expect(afnemerVanUitlevering({...metNaam, bestemming_adres: 'Losweg 9'}, picks, orders)?.adres).toBe('Losweg 9')
+    // Zonder order erachter: alleen wat op de uitlevering staat.
+    expect(afnemerVanUitlevering(metNaam, [], [])).toEqual({naam: 'Café De Kroon', adres: undefined, email: undefined})
+    // In de afnemerslijst: het adres komt mee, ook zonder klantkaart.
+    const r = traceTerug('L2431-B1', {...metOrder, uitleveringen: [metNaam], klanten: []})
+    expect(r.afnemers.map(x => [x.naam, x.email])).toEqual([['Café De Kroon', 'kroon@example.nl']])
+  })
+
   it('geeft niets terug zonder pickregel of zonder order', () => {
     expect(afnemerVanUitlevering(zonderNaam[0], [], orders)).toBeNull()
     expect(afnemerVanUitlevering(zonderNaam[0], picks, [])).toBeNull()

@@ -4,6 +4,67 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.63] — 2026-12-01
+
+### Veiligheidsronde: lekken dicht, geblokkeerd bier blijft binnen
+
+**Beveiliging**
+
+- Een rol die mag schrijven kon beheerder worden. Twee wegen, allebei dicht:
+  - *Via het sessiebestand.* De naam `brewadmin_sessies` was als data-key te
+    schrijven; bij de eerstvolgende herstart maakte de server er echte
+    sessies van voor de directe poort (met een zelfgekozen token, voor elke
+    gebruiker). De naam is nu op geen enkele weg een geldige key, en wat er
+    onder die naam in de database staat wordt bij het opstarten verwijderd en
+    nooit meer als sessie hersteld.
+  - *Via een bijlagenaam.* Een bestandsnaam of id uit de opslag stond kaal in
+    een API-adres. Een inkoopfactuur met de bijlage
+    `../data/gebruikers_rollen` maakte van "bijlage verwijderen" een POST
+    naar de rollentabel, uitgevoerd door de beheerder die op Verwijderen
+    klikte — daarna was iedereen beheer. Hetzelfde kon met een WooCommerce-id
+    op een artikel. Alle adressen lopen nu langs één toets
+    (`utils/apiPad.ts`: `bijlageUrl`, `verwijderBijlage`, `veiligProxyPad`),
+    en de schrijfroutes van de server nemen alleen nog een echt JSON-verzoek
+    aan (415 voor al het andere).
+- Append-only (journaal, CCP-registraties): een record met id `1.0` of `1e0`
+  kwam als "nieuw" naast het bestaande record met id 1. De app zag daarna
+  twee keer dezelfde id en de key zat op slot. De id wordt nu overal gelezen
+  zoals de browser hem leest.
+- Eén verzoek kon de hele server minutenlang tot uren vastzetten: de
+  adrestoets liep op een lang, vreemd e-mailadres kwadratisch terug. Dat kon
+  via *mail versturen*, en zonder account via de afzender van een mail aan
+  het factuurpostvak. Er staat nu een lengtegrens voor.
+- Een verbinding die niets stuurt hield voor altijd een thread vast (op de
+  directe poort zonder login); een paar honderd legden ook de ingress plat.
+  Na twee minuten stilte sluit de server hem.
+- Een SVG-logo met script draaide dat script als iemand het adres van het
+  app-icoon rechtstreeks opende. Het icoon komt nu met `sandbox` mee.
+
+**HACCP en traceerbaarheid**
+
+- Geblokkeerd bier kon de deur nog uit via een oude reservering: de picklijst
+  reserveert bij het afdrukken, en een incident, afgekeurde controle of
+  quarantaine daarna hield het picken en afronden niet tegen. Nu wel — bij
+  reserveren, picken, afronden en in de kassa, met een eigen melding.
+- Twee incidenten op hetzelfde lot: sloot je het eerste als onterecht, dan
+  kwam het bier vrij terwijl het tweede nog openstond. De blokkade gaat nu
+  over op het open incident.
+- Terugroepactie: een afnemer kreeg geen e-mailadres mee zodra zijn naam al
+  op de uitlevering stond — dat is bij elke bestelling van de laatste tijd.
+  Webshopklanten zonder klantkaart vielen zo buiten de waarschuwingsmail. Het
+  adres komt nu altijd van de bestelling.
+
+**Bank**
+
+- Bij het inlezen kon een betaling aan de verkeerde factuur hangen: een open
+  factuur met toevallig hetzelfde bedrag won van de (al op betaald gezette)
+  factuur waarvan het nummer en de naam in de omschrijving stonden. De
+  genoemde factuur gaat nu voor.
+- Een valutadatum in het volgende jaar (afschrift van 31 december, ingelezen
+  vóór de jaarwissel) werd 1927 in plaats van 2027.
+
+---
+
 ## [1.13.62] — 2026-11-25
 
 ### Nalopen: leesbaar, aanklikbaar, één stijl

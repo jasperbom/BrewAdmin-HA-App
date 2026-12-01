@@ -14,7 +14,7 @@ import { verkoopUitAgpToegestaan, uitTeSlaan, bouwUitslagBoekingen, uitslagDatum
 import { bouwVerkoopUitleveringen, orderUitgeleverd, pickZonderUitlevering, bouwPickTerugdraaiing, PickTerugdraaiing } from '../utils/uitlevering'
 import { agpGereserveerdPerAfvulling } from '../utils/kassa'
 import { beschikbaarVoorAfvulling as beschikbaarNaPicks, beschikbaarPerLocatieNaPicks, beschikbaarBuitenAgpNaPicks } from '../utils/beschikbaarheid'
-import { verkoopbareAfvullingen } from '../utils/haccp'
+import { verkoopbareAfvullingen, afvullingVerkoopbaar } from '../utils/haccp'
 import UitslagModal from '../components/UitslagModal'
 import Btn from '../components/ui/Btn'
 import Inp from '../components/ui/Inp'
@@ -944,6 +944,16 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
         }
       }
     }
+    // Bier dat niet verkocht mag worden (geblokkeerd, quarantaine, etiket
+    // volgt) wordt ook niet gereserveerd. De kiezer toont zo'n lot niet, maar
+    // een pick van de picklijst kan ouder zijn dan de blokkade.
+    for (const picks of Object.values(draftPicks)) {
+      for (const p of picks as any[]) {
+        if (!p.aantal || p.aantal <= 0) continue
+        const afvItem = (av||[]).find((a: any) => a.id === p.afvulling_id)
+        if (afvItem && !afvullingVerkoopbaar(afvItem)) { setPickFout(t('err_verkoop_niet_vrij')); return }
+      }
+    }
     // Valideer voorraad per afvulling voordat picks opgeslagen worden
     const pickTotals: Record<number, number> = {}
     for (const picks of Object.values(draftPicks)) {
@@ -1020,8 +1030,9 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
       // Bij volledige picking ontstaan direct de uitleveringen: het bier
       // verlaat de vrije voorraad. Accijns ontstaat hier niet — die is bij het
       // uitslaan uit de AGP al geboekt (export/intra-EU: onder schorsing).
-      const {uitleveringen: nieuweUitleveringen, pickResult, tekort} =
+      const {uitleveringen: nieuweUitleveringen, pickResult, tekort, nietVrij} =
         bouwVerkoopRecords(newPicks, uitleveringForm)
+      if (nietVrij.length) { setPickFout(t('err_verkoop_niet_vrij')); return }
       if (tekort > 0) { setPickFout(t('err_verkoop_vrij_tekort')); return }
 
       const picksWithIds = newPicks.map((p: any) => {
@@ -1280,6 +1291,9 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     let pickResult: Record<number, {uitlevering_ids: number[], accijns_ids: number[]}> = {}
     if (picksZonderRecords.length > 0) {
       const built = bouwVerkoopRecords(picksZonderRecords, uitleveringForm)
+      // Een gereserveerd lot dat sindsdien geblokkeerd is (incident, afgekeurde
+      // controle, quarantaine) gaat de deur niet uit: eerst een ander lot picken.
+      if (built.nietVrij.length) { setAfrondFout(t('err_verkoop_niet_vrij')); return }
       nieuweUitleveringen = built.uitleveringen
       pickResult = built.pickResult
     }

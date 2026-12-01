@@ -167,6 +167,12 @@ BrewAdmin-HA-App/
 │   │   │                   # spiegel van `_rol_uit_tabel`/`_rollen_lockout` in server.py voor het rollenbeheer
 │   │   ├── geheimen.ts     # Sentinel `__SECRET__` alleen bij een ongewijzigde bestemming (storeUrl;
 │   │   │                   # SMTP-host/-poort/-gebruiker/-beveiliging) — spiegel van `_SECRET_BESTEMMING`
+│   │   ├── apiPad.ts       # Waarden uit data in een API-adres (bestandsnaam, WooCommerce-id, HA-entiteit):
+│   │   │                   # `bijlageNaamGeldig`/`bijlagePadDeel` (spiegel van `_valid_upload_filename`),
+│   │   │                   # `veiligProxyPad`/`veiligPadDeel` (geen `.`/`..`, ook niet als `%2e`). Zet zo'n
+│   │   │                   # waarde NOOIT kaal in een adres: de browser werkt `..` weg en het verzoek komt
+│   │   │                   # op een andere route uit (zo werd "bijlage verwijderen" een POST naar de rollen).
+│   │   │                   # Bijlagen via `bijlageUrl`/`verwijderBijlage` (bijlage.ts), proxies via api.ts
 │   │   ├── bijlage.ts      # `uploadBijlage` (afboeking/vernietiging): servernaam bewaren, mislukte
 │   │   │                   # upload melden (`uploadFoutSleutel`) i.p.v. stil laten vallen
 │   │   ├── integriteitHerstel.ts # Herstel van kapotte verwijzingen uit `integriteit.ts` (Instellingen →
@@ -2000,6 +2006,19 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - Request body size: 10 MB general, 20 MB for Claude proxy
 - File upload: only `pdf`, `png`, `jpg`, `jpeg`, `gif`, `webp` allowed
 - Key validation: `^[a-zA-Z0-9_]+$` — prevents path traversal
+- Gereserveerde keynamen (`_GERESERVEERDE_KEYS`: `brewadmin_sessies`, `options`) zijn op geen enkele weg
+  een data-key. Wat er onder de sessienaam in de database staat wordt bij het opstarten verwijderd en nooit
+  als sessie hersteld — anders zet een rol met schrijfrecht een sessie voor een beheerder klaar
+- De schrijfroutes (`/api/data`, `/api/commit`, `/api/delta`) nemen alleen `Content-Type: application/json`
+  aan (415). De app stuurt dat altijd; een verzoek dat via een verlegd adres of een formulier op een andere
+  site binnenkomt niet. Niet verruimen
+- Record-id's vergelijken via `_record_id_tekst` (`1`, `1.0` en `1e0` zijn dezelfde id, zoals in de
+  browser) — in `_schrijf_key`, de delta en de append-only-controle
+- Tekst van buiten nooit ongemeten door een regex: `MAIL_EMAIL_RE` heeft een lengtegrens (254) vóór de
+  vorm-toets, want die loopt kwadratisch terug en houdt de GIL vast
+- `BrouwerijHandler.timeout` (120 s per lees-/schrijfactie op de verbinding) niet weghalen: zonder limiet
+  houdt elke stille verbinding een thread vast
+- `/api/app_icoon` serveert het logo met `Content-Security-Policy: … sandbox` (een SVG kan script bevatten)
 - SQLite-opslag (ERP 4.1): `/data/brewadmin.db` in WAL-mode met
   `synchronous=FULL`; schrijvers serialiseren onder `_data_lock`, de
   database en WAL/SHM-sidecars staan op 0600 (credentials zitten erin) —

@@ -17,6 +17,7 @@ import type { BankBetaling, InkoopStand, VerlegdInfo } from '../../../utils/fact
 import { fmt } from '../adminContext'
 import { InkoopPil } from './FactuurPil'
 import { ActieBalk, MeerKnoppen, type DetailKnop } from './DetailKnoppen'
+import { bijlageUrl } from '../../../utils/bijlage'
 
 // ── Detail van een inkoopfactuur ────────────────────────────────────────────
 // Leverancier, bedragen, de regels in het kort, de BTW-bijzonderheden
@@ -125,7 +126,7 @@ const InkoopDetail: React.FC<InkoopDetailProps> = ({
           )}
           <Rij label={t('fct_bijlage')}>
             {f.bijlage?.bestand ? (
-              <a href={`${ADDON_BASE}api/file/${f.bijlage.bestand}`} target="_blank" rel="noopener noreferrer"
+              <a href={bijlageUrl(f.bijlage.bestand)} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 t-accent-text font-medium hover:underline break-all">
                 <Icon n="paperclip" /> {f.bijlage.naam || t('fct_bijlage_openen')}
               </a>

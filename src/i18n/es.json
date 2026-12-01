@@ -4162,6 +4162,7 @@
   "err_verkoop_geen_agp": "Una venta nacional nunca sale directamente del depósito fiscal. Despacha primero la cerveza (botón Sacar para la venta) y prepara después desde el stock libre.",
   "err_verkoop_vrij_ontoereikend": "Stock libre insuficiente fuera del depósito fiscal ({beschikbaar}). Despacha primero desde el depósito fiscal; después puedes vender.",
   "err_verkoop_vrij_tekort": "No hay (o ya no hay) suficiente stock libre fuera del depósito fiscal. Despacha primero e inténtalo de nuevo.",
+  "err_verkoop_niet_vrij": "Uno de los lotes elegidos está bloqueado o aún no está liberado para la venta (incidente, control rechazado, cuarentena o etiqueta). Elige otro lote.",
   "info_verkoop_vrije_voorraad": "Las ventas salen del stock libre fuera del depósito fiscal. Si la cerveza sigue en el depósito, despáchala primero — así se registra el impuesto especial. La venta viene después.",
   "picking_levering_titel": "Entrega: tipo, destino y transportista",
   "picking_levering_uitleg": "Nacional (particular y empresa): solo desde stock libre — si la cerveza sigue en el depósito fiscal, despáchala primero. La exportación y el intra-UE salen en régimen suspensivo directamente del depósito, sin impuesto especial neerlandés.",

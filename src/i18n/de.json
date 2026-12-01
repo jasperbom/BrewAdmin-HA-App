@@ -4162,6 +4162,7 @@
   "err_verkoop_geen_agp": "Ein Inlandsverkauf geht nicht direkt aus dem Steuerlager. Bier zuerst auslagern (Schaltfläche Für Verkauf auslagern) und dann aus freiem Bestand kommissionieren.",
   "err_verkoop_vrij_ontoereikend": "Nicht genug freier Bestand außerhalb des Steuerlagers ({beschikbaar}). Zuerst aus dem Steuerlager auslagern, dann verkaufen.",
   "err_verkoop_vrij_tekort": "Es ist nicht (mehr) genug freier Bestand außerhalb des Steuerlagers vorhanden. Zuerst auslagern und erneut versuchen.",
+  "err_verkoop_niet_vrij": "Eine der gewählten Chargen ist gesperrt oder noch nicht für den Verkauf freigegeben (Vorfall, nicht bestandene Kontrolle, Quarantäne oder Etikett). Wähle eine andere Charge.",
   "info_verkoop_vrije_voorraad": "Verkauft wird aus freiem Bestand außerhalb des Steuerlagers. Liegt das Bier noch im Steuerlager, zuerst auslagern — dabei wird die Verbrauchsteuer gebucht. Der Verkauf folgt danach.",
   "picking_levering_titel": "Lieferung: Art, Bestimmung und Spediteur",
   "picking_levering_uitleg": "Inland (privat und geschäftlich): nur aus freiem Bestand — liegt das Bier noch im Steuerlager, zuerst auslagern. Export und innergemeinschaftlich gehen unter Steueraussetzung direkt aus dem Steuerlager, ohne niederländische Verbrauchsteuer.",

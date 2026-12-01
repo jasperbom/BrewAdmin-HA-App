@@ -4162,6 +4162,7 @@
   "err_verkoop_geen_agp": "Een binnenlandse verkoop gaat niet rechtstreeks uit de AGP. Sla het bier eerst uit (knop Uitslaan voor verkoop) en pick daarna uit vrije voorraad.",
   "err_verkoop_vrij_ontoereikend": "Onvoldoende vrije voorraad buiten de AGP ({beschikbaar}). Sla eerst uit de AGP uit; daarna kun je verkopen.",
   "err_verkoop_vrij_tekort": "Er ligt niet (meer) genoeg vrije voorraad buiten de AGP. Sla eerst uit en probeer het opnieuw.",
+  "err_verkoop_niet_vrij": "Een van de gekozen lots is geblokkeerd of nog niet vrijgegeven voor verkoop (incident, afgekeurde controle, quarantaine of etiket). Kies een ander lot.",
   "info_verkoop_vrije_voorraad": "Verkopen gaat uit vrije voorraad buiten de AGP. Ligt het bier nog in de AGP, sla het dan eerst uit — dan wordt de accijns geboekt. De verkoop komt daarna.",
   "picking_levering_titel": "Levering: soort, bestemming en vervoerder",
   "picking_levering_uitleg": "Binnenland (privé en zakelijk): alleen uit vrije voorraad — ligt het bier nog in de AGP, sla het dan eerst uit. Export en intra-EU gaan onder schorsing rechtstreeks uit de AGP, zonder Nederlandse accijns.",

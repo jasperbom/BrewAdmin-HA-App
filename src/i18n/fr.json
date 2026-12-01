@@ -4162,6 +4162,7 @@
   "err_verkoop_geen_agp": "Une vente nationale ne sort jamais directement de l'entrepôt fiscal. Mettez d'abord la bière à la consommation (bouton Sortir pour la vente), puis préparez depuis le stock libre.",
   "err_verkoop_vrij_ontoereikend": "Stock libre insuffisant hors entrepôt fiscal ({beschikbaar}). Sortez d'abord la bière de l'entrepôt fiscal ; ensuite vous pouvez vendre.",
   "err_verkoop_vrij_tekort": "Il n'y a pas (ou plus) assez de stock libre hors entrepôt fiscal. Mettez d'abord à la consommation et réessayez.",
+  "err_verkoop_niet_vrij": "L'un des lots choisis est bloqué ou pas encore libéré pour la vente (incident, contrôle refusé, quarantaine ou étiquette). Choisissez un autre lot.",
   "info_verkoop_vrije_voorraad": "Les ventes se font depuis le stock libre hors entrepôt fiscal. Si la bière est encore en entrepôt, mettez-la d'abord à la consommation — les accises sont alors comptabilisées. La vente vient ensuite.",
   "picking_levering_titel": "Livraison : type, destination et transporteur",
   "picking_levering_uitleg": "National (particulier et professionnel) : uniquement depuis le stock libre — si la bière est encore en entrepôt fiscal, mettez-la d'abord à la consommation. L'export et l'intra-UE partent en suspension de droits directement de l'entrepôt, sans accises néerlandaises.",
