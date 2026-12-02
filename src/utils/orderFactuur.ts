@@ -71,6 +71,12 @@ export interface OrderFactuurOpties {
   klanten?: readonly any[] | null
   verpakkingen?: readonly StatiegeldVerpakking[] | null
   statiegeldOmschrijving: (soort: StatiegeldSoort, vp: StatiegeldVerpakking) => string
+  /**
+   * De ingediende BTW-periode waarin deze webshoporder al is aangegeven
+   * (`btwPeriodeVoorOrderFactuur` in utils/btw.ts). De factuur telt dan daar
+   * en niet nog eens in de periode van zijn datum.
+   */
+  btwPeriode?: string
 }
 
 /**
@@ -111,6 +117,7 @@ export function bouwOrderFactuur(order: any, o: OrderFactuurOpties): any {
     bruto_cent: tot.bruto_cent,
     status: order.wc_betaald ? 'betaald' : 'open',
     ...(order.wc_betaald ? { betaald_datum: order.wc_betaald_datum || o.datum } : {}),
+    ...(o.btwPeriode ? { btw_periode: o.btwPeriode } : {}),
     definitief: true,
   }
 }

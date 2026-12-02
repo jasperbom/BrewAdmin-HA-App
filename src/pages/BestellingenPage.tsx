@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react'
 import { t, getLang } from '../i18n'
 import { newId, wcGet, wcPut, wcPost, volgendFactuurNummer, volgendBestelNummer } from '../utils/api'
 import { wcFoutMelding } from '../utils/wcFout'
-import { geslotenPeriodeSets, magFactuurMuteren, standaardBtwPct, artikelBtwPct } from '../utils/btw'
+import { geslotenPeriodeSets, magFactuurMuteren, standaardBtwPct, artikelBtwPct, btwPeriodeVoorOrderFactuur, type BtwPeriodeType } from '../utils/btw'
 import { orderIsGefactureerd, breweryMetTermijn } from '../utils/facturen'
 import {
   bouwOrderFactuur, btwOverzicht, voorafFactuurBlokkade, voorafBlokkadeSleutel, orderFactuurVan,
@@ -264,6 +264,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   const [showAnnuleerModal, setShowAnnuleerModal] = useState(false)
   // Standaard BTW-tarief uit de instellingen (21% tenzij anders ingesteld)
   const stdBtw = standaardBtwPct(btwInst, btwTarieven)
+  const btwPeriodeSoort: BtwPeriodeType = btwInst?.periode === 'maand' ? 'maand' : 'kwartaal'
 
   // Regelsoort van een orderregel. Oude orders (en handmatige regels van vóór
   // de merch-splitsing) hebben géén `type`: die zijn bierregels. Het hele
@@ -1314,9 +1315,13 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     // uit de live klantkaart. Betaald in WooCommerce = betaald hier; de
     // PSP-uitbetaling koppelt later gewoon aan deze factuur. Is hij al
     // vooraf gemaakt, dan blijft het bij die factuur.
+    // Zat de webshoporder al in een ingediende aangifte (betaald in het vorige
+    // kwartaal, nu pas afgehaald), dan telt de factuur in díe periode en niet
+    // nog eens in deze (utils/btw.ts).
     const verkoopFact: any = bestaandeFactuur ? null : bouwOrderFactuur(selectedOrder, {
       id: newId(verkoopFacturen||[]), nummer: factuurNummer, datum: vandaag, klanten, verpakkingen,
       statiegeldOmschrijving: statiegeldLabel,
+      btwPeriode: btwPeriodeVoorOrderFactuur(selectedOrder, vandaag, btwPeriodeSoort, btwAangiftes),
     })
     const factuurId = verkoopFact ? verkoopFact.id : bestaandeFactuur.id
 
@@ -1437,6 +1442,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
       const factuur = bouwOrderFactuur(selectedOrder, {
         id: newId(verkoopFacturen || []), nummer, datum: tod(), klanten, verpakkingen,
         statiegeldOmschrijving: statiegeldLabel,
+        btwPeriode: btwPeriodeVoorOrderFactuur(selectedOrder, tod(), btwPeriodeSoort, btwAangiftes),
       })
       // Factuur, journaal en de verwijzing op de order in dezelfde tick: de
       // client bundelt ze tot één commit.

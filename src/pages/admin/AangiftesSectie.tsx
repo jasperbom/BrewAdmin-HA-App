@@ -4,14 +4,16 @@ import { tod } from '../../utils/format'
 import { newId, wcGet } from '../../utils/api'
 import { wcFoutMelding } from '../../utils/wcFout'
 import { logAudit } from '../../utils/audit'
-import { periodeKeyLabel, getPeriodes, wcOrdersNogNietGefactureerd } from '../../utils/btw'
-import { btwAangifteBoeking, accijnsAangifteBoeking, stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
+import {
+  periodeKeyLabel, getPeriodes, wcOrdersNogNietGefactureerd, wcOrderIds, mogelijkDubbelAangegeven, ingediendVerschilCent,
+} from '../../utils/btw'
+import { btwAangifteBoeking, accijnsAangifteBoeking, stornoBoekingVoor, voegBoekingToe, verkoopFactuurBoeking } from '../../utils/journaal'
 import { accijnsMaandKey, groepeerAccijnsPerMaand, accijnsRecordsBetaald } from '../../utils/afboeking'
 import { rolMagKey } from '../../utils/rollen'
 import { centNaarEuro } from '../../utils/centen'
 import { dagNotatie } from '../../utils/periode'
 import {
-  btwPeriodeCijfers, btwJaarCijfers, btwActievePerioden, btwRijen, accijnsRijen, accijnsMaandCent,
+  btwPeriodeCijfers, btwJaarCijfers, btwActievePerioden, btwRijen, accijnsRijen, accijnsMaandCent, wcOrdersInBereik,
   sorteerRijen, telVraagtActie, betalingKandidaten, enigVoorstel, controleurOpties,
   controleBlokkade, zelfdePersoon, metBtwControle, leesAangifteDoel, actieSleutel, dagMaand,
   type AangifteRij, type AangifteSoort, type BtwCijfers, type BtwStappenBron, type ControleInvoer,
@@ -30,6 +32,7 @@ import PeriodeLijst from './aangiftes/PeriodeLijst'
 import ControleBlok from './aangiftes/ControleBlok'
 import BetalingBlok from './aangiftes/BetalingBlok'
 import BtwRubrieken from './aangiftes/BtwRubrieken'
+import MogelijkDubbel from './aangiftes/MogelijkDubbel'
 import AccijnsBoekingen from './aangiftes/AccijnsBoekingen'
 import { useRollenConfig } from './aangiftes/useRollenConfig'
 import { StappenBalk, Pil, MetVet, fmtCent, periodeTitel, vul } from './aangiftes/onderdelen'
@@ -56,7 +59,7 @@ const leegConcept = (rec: any): ControleInvoer => ({
 
 function AangiftesSectie() {
   const {
-    navDoel, gaNaarDoel, whoami, wcCreds, inkoopFacturen, verkoopFacturen, bestellingen,
+    navDoel, gaNaarDoel, whoami, wcCreds, inkoopFacturen, verkoopFacturen, setVerkoopFacturen, bestellingen,
     bat, acc, setAcc, bankKoppelingen, accijnsAangiftes, setAccijnsAangiftes, btwAangiftes, setBtwAangiftes,
     av, uit, auditLog, setAuditLog, setJournaal, bankTransacties, btwPeriodeType,
     koppelBtwBetaling, ontkoppelBtwBetaling, ontkoppelAccijnsBetaling, koppelAccijnsBetaling,
@@ -184,10 +187,16 @@ function AangiftesSectie() {
   // ── Handelingen: BTW ─────────────────────────────────────────────────────
   const markeerAangifteIngediend = (periodeKey: string, bedrag: number) => {
     const today = tod()
+    // Welke webshoporders zaten in dit bedrag? Krijgt zo'n order later zijn
+    // factuur, dan telt die in déze periode en niet nog eens in de volgende
+    // (utils/btw.ts). Zonder opgehaalde webshopverkopen is de lijst leeg — dan
+    // zat er ook geen order in het bedrag.
+    const p = periodeVan(periodeKey)
+    const wc_order_ids = p ? wcOrderIds(wcOrdersInBereik(ordersOpen, p.from, p.to)) : []
     setBtwAangiftes((prev: any[]) => {
       const zonder = (prev || []).filter((a: any) => a.periodeKey !== periodeKey)
       return [...zonder, {
-        id: newId(zonder), periodeKey, ingediend_datum: today, bedrag: Math.round(bedrag),
+        id: newId(zonder), periodeKey, ingediend_datum: today, bedrag: Math.round(bedrag), wc_order_ids,
         ...(ingelogd ? { ingediend_door: ingelogd } : {}),
       }]
     })
@@ -198,6 +207,26 @@ function AangiftesSectie() {
       voegBoekingToe(prev || [], stornoBoekingVoor(prev || [], 'btw_aangifte', periodeKey)),
       btwAangifteBoeking(periodeKey, Math.round(bedrag), `${t('lbl_btw_aangifte')} ${periodeKeyLabel(periodeKey)}`)))
     logAudit(auditLog, setAuditLog, { entiteit: 'BTW-aangifte', entiteit_id: 0, actie: 'aangemaakt', omschrijving: `Aangifte ${periodeKey} ingediend (€ ${Math.round(bedrag)})` })
+  }
+
+  // Een factuur van een webshoporder die betaald is in een al ingediende
+  // periode zonder vastgelegde orderlijst (MogelijkDubbel): de gebruiker zegt
+  // of de order toen al is aangegeven. Zo ja, dan verhuist de BTW naar die
+  // periode — storno + herboeking, want het journaal draagt de periode.
+  const zetBtwPeriodeVanFactuur = (f: any, periode: string | null) => {
+    const nieuw = periode ? { ...f, btw_periode: periode } : { ...f, btw_periode_beoordeeld: true }
+    setVerkoopFacturen((prev: any[]) => (prev || []).map((x: any) => (x.id === f.id ? nieuw : x)))
+    if (periode) {
+      setJournaal((prev: any[]) => voegBoekingToe(
+        voegBoekingToe(prev || [], stornoBoekingVoor(prev || [], 'verkoop_factuur', f.id)),
+        verkoopFactuurBoeking(nieuw)))
+    }
+    logAudit(auditLog, setAuditLog, {
+      entiteit: 'Verkoopfactuur', entiteit_id: f.id, actie: 'gewijzigd',
+      omschrijving: periode
+        ? `${f.factuurnummer || f.id}: BTW al aangegeven in ${periode}, telt daar`
+        : `${f.factuurnummer || f.id}: BTW telt in de periode van de factuurdatum (niet eerder aangegeven)`,
+    })
   }
 
   const ontkoppelAangifteIngediend = (periodeKey: string) => {
@@ -463,6 +492,18 @@ function AangiftesSectie() {
     const ingediendRec = r.soort === 'btw'
       ? (btwAangiftes || []).find((a: any) => a?.periodeKey === r.sleutel) || null
       : (r.controleRecord && (r.controleRecord.status === 'ingediend' || (r.controleRecord.status === 'betaald' && r.controleRecord.ingediend_datum)) ? r.controleRecord : null)
+    // Wijkt de herberekening af van wat er is ingediend (een order die toen
+    // meetelde is geannuleerd, een factuur is achteraf aan deze periode
+    // toegewezen)? Alleen te zeggen als de webshoporders van toen bekend zijn:
+    // opgehaald, of allemaal inmiddels gefactureerd.
+    const herberekend = r.soort === 'btw' && ingediendRec
+      ? (() => { const p = periodeVan(r.sleutel); return p ? cijfersVan(p) : null })() : null
+    const ordersBekend = wcGeladen || (Array.isArray(ingediendRec?.wc_order_ids)
+      && wcOrdersNogNietGefactureerd(ingediendRec.wc_order_ids.map((id: unknown) => ({ id })), bestellingen, verkoopFacturen).length === 0)
+    const verschilCent = herberekend && ordersBekend ? ingediendVerschilCent(herberekend.teBetalenCent, ingediendRec.bedrag) : null
+    // Facturen van webshoporders die mogelijk al in een eerdere aangifte zaten.
+    const dubbel = r.soort === 'btw' && !ingediendRec && !r.afgerond
+      ? mogelijkDubbelAangegeven(r.sleutel, { verkoopFacturen, bestellingen, btwAangiftes, periodeType: type }) : []
     // Afgerond zonder indiening (een betaling die vóór het indienen gekoppeld
     // werd): niets meer in te dienen — de oude periodekaart bood dat ook niet.
     const indienBlok = r.totNu || (r.afgerond && !ingediendRec) ? null : (
@@ -477,6 +518,13 @@ function AangiftesSectie() {
               {' · '}<span className="font-semibold tabular-nums">{fmtCent(Math.abs(r.bedragCent))}</span>
               {r.teruggave && <span className="text-gray-500"> ({t('agf_bedrag_terug')})</span>}
             </p>
+            {verschilCent !== null && herberekend && (
+              <p className="w-full text-xs text-orange-900 rounded-lg bg-orange-50 border border-orange-200 px-3 py-2">
+                {t(verschilCent > 0 ? 'agf_herberekend_meer' : 'agf_herberekend_minder')
+                  .replace('{herberekend}', fmtCent(herberekend.teBetalenCent))
+                  .replace('{verschil}', fmtCent(Math.abs(verschilCent)))}
+              </p>
+            )}
             {r.soort === 'btw' && schrijf && !r.betaling && (
               <BevestigKnop v="secondary" s="sm" vraag={t('agf_terugzetten_vraag')} onBevestig={() => ontkoppelAangifteIngediend(r.sleutel)}>
                 {t('agf_terugzetten')}
@@ -557,6 +605,10 @@ function AangiftesSectie() {
               )}
             </>
           )}
+
+          <MogelijkDubbel rijen={dubbel} magSchrijven={schrijf}
+            onAlAangegeven={(f, periode) => zetBtwPeriodeVanFactuur(f, periode)}
+            onTeltHier={f => zetBtwPeriodeVanFactuur(f, null)} />
 
           {r.soort === 'accijns' && (
             <div className="space-y-2">

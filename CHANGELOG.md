@@ -4,6 +4,31 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.64] — 2026-12-02
+
+### BTW van een webshoporder niet meer dubbel
+
+- Een webshoporder telt op zijn betaaldatum mee zolang hij geen factuur heeft.
+  Diende je het kwartaal in en rondde je de order daarna pas af (de klant
+  haalde zijn bier later op), dan kreeg de factuur de datum van afronden: de
+  BTW zat in het ingediende kwartaal én telde in het volgende nog een keer.
+- De indiening legt nu vast welke webshoporders in het bedrag zaten. Krijgt
+  zo'n order later zijn factuur (afronden, *Factuur maken*, of vanuit een
+  uitbetaling in Bank), dan telt die factuur in de periode waarin hij is
+  aangegeven en niet nog eens. Zat de order niet in een indiening — de
+  webshopverkopen waren toen niet opgehaald — dan telt de factuur gewoon op
+  zijn eigen datum.
+- Aangiftes › BTW, bij een ingediende periode: wijkt de herberekening meer dan
+  een euro af van wat er is ingediend (een order van toen is geannuleerd, of er
+  is een factuur aan die periode toegewezen), dan staat dat erbij met het
+  verschil, zodat je een suppletie kunt indienen.
+- Indieningen van vóór deze versie weten niet welke orders erin zaten. Staat er
+  in de lopende periode een factuur van een webshoporder die in zo'n periode
+  betaald is, dan vraagt het detail per factuur: *Al aangegeven in …* (de BTW
+  verhuist naar die periode) of *Telt in deze periode*.
+
+---
+
 ## [1.13.63] — 2026-12-01
 
 ### Veiligheidsronde: lekken dicht, geblokkeerd bier blijft binnen

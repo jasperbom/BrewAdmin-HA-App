@@ -5,7 +5,7 @@ import { newId, ADDON_BASE, volgendFactuurNummer } from '../../utils/api'
 import { bouwOrderFactuur, teFacturerenUitVerslag, voorafFactuurBlokkade } from '../../utils/orderFactuur'
 import { sndKoppelKandidaten } from '../../utils/sndAfdracht'
 import { logAudit } from '../../utils/audit'
-import { periodeKeyLabel, standaardBtwPct } from '../../utils/btw'
+import { periodeKeyLabel, standaardBtwPct, btwPeriodeVoorOrderFactuur } from '../../utils/btw'
 import { bouwInkoopRegels } from '../../utils/inkoopOntvangst'
 import { verkoopFactuurBoeking, inkoopFactuurBoeking, stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { inkoopRegelsMetCorrectie, toCent } from '../../utils/centen'
@@ -360,8 +360,11 @@ function BankSectie() {
         let nummer: string
         try { nummer = await volgendFactuurNummer('factuur') }
         catch { nummerFout = true; break }
+        // Zat de webshoporder al in een ingediende aangifte, dan telt de
+        // factuur in díe periode en niet nog eens in deze (utils/btw.ts).
         const f = bouwOrderFactuur(order, {id: newId(facturen), nummer, datum: tod(), klanten, verpakkingen,
-          statiegeldOmschrijving: statiegeldLabel})
+          statiegeldOmschrijving: statiegeldLabel,
+          btwPeriode: btwPeriodeVoorOrderFactuur(order, tod(), btwPeriodeType, btwAangiftes)})
         facturen = [...facturen, f]
         nieuw.push(f)
       }
