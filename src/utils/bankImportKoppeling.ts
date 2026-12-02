@@ -95,6 +95,7 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
         gekoppeldFactuurId: opgeslagen.soort === 'verkoop' ? opgeslagen.factuurId : null,
         gekoppeldInkoopId: opgeslagen.soort === 'inkoop' ? opgeslagen.factuurId : null,
         gekoppeldKapitaalId: opgeslagen.soort === 'kapitaal' ? opgeslagen.factuurId : null,
+        gekoppeldKasId: opgeslagen.soort === 'kas' ? opgeslagen.kasId : null,
         gekoppeldBtwPeriode: opgeslagen.soort === 'btw' ? opgeslagen.periodeKey : undefined,
         gekoppeldSndPeriode: opgeslagen.soort === 'snd' ? opgeslagen.periodeKey : undefined,
         gekoppeldAccijnsMaand: opgeslagen.soort === 'accijns' ? opgeslagen.maandKey : undefined,

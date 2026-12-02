@@ -232,6 +232,11 @@ class TestAppendOnly:
         assert srv._rol_mag_key('productie', 'reinigingsmiddelen')
         assert not srv._rol_mag_key('alleen_lezen', 'reinigingsmiddelen')
         # Het kalibratieregister (1.13.69): een lijst, door wie meet bij te werken.
+        # De kas: financieel, dus niet voor productie.
+        assert srv._KEY_TYPES['kas_boekingen'] == 'array'
+        assert 'kas_boekingen' in srv._FINANCIELE_KEYS
+        assert srv._rol_mag_key('boekhouding', 'kas_boekingen')
+        assert not srv._rol_mag_key('productie', 'kas_boekingen')
         assert srv._KEY_TYPES['haccp_meetmiddelen'] == 'array'
         assert 'haccp_meetmiddelen' not in srv._APPEND_ONLY
         assert srv._rol_mag_key('productie', 'haccp_meetmiddelen')

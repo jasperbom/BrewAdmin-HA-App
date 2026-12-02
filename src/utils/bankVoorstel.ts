@@ -37,6 +37,7 @@ import {
 import { isVerkoopFactuurOpen, openInkoopFacturen } from './facturen'
 import { toCent } from './centen'
 import { zoekPast } from './factuurFilter'
+import { kasKandidaatVoorTx, type KasBoeking } from './kas'
 
 /** Zoveel dagen ná de transactie mag een factuur nog gedateerd zijn (vooruitbetaling). */
 export const VOORSTEL_MAX_DAGEN_VOORUIT = 7
@@ -44,12 +45,12 @@ export const VOORSTEL_MAX_DAGEN_VOORUIT = 7
 /** Marge tussen aangiftebedrag (hele euro's) en de betaling: € 1. */
 export const AANGIFTE_MARGE_CENT = 100
 
-export type VoorstelSoort = 'verkoop' | 'inkoop' | 'psp' | 'btw' | 'accijns'
+export type VoorstelSoort = 'verkoop' | 'inkoop' | 'psp' | 'btw' | 'accijns' | 'kas'
 
 export interface BankVoorstel {
   /** Wat "Koppel" doet; `null` = geen voorstel (de reden zegt waarom). */
   soort: VoorstelSoort | null
-  /** Verkoop- of inkoopfactuur (ook een creditnota op de inkoop). */
+  /** Verkoop- of inkoopfactuur (ook een creditnota op de inkoop), of de kasboeking (afstorting/opname). */
   doelId?: number
   /** PSP: de facturen in de bundel. */
   factuurIds?: number[]
@@ -77,6 +78,8 @@ export interface VoorstelContext {
   btwAangiftes?: any[] | null
   accijnsAangiftes?: any[] | null
   bankKoppelingen?: Record<string, any> | null
+  /** De kas (utils/kas.ts): een afstorting of opname die nog aan geen transactie hangt. */
+  kasBoekingen?: readonly KasBoeking[] | null
   /** Klantnaam voor de naamvergelijking (live uit de klantkaart); standaard `klant_naam`. */
   klantNaam?: (f: any) => string
 }
@@ -335,6 +338,24 @@ function pspMatch(tx: any, v: Voorbereid): MetGewicht {
 
 const AMBIGU = (): BankVoorstel => geen('bank_vs_reden_ambigu', { ambigu: true })
 
+/**
+ * Een bijschrijving bij een afstorting uit de kas, een afschrijving bij een
+ * opname voor de kas: hetzelfde bedrag, kort na elkaar (utils/kas.ts). Pas na
+ * de facturen en de aangiftes — een factuur die past gaat voor.
+ */
+function kasMatch(tx: any, v: Voorbereid): MetGewicht | null {
+  const b = kasKandidaatVoorTx(tx, v.ctx.kasBoekingen, v.ctx.bankKoppelingen)
+  if (!b) return null
+  return {
+    voorstel: {
+      soort: 'kas', doelId: Number(b.id),
+      redenSleutel: b.soort === 'opname' ? 'bank_vs_reden_kas_opname' : 'bank_vs_reden_kas_afstorting',
+      vars: { datum: String(b.datum || '') },
+    },
+    gewicht: 1,
+  }
+}
+
 function voorstelMetGewicht(tx: any, v: Voorbereid): MetGewicht | null {
   if (!tx || typeof tx !== 'object' || isGekoppeld(tx)) return null
   if (tx.storno) return { voorstel: geen('bank_vs_reden_storno'), gewicht: 0 }
@@ -346,6 +367,7 @@ function voorstelMetGewicht(tx: any, v: Voorbereid): MetGewicht | null {
       || stap(factuurMatch(tx, 'verkoop', v.verkoopBetaald, v.bezetVerkoop, true))
       || stap(factuurMatch(tx, 'inkoop', v.creditnotasOpen, v.bezetInkoop, false))
       || stap(btwMatch(tx, v))
+      || kasMatch(tx, v)
     if (r) return r
     if (isPspTransactie(tx)) return pspMatch(tx, v)
   } else {
@@ -353,6 +375,7 @@ function voorstelMetGewicht(tx: any, v: Voorbereid): MetGewicht | null {
       || stap(factuurMatch(tx, 'inkoop', v.inkoopBetaald, v.bezetInkoop, true))
       || stap(btwMatch(tx, v))
       || stap(accijnsMatch(tx, v))
+      || kasMatch(tx, v)
     if (r) return r
   }
   if (isBelastingdienstTransactie(tx)) return { voorstel: geen('bank_vs_reden_belastingdienst'), gewicht: 0 }
@@ -376,6 +399,7 @@ const doelVan = (v: BankVoorstel): string | null => {
   if (v.soort === 'verkoop' || v.soort === 'inkoop') return `${v.soort}:${v.doelId}`
   if (v.soort === 'btw') return `btw:${v.periodeKey}`
   if (v.soort === 'accijns') return `accijns:${v.maand}`
+  if (v.soort === 'kas') return `kas:${v.doelId}`
   return null
 }
 

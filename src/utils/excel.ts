@@ -195,6 +195,7 @@ export const bouwBackupWerkboek = (data: any): XLSX.WorkBook => {
     addSheet('KoelLogs',              data.koel_logs)
     addSheet('BatchNotities',         data.batch_notities)
     addSheet('KapitaalBoekingen',     data.kapitaal_boekingen)
+    addSheet('KasBoekingen',          data.kas_boekingen)
     addSheet('AltRekeningen',         data.alt_rekeningen)
     // Bewaarde bankafschriften: de regels en de ingelezen bestanden. De
     // koppelingen zelf staan in bank_koppelingen (Instellingen-tabblad).
@@ -403,6 +404,7 @@ export const parseBackupWerkboek = (wb: XLSX.WorkBook): any => {
         koel_logs:                    parse('KoelLogs'),
         batch_notities:               parse('BatchNotities'),
         kapitaal_boekingen:           parse('KapitaalBoekingen'),
+        kas_boekingen:                parse('KasBoekingen'),
         alt_rekeningen:               parse('AltRekeningen'),
         bank_transacties:             parse('BankTransacties'),
         bank_afschriften:             parse('BankAfschriften'),

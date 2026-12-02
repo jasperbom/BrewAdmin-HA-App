@@ -135,6 +135,10 @@ BrewAdmin-HA-App/
 │   │       │               # PspVerrekenModal (de factuur van Mollie e.d. verrekenen met de uitbetalingen)
 │   │       ├── BankSectie.tsx # Werkwachtrij Te koppelen | Gekoppeld | Alles: rekeningkeuze, saldo,
 │   │       │               # aansluitregel, één voorstel + één knop per transactie, import en afschriften
+│   │       ├── KasSectie.tsx # Bank › segment Kas (1.13.71): wat er in de la hoort te liggen, Kas tellen,
+│   │       │               # Afstorten, wisselgeld, uit de kas betaald en het kasboek met de stand per regel.
+│   │       │               # Het segment Bank | Kas staat in AdministratiePage (`BankEnKas`); het bankscherm
+│   │       │               # blijft gemount terwijl de kas open is
 │   │       ├── bank/       # Aansluiting, AfschriftenModal (lijst + verwijderen met terugweg),
 │   │       │               # FactuurKiezer (zoeken i.p.v. keuzelijst), KeuzeModal (periode/maand/rekening),
 │   │       │               # TransactieModal ("Wat is deze transactie?"), PspModal (uitsplitsen: verslag +
@@ -267,6 +271,18 @@ BrewAdmin-HA-App/
 │   │   │                   # gemeten, gestippeld = doel; setpoint = wat de server bij de automatische meting van de koeling las,
 │   │   │                   # anders het doel van nu (schema/cold crash) vanaf zijn startmoment — nooit een gok
 │   │   │                   # over het verleden; doeldruk = de carbonatiesessies; uitgezet = localStorage
+│   │   ├── kas.ts          # De kas (1.13.71): `kas_boekingen` (beginstand, telling, afstorting, opname, uitgave).
+│   │   │                   # Contante ontvangsten komen uit de verkoopfacturen zelf (`kasOntvangsten`:
+│   │   │                   # betaalwijze contant + betaald, en de creditnota's daarvan) — nooit een tweede
+│   │   │                   # telling. `kasStand` = het laatste anker (telling of beginstand) + wat er daarna
+│   │   │                   # gebeurde, ook op een peildatum (balans); zonder beginstand is de kas niet in
+│   │   │                   # gebruik en telt hij nergens mee. Volgorde: `betaald_op` (de kassa zet hem), anders
+│   │   │                   # het aanmaakmoment uit de id, anders de dag (dan telt een bon pas vanaf de dag ná de
+│   │   │                   # telling). `kasBoek` (regels met de stand erna), `kasInvoerFout`, `bouwKasBoeking`,
+│   │   │                   # `kasVerschilBoeking` (memoriaal, kostensoort Kasverschil → W&V),
+│   │   │                   # `kasKandidaatVoorTx` (bankvoorstel: zelfde bedrag, hooguit `KAS_BANK_MAX_DAGEN`),
+│   │   │                   # `kasBoekingVoorTx` (een banktransactie die nog niet in de kas stond; van vóór de
+│   │   │                   # laatste telling = achteraf, stand blijft en het kasverschil wordt gecorrigeerd)
 │   │   ├── centen.ts       # Cent-exacte geldberekening (ERP 2.2): totaliseerRegels/totaliseerInkoop — gebruik dit voor élk factuurtotaal
 │   │   ├── journaal.ts     # Journaalboekingen (ERP 2.1): boekingsbouwers, storno, W&V uit journaal
 │   │   ├── kostensoortHerindeling.ts # De kostensoort van inkoopregels achteraf anders ("Overig" →
@@ -838,7 +854,7 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
   | Pagina | `tab` | `filter` | `id` | `actie` |
   |---|---|---|---|---|
   | `facturen` | `verkoop`/`inkoop` (zonder: Inkoop bij `te_verwerken` of een leverancier) | `open`, `te_laat`, `betaald`, `credit`, `alles`, `te_verwerken`, `klant:<id>`, `leverancier:<naam>` | die factuur in het detail; valt hij buiten de filter, dan gaan status en gedeelde periode naar Alles | `nieuw` (losse factuur / inkoop boeken) |
-  | `bank` | — | `te_koppelen`, `gekoppeld`, `alles` (zonder: Te koppelen als daar iets staat) | — | `importeren` (bestandskiezer) |
+  | `bank` | `kas` (het segment Kas; zonder: de bankrekening) | `te_koppelen`, `gekoppeld`, `alles` (zonder: Te koppelen als daar iets staat) | — | `importeren` (bestandskiezer) |
   | `aangiftes` | `btw`/`accijns` | periodesleutel `2026-Q3`/`2026-M09` (ander periodetype → de periode waar hij in valt) of accijnsmaand `2026-09` (zonder tab = Accijns): die periode open, jaar volgt | — | — |
   | `rapporten` | `wv`, `marge`, `balans`, `openstaand`, `omzet`, `journaal` (oud: `ouderdom`, `omzet_cat`, `transacties`; ook in `filter`) | een dagboek (`alle`, `verkoop`, `inkoop`, `accijns`, `btw`, `memoriaal`, `kapitaal`) zet het journaalfilter (open het journaal met `tab: 'journaal'`) | — | — |
   | `voorraad` | `agp`, `verloop`, `tellingen` | — | — | — |
@@ -1004,6 +1020,15 @@ en de stand tegen het vastgelegde etiket, wat nog ontbreekt (allergenen,
 brouwerij, verpakking), "overig" is geen etikettekst, ≥ 10 % vol geen THT, tot
 1,2 % vol de ingrediëntenlijst verplicht, nadruk in de ingrediëntenlijst en de
 vinkjes tegen de ingrediënten.
+De kas (`kas.test.ts`): alleen betaalde contante bonnen en de creditnota's daarvan, de volgorde
+(betaalmoment → aanmaakmoment → dag), de stand na de beginstand, na een telling en op een peildatum,
+het kasboek met de stand per regel, wat er niet vastgelegd mag worden (meer dan er in zit, vóór de
+laatste telling, zonder omschrijving), het teken per soort, wat nog weg mag, het kasverschil als
+journaalregel, de kandidaat voor een banktransactie en de boeking die vanuit de bank ontstaat (na de
+telling = gewoon; ervoor = de stand blijft en tekort + correctie = nul). In `journaal.test.ts` en
+`rapporten.test.ts`: een memoriaalregel met kostensoort telt in de W&V en in het kostenfilter van het
+journaal, de kas telt bij de activa; in `bankVoorstel.test.ts`: een factuur gaat voor, één afstorting
+krijgt nooit twee bijschrijvingen.
 De administratie (v1.12.89/90) heeft een eigen blok: de periodekeuze
 (`periode.test.ts`), de factuurfilter (`factuurFilter.test.ts`: een vervallen
 factuur van vorig jaar staat onder Te laat terwijl de periode "dit jaar" is, en
@@ -1808,6 +1833,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `water_profielen` | array | Waterprofielen bronwater (gereedschap Waterprofiel): ionen in mg/L uit een gescand waterkwaliteitsrapport of handmatige invoer |
 | `water_doelprofielen` | array | Eigen doelprofielen brouwwater (gereedschap Waterprofiel), naast de ingebouwde stijlprofielen |
 | `kapitaal_boekingen` | array | Kapitaalstortingen / -onttrekkingen |
+| `kas_boekingen` | array | **De kas** (1.13.71, `utils/kas.ts`): `{id, op (ISO, het moment van vastleggen: de volgorde t.o.v. een telling), datum, soort: begin\|telling\|afstorting\|opname\|uitgave, bedrag_cent (+ = in de la, − = eruit; bij een telling het verschil), geteld_cent?, verwacht_cent?, omschrijving?, door?, inkoop_factuur_id? (uitgave: de factuur die uit de kas is betaald, krijgt `betaald_uit_kas`), via_bank? (ontstaan bij het koppelen van een banktransactie: ontkoppelen haalt hem weg)}`. Contante verkopen staan hier niet in: die komen uit `verkoop_facturen` (`betaalwijze: 'contant'`, `betaald_op`). Een telling met verschil boekt een memoriaalregel (bron `kas`, kostensoort `Kasverschil`). Alleen een mutatie van ná de laatste telling die niet aan de bank hangt is te verwijderen; een telling corrigeer je met een nieuwe telling. Financieel (`boekhouding`/`beheer`); Excel-sheet `KasBoekingen` |
 | `journaal` | array | Onveranderlijke journaalregels (ERP 2.1): geboekt bij definitief maken van facturen/aangiftes, bedragen in centen, correcties via storno — server-side append-only (422 bij wijzigen/verwijderen van bestaande regels) |
 | `jaarafsluitingen` | array | Jaarafsluitingen (ERP 2.3): snapshot balansposten + eigen vermogen per afgesloten boekjaar; beginbalans voor het EV-verloop op de balans |
 | `bank_saldi` | object | Laatst bekende MT940-eindsaldo per IBAN (ERP 2.3): `{iban, eindsaldo, beginsaldo, datum, afschrift_nr, geimporteerd_op}`, gezet bij bankimport. `datum` = het einde van de periode van het afschrift (`tot`); een ouder afschrift draait een nieuwer saldo niet terug, en na het verwijderen van een afschrift geldt weer het laatst overgebleven afschrift van die rekening (of geen saldo). De balans leest de liquide middelen uit de bewaarde afschriften en valt hierop terug (`liquideMiddelenOp`) |
@@ -1852,7 +1878,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **Export:** `doExport()` in `App.tsx` → `excelExport(data)` → downloadt `brewadmin_backup_YYYY-MM-DD.xlsx`
 - **Import:** `doImport(e)` in `App.tsx` → `excelImport(file, cb, onError)` → stelt alle state in
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
-- **Bestandsstructuur:** 83 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
+- **Bestandsstructuur:** 87 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf
@@ -1928,6 +1954,12 @@ Het `bankKoppelingen` object (sleutel: `txKey(tx)`, de enige definitie staat in 
 
 // Kapitaalstorting/-onttrekking (factuurId = id van de kapitaalboeking)
 { soort: 'kapitaal', factuurId: number }
+
+// Kas: een bijschrijving ↔ een afstorting uit de kas, een afschrijving ↔ een
+// opname voor de kas (kasId = id in kas_boekingen, utils/kas.ts). Een boeking
+// die bij het koppelen ontstond (`via_bank`) verdwijnt bij ontkoppelen, met
+// een tegenboeking van zijn correctie op het kasverschil
+{ soort: 'kas', kasId: number }
 
 // Aflossing aan een alternatieve rekening (telt in schuldPerAltRekening)
 { soort: 'aflossing', altRekeningId: number, bedrag: number }

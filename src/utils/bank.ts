@@ -429,7 +429,7 @@ export interface SaldoControle {
 
 /** Hangt deze transactie al aan iets (factuur, aangifte, kapitaal, aflossing, PSP-bundel)? */
 export const isGekoppeld = (tx: any): boolean => !!(
-  tx?.gekoppeldFactuurId || tx?.gekoppeldInkoopId || tx?.gekoppeldKapitaalId
+  tx?.gekoppeldFactuurId || tx?.gekoppeldInkoopId || tx?.gekoppeldKapitaalId || tx?.gekoppeldKasId
   || tx?.gekoppeldBtwPeriode || tx?.gekoppeldAccijnsMaand || tx?.gekoppeldSndPeriode
   || tx?.gekoppeldAflossingAltId || tx?.gekoppeldPspFactuurIds
 )
@@ -581,7 +581,7 @@ export const txKey = (tx: any): string => {
 
 /** De koppelingsvlaggen op een transactie (één per soort koppeling). */
 export const KOPPEL_VLAGGEN = [
-  'gekoppeldFactuurId', 'gekoppeldInkoopId', 'gekoppeldKapitaalId', 'gekoppeldBtwPeriode',
+  'gekoppeldFactuurId', 'gekoppeldInkoopId', 'gekoppeldKapitaalId', 'gekoppeldKasId', 'gekoppeldBtwPeriode',
   'gekoppeldSndPeriode', 'gekoppeldAccijnsMaand', 'gekoppeldAflossingAltId', 'gekoppeldPspFactuurIds',
 ] as const
 export type KoppelVlag = typeof KOPPEL_VLAGGEN[number]
@@ -602,6 +602,7 @@ export const vlaggenVoorKoppeling = (k: any): Record<KoppelVlag, unknown> => {
     gekoppeldFactuurId: soort === 'verkoop' ? (k.factuurId ?? null) : null,
     gekoppeldInkoopId: soort === 'inkoop' ? (k.factuurId ?? null) : null,
     gekoppeldKapitaalId: soort === 'kapitaal' ? (k.factuurId ?? null) : null,
+    gekoppeldKasId: soort === 'kas' ? (k.kasId ?? null) : null,
     gekoppeldBtwPeriode: soort === 'btw' ? k.periodeKey : undefined,
     gekoppeldSndPeriode: soort === 'snd' ? k.periodeKey : undefined,
     gekoppeldAccijnsMaand: soort === 'accijns' ? k.maandKey : undefined,
@@ -956,11 +957,11 @@ export const isBankStatusFilter = (x: unknown): x is BankStatusFilter =>
 /** Doet de periode mee? Niet bij Te koppelen: een oude ongekoppelde transactie blijft werk. */
 export const bankPeriodeGeldt = (status: BankStatusFilter): boolean => status !== 'te_koppelen'
 
-export type KoppelingSoort = 'verkoop' | 'inkoop' | 'kapitaal' | 'btw' | 'accijns' | 'snd' | 'aflossing' | 'psp'
+export type KoppelingSoort = 'verkoop' | 'inkoop' | 'kapitaal' | 'kas' | 'btw' | 'accijns' | 'snd' | 'aflossing' | 'psp'
 
 export interface KoppelingInfo {
   soort: KoppelingSoort
-  /** Factuur-, kapitaalboeking- of alt-rekening-id. */
+  /** Factuur-, kapitaalboeking-, kasboeking- of alt-rekening-id. */
   id?: number
   /** PSP: de facturen in de bundel. */
   ids?: number[]
@@ -982,6 +983,7 @@ export function koppelingVan(tx: any): KoppelingInfo | null {
   if (tx.gekoppeldFactuurId) return { soort: 'verkoop', id: Number(tx.gekoppeldFactuurId) }
   if (tx.gekoppeldInkoopId) return { soort: 'inkoop', id: Number(tx.gekoppeldInkoopId) }
   if (tx.gekoppeldKapitaalId) return { soort: 'kapitaal', id: Number(tx.gekoppeldKapitaalId) }
+  if (tx.gekoppeldKasId) return { soort: 'kas', id: Number(tx.gekoppeldKasId) }
   if (tx.gekoppeldBtwPeriode) return { soort: 'btw', periodeKey: String(tx.gekoppeldBtwPeriode) }
   if (tx.gekoppeldAccijnsMaand) return { soort: 'accijns', maand: String(tx.gekoppeldAccijnsMaand) }
   if (tx.gekoppeldSndPeriode) return { soort: 'snd', periodeKey: String(tx.gekoppeldSndPeriode) }

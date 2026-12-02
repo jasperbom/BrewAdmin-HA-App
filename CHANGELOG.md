@@ -4,6 +4,40 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.71] — 2026-12-02
+
+### De kas: contant geld op de balans
+
+- Administratie › Bank heeft een segment **Kas**. Een contante verkoop in de
+  kassa werd een betaalde factuur, en daarna wist de administratie niet meer
+  waar het geld was: het lag in de la maar stond op geen enkele balanspost, en
+  het eigen vermogen viel precies zoveel te laag uit.
+- *Kas in gebruik nemen*: tel één keer wat er in de la ligt. Vanaf dat moment
+  telt elke contante kassabon mee (een creditnota van zo'n bon gaat er weer af)
+  en zie je wat er in de la hoort te liggen. Wie geen kas bijhoudt merkt niets.
+- *Kas tellen* aan het eind van de dag: je vult in wat je telde, de app zegt
+  wat hij verwachtte en hoeveel het scheelt. Het verschil wordt geboekt als
+  kasverschil en staat in de W&V onder de overige kosten; wat er geteld is, is
+  daarna de stand.
+- *Afstorten*, *Wisselgeld opnemen* en *Uit de kas betaald* (met de
+  inkoopfactuur van de bon erbij: die staat daarna op betaald). Meer afstorten
+  dan er in de kas zit kan niet.
+- Bank: een bijschrijving van hetzelfde bedrag als een afstorting krijgt het
+  voorstel *Afstorting uit de kas* en is met één klik gekoppeld; een factuur
+  die past gaat altijd voor. Stond de storting nog niet in de kas, dan kies je
+  *Boeken als… › Afstorting uit de kas* en ontstaat hij op de dag van de
+  transactie. Was de kas daarna al geteld, dan verandert de stand niet en wordt
+  het kasverschil van toen met dat bedrag gecorrigeerd: een vergeten afstorting
+  blijft zo geen kostenpost.
+- De balans heeft een regel *Kas (contant)*, ook op een peildatum in het
+  verleden, en de jaarafsluiting legt hem vast.
+- Het kasboek toont elke boeking en de contante verkopen per dag, met de stand
+  na elke regel. Een telling legt vast wat ervoor lag; alleen een boeking van
+  daarna die niet aan de bank hangt kan nog weg.
+- In de Excel-backup: blad `KasBoekingen`.
+
+---
+
 ## [1.13.70] — 2026-12-02
 
 ### Rest van de veiligheidsronde: proxies, uploads en automatische mails

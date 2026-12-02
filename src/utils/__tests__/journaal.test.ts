@@ -133,3 +133,17 @@ describe('berekenWinstVerliesUitJournaal', () => {
     expect(berekenWinstVerliesUitJournaal(j, [], '2026-06-01', '2026-06-30').omzet).toBe(0)
   })
 })
+
+describe('kasverschil in de W&V', () => {
+  it('een memoriaalregel met een kostensoort telt als kosten', () => {
+    const j: any[] = [
+      { id: 1, boekstuk: 1, geboekt_op: '', datum: '2026-06-10', dagboek: 'verkoop', bron: 'verkoop_factuur', bron_id: 1, omschrijving: '', netto_cent: 10000, btw_cent: 2100, bruto_cent: 12100 },
+      { id: 2, boekstuk: 2, geboekt_op: '', datum: '2026-06-11', dagboek: 'memoriaal', bron: 'kas', bron_id: 5, omschrijving: 'Kasverschil', kostensoort: 'Kasverschil', netto_cent: 150, btw_cent: 0, bruto_cent: 150 },
+      // Een memoriaalregel zonder kostensoort is geen kostenpost.
+      { id: 3, boekstuk: 3, geboekt_op: '', datum: '2026-06-12', dagboek: 'memoriaal', bron: 'kas', bron_id: 6, omschrijving: 'x', netto_cent: 999, btw_cent: 0, bruto_cent: 999 },
+    ]
+    const wv = berekenWinstVerliesUitJournaal(j, [], '2026-06-01', '2026-06-30')
+    expect(wv.inkoopPerKostensoort).toEqual({ Kasverschil: 1.5 })
+    expect(wv.nettowinst).toBe(98.5)
+  })
+})

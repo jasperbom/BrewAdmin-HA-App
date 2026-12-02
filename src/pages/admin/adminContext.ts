@@ -1,5 +1,6 @@
 import React from 'react'
 import type { AttentieDoel } from '../../utils/attentie'
+import type { KasBoeking } from '../../utils/kas'
 
 // ── Administratie: gedeelde context ─────────────────────────────────────────
 // De oude BoekhoudingPage (één component met zeven tabbladen) is opgedeeld in
@@ -57,6 +58,8 @@ export interface AdminContextWaarde {
   artikelen: any
   bankKoppelingen: any; setBankKoppelingen: any
   kapitaalBoekingen: any; setKapitaalBoekingen: any
+  /** De kas (utils/kas.ts). */
+  kasBoekingen: KasBoeking[]; setKasBoekingen: any
   altRekeningen: any; setAltRekeningen: any
   accijnsAangiftes: any; setAccijnsAangiftes: any
   btwAangiftes: any; setBtwAangiftes: any

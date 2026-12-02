@@ -1164,6 +1164,8 @@ export interface BewaardeBankTransactie {
   gekoppeldFactuurId?: number | null
   gekoppeldInkoopId?: number | null
   gekoppeldKapitaalId?: number | null
+  /** De afstorting of opname in `kas_boekingen` (utils/kas.ts). */
+  gekoppeldKasId?: number | null
   gekoppeldBtwPeriode?: string
   gekoppeldSndPeriode?: string
   gekoppeldAccijnsMaand?: string
@@ -2567,6 +2569,7 @@ export type JournaalBron =
   | 'inkoop_factuur'
   | 'accijns_aangifte'
   | 'btw_aangifte'
+  | 'kas'
 
 export interface JournaalRegel {
   id: number

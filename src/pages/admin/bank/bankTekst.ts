@@ -17,6 +17,8 @@ export interface BankTekstData {
   verkoopFacturen: any[]
   inkoopFacturen: any[]
   kapitaalBoekingen: any[]
+  /** De kas (utils/kas.ts): afstortingen en opnames. */
+  kasBoekingen?: any[]
   altRekeningen: any[]
   bankKoppelingen: Record<string, any>
   klantNaamVoor: (f: any) => string
@@ -50,6 +52,10 @@ export function btwTitel(periodeKey: string, teruggave: boolean, aangifte = fals
 }
 
 export const accijnsTitel = (maand: string): string => vulIn(t('bank_kop_accijns'), { maand })
+
+/** "Afstorting uit de kas · 01-12-2026" / "Opname voor de kas · …". */
+export const kasTitel = (b: any): string =>
+  vulIn(t(b?.soort === 'opname' ? 'bank_kop_kas_opname' : 'bank_kop_kas_afstorting'), { datum: fmtD(b?.datum) || '—' })
 
 export interface KoppelingWeergave {
   titel: string
@@ -91,6 +97,11 @@ export function koppelingWeergave(tx: any, d: BankTekstData): KoppelingWeergave 
       if (!b) return weg()
       const kop = t(b.type === 'onttrekking' ? 'bank_kop_kapitaal_onttrekking' : 'bank_kop_kapitaal_storting')
       return { titel: b.omschrijving && b.omschrijving !== kop ? `${kop} · ${b.omschrijving}` : kop, hints }
+    }
+    case 'kas': {
+      const b = (d.kasBoekingen || []).find((x: any) => x.id === k.id)
+      if (!b) return weg()
+      return { titel: kasTitel(b), hints }
     }
     case 'btw':
       return { titel: btwTitel(k.periodeKey || '', tx.type === 'C'), hints }
@@ -155,6 +166,8 @@ export function voorstelWeergave(v: BankVoorstel, tx: any, d: BankTekstData): Vo
       return { titel: btwTitel(v.periodeKey || '', tx?.type === 'C', true), reden }
     case 'accijns':
       return { titel: accijnsTitel(v.maand || ''), reden }
+    case 'kas':
+      return { titel: kasTitel((d.kasBoekingen || []).find((x: any) => x.id === v.doelId)), reden: vulIn(t(v.redenSleutel), { datum: fmtD(String(v.vars?.datum || '')) || '—' }) }
     default:
       return { titel: t('bank_geen_voorstel'), reden }
   }
