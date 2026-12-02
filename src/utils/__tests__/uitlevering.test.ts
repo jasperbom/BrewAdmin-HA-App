@@ -29,6 +29,28 @@ describe('bouwVerkoopUitleveringen', () => {
     expect(r.uitleveringen[0]).toMatchObject({ type_uitlevering: 'binnenland', bestemming_naam: 'Café', datum: '2026-09-23' })
   })
 
+  it('bier dat niet verkocht mag worden levert niets uit, ook niet met een oude reservering', () => {
+    // De picklijst reserveerde 10 stuks; daarna zette een incident het lot op slot.
+    for (const vlag of [{ geblokkeerd: true, geblokkeerd_reden: 'incident' }, { in_quarantaine: true }, { etiket_volgt: true }]) {
+      const r = bouwVerkoopUitleveringen([pick()], { type_uitlevering: 'binnenland' }, ctx({ afvullingen: [{ ...afv, ...vlag }] }), 1)
+      expect(r.uitleveringen).toEqual([])
+      expect(r.tekort).toBe(10)
+      expect(r.nietVrij).toEqual([10])
+      expect(r.pickResult[1]).toBeUndefined()
+    }
+    // Ook export gaat niet uit een geblokkeerd lot.
+    const exp = bouwVerkoopUitleveringen([pick()], { type_uitlevering: 'export' }, ctx({ afvullingen: [{ ...afv, geblokkeerd: true }] }), 1)
+    expect(exp.uitleveringen).toEqual([])
+    // Een vrij lot naast een geblokkeerd lot: alleen het vrije levert uit.
+    const ander = { ...afv, id: 11, geblokkeerd: true }
+    const mix = bouwVerkoopUitleveringen([pick(), pick({ id: 2, afvulling_id: 11, aantal: 6 })], {}, ctx({ afvullingen: [afv, ander] }), 1)
+    expect(mix.uitleveringen.map(u => u.afvulling_id)).toEqual([10])
+    expect(mix.tekort).toBe(6)
+    expect(mix.nietVrij).toEqual([11])
+    // Gewoon vrij: geen melding.
+    expect(bouwVerkoopUitleveringen([pick()], {}, ctx(), 1).nietVrij).toEqual([])
+  })
+
   it('binnenland pakt nooit uit de AGP, ook niet zakelijk: het tekort blijft staan', () => {
     const r = bouwVerkoopUitleveringen([pick({ aantal: 40 })], { type_uitlevering: 'binnenland' }, ctx(), 1)
     expect(r.uitleveringen.every(u => u.bron_locatie_id !== 1)).toBe(true)

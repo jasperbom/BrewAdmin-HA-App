@@ -593,3 +593,49 @@ describe('middel_ctgb — desinfectiemiddel zonder geldige toelating', () => {
     expect(attentiePosten(bron).productie.find(p => p.id === 'middel_ctgb')).toBeUndefined()
   })
 })
+
+describe('kalibratie — een meetmiddel dat gecontroleerd moet worden', () => {
+  it('per meetmiddel een regel naar HACCP › Registers › Meetmiddelen; in orde of gearchiveerd telt niet', () => {
+    const bron: any = { batches: [], producten: [], batchTakenItems: [], batchTakenGroepen: [], schoonmaakTaken: [], schoonmaakLog: [],
+      lots: [], vandaag: new Date('2026-12-02T12:00:00Z'), vandaagIso: '2026-12-02' }
+    bron.meetmiddelen = [
+      { id: 1, naam: 'pH-meter', soort: 'ph', interval_dagen: 30, controles: [{ datum: '2026-10-01', oordeel: 'goed' }] },
+      { id: 2, naam: 'Thermometer', soort: 'thermometer', interval_dagen: 365, controles: [{ datum: '2026-11-01', oordeel: 'goed' }] },
+      { id: 3, naam: 'Hydrometer', soort: 'hydrometer', interval_dagen: 365, controles: [] },
+      { id: 4, naam: 'Oude weegschaal', soort: 'weegschaal', interval_dagen: 365, gearchiveerd: true },
+    ]
+    const post = attentiePosten(bron).productie.find(p => p.id === 'kalibratie')!
+    expect(post).toMatchObject({ aantal: 2, pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen' })
+    expect(post.kleur).toBeUndefined()
+    expect(post.details?.map(d => [d.sleutel, d.params.naam])).toEqual([
+      ['attentie_kalibratie_verlopen', 'pH-meter'], ['attentie_kalibratie_nooit', 'Hydrometer'],
+    ])
+    expect(post.details?.[0].params.datum).toBe('31-10-2026')
+    bron.meetmiddelen = [bron.meetmiddelen[1]]
+    expect(attentiePosten(bron).productie.find(p => p.id === 'kalibratie')).toBeUndefined()
+    delete bron.meetmiddelen
+    expect(attentiePosten(bron).productie.find(p => p.id === 'kalibratie')).toBeUndefined()
+  })
+})
+
+describe('levering — een bestelling die over zijn datum is', () => {
+  it('per regel wat er nog moet komen en van wie; op tijd, binnen of vervallen telt niet', () => {
+    const bron: any = { batches: [], producten: [], batchTakenItems: [], batchTakenGroepen: [], schoonmaakTaken: [], schoonmaakLog: [],
+      lots: [], vandaag: new Date('2026-12-02T12:00:00Z'), vandaagIso: '2026-12-02' }
+    bron.inkoopBestellingen = [
+      { id: 1, soort: 'ingredient', naam: 'Pilsmout', hoeveelheid: 25, ontvangen: 10, eenheid: 'kg', leverancier: 'Mouterij', besteld_op: '2026-11-10', verwacht_op: '2026-11-25', status: 'open' },
+      { id: 2, soort: 'onderdeel', naam: 'Fles 33 cl', hoeveelheid: 400, eenheid: 'stuks', besteld_op: '2026-11-20', verwacht_op: '2026-12-01', status: 'open' },
+      { id: 3, soort: 'ingredient', naam: 'Saaz', hoeveelheid: 500, eenheid: 'g', besteld_op: '2026-11-28', verwacht_op: '2026-12-05', status: 'open' },
+      { id: 4, soort: 'ingredient', naam: 'Gist', hoeveelheid: 2, eenheid: 'stuks', besteld_op: '2026-11-01', verwacht_op: '2026-11-05', status: 'ontvangen' },
+      { id: 5, soort: 'ingredient', naam: 'Kandij', hoeveelheid: 5, eenheid: 'kg', besteld_op: '2026-11-01', verwacht_op: '2026-11-05', status: 'vervallen' },
+    ]
+    const post = attentiePosten(bron).productie.find(p => p.id === 'levering')!
+    expect(post).toMatchObject({ aantal: 2, pagina: 'ingredienten', filter: 'onderweg' })
+    expect(post.details?.map(d => [d.sleutel, d.params.naam, d.params.hoeveelheid, d.params.datum])).toEqual([
+      ['attentie_levering_detail', 'Pilsmout', '15 kg', '25-11-2026'],
+      ['attentie_levering_detail_zonder', 'Fles 33 cl', '400 stuks', '1-12-2026'],
+    ])
+    delete bron.inkoopBestellingen
+    expect(attentiePosten(bron).productie.find(p => p.id === 'levering')).toBeUndefined()
+  })
+})

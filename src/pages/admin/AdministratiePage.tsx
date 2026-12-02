@@ -9,6 +9,7 @@ import { bepaalRollover, magFactuurMuteren } from '../../utils/btw'
 import { accijnsRecordsBetaald, accijnsRecordsOnbetaald } from '../../utils/afboeking'
 import { bouwIngredientOntvangst, boekOnderdelenOntvangst } from '../../utils/inkoopOntvangst'
 import { herstelKoppelingVlaggen } from '../../utils/bank'
+import { ontvangstUitInkoop, verwerkOntvangst } from '../../utils/inkoopBestelling'
 import { stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { pasPspVerrekeningToe, pspVerrekeningenVoor, inkoopNaVerrekening } from '../../utils/pspUitbetaling'
 import { AdminContext, txKey } from './adminContext'
@@ -17,6 +18,8 @@ import FacturenSectie from './FacturenSectie'
 import BankSectie from './BankSectie'
 import AangiftesSectie from './AangiftesSectie'
 import RapportenSectie from './RapportenSectie'
+import KasSectie from './KasSectie'
+import Segment from '../../components/ui/Segment'
 
 // ── Administratie: Facturen, Bank, Aangiftes, Rapporten ─────────────────────
 // De container van vier pagina's uit het tweede menu van de werkruimte
@@ -28,11 +31,26 @@ import RapportenSectie from './RapportenSectie'
 // `bank_afschriften`, useStore in App): <main> in App heeft de pagina als
 // key, dus alles wat hier in state staat begint bij elke paginawissel opnieuw.
 
+// Bank heeft één segment: de bankrekening of de kas (contant geld in de la).
+// Het bankscherm blijft staan terwijl de kas open is: zijn filters en een half
+// ingevuld venster gaan niet verloren bij heen en weer wisselen.
+function BankEnKas({ beginDeel }: { beginDeel: 'bank' | 'kas' }) {
+  const [deel, setDeel] = React.useState<'bank' | 'kas'>(beginDeel)
+  return (
+    <div className="space-y-4 min-w-0">
+      <Segment<'bank' | 'kas'> label={t('kas_segment')} waarde={deel} onKies={setDeel}
+        opties={[{v: 'bank', l: t('kas_seg_bank')}, {v: 'kas', l: t('kas_seg_kas')}]} />
+      <div hidden={deel !== 'bank'}><BankSectie /></div>
+      {deel === 'kas' && <KasSectie />}
+    </div>
+  )
+}
+
 function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsumed = () => {}, gaNaarDoel = () => {}, whoami = null,
   bankTransacties: bankTransactiesOpslag = [], setBankTransacties = () => {},
   bankAfschriften = [], setBankAfschriften = () => {},
   refreshBankTransacties = async () => null, refreshBankAfschriften = async () => null, refreshBankKoppelingen = async () => null, refreshBankSaldi = async () => null,
-  wcCreds, inkoopFacturen=[], setInkoopFacturen=()=>{}, ing=[], setIng=()=>{}, lots=[], setLots=()=>{}, onderdelen=[], setOnderdelen=()=>{}, verpakkingen=[], log=[], setLog=()=>{}, btwInst={}, claudeCreds=null, ingTypes=BUILTIN_ING_TYPES, ingTypeBtw={}, verkoopFacturen=[], setVerkoopFacturen=()=>{}, bestellingen=[], setBestellingen=()=>{}, setPage=()=>{}, bat=[], acc=[], setAcc=()=>{}, breweryDetails={}, factuurLogo=null, klanten=[], setKlanten=()=>{}, factuurCounter={jaar:0,nr:0}, setFactuurCounter=()=>{}, artikelen=[], bankKoppelingen={}, setBankKoppelingen=()=>{}, kapitaalBoekingen=[], setKapitaalBoekingen=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, accijnsAangiftes=[], setAccijnsAangiftes=()=>{}, btwAangiftes=[], setBtwAangiftes=()=>{}, av=[], uit=[], afboekingen=[], bi=[], accijnsInst=null, auditLog=[], setAuditLog=()=>{}, kostenSoorten=BUILTIN_KOSTEN_SOORTEN, smtpCreds={enabled:false}, mollieCreds={enabled:false}, appName='', logo=null, mailTemplates={}, scanCorrecties=[], setScanCorrecties=()=>{}, journaal=[], setJournaal=()=>{}, bankSaldi={}, setBankSaldi=()=>{}, jaarafsluitingen=[], setJaarafsluitingen=()=>{}, merchArtikelen=[], setMerchArtikelen=()=>{}, merchVoorraadLog=[], setMerchVoorraadLog=()=>{}, inkoopInbox=[], setInkoopInbox=()=>{}, refreshInkoopInbox=async()=>null, imapCreds=null, onNaarPostvakInstellingen=()=>{}}: any) {
+  wcCreds, inkoopFacturen=[], setInkoopFacturen=()=>{}, ing=[], setIng=()=>{}, lots=[], setLots=()=>{}, onderdelen=[], setOnderdelen=()=>{}, verpakkingen=[], log=[], setLog=()=>{}, btwInst={}, claudeCreds=null, ingTypes=BUILTIN_ING_TYPES, ingTypeBtw={}, verkoopFacturen=[], setVerkoopFacturen=()=>{}, bestellingen=[], setBestellingen=()=>{}, setPage=()=>{}, bat=[], acc=[], setAcc=()=>{}, breweryDetails={}, factuurLogo=null, klanten=[], setKlanten=()=>{}, factuurCounter={jaar:0,nr:0}, setFactuurCounter=()=>{}, artikelen=[], bankKoppelingen={}, setBankKoppelingen=()=>{}, kapitaalBoekingen=[], setKapitaalBoekingen=()=>{}, kasBoekingen=[], setKasBoekingen=()=>{}, setInkoopBestellingen=()=>{}, bestellingPicks=[], locaties=[], setAfboekingen=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, accijnsAangiftes=[], setAccijnsAangiftes=()=>{}, btwAangiftes=[], setBtwAangiftes=()=>{}, av=[], uit=[], afboekingen=[], bi=[], accijnsInst=null, auditLog=[], setAuditLog=()=>{}, kostenSoorten=BUILTIN_KOSTEN_SOORTEN, smtpCreds={enabled:false}, mollieCreds={enabled:false}, appName='', logo=null, mailTemplates={}, scanCorrecties=[], setScanCorrecties=()=>{}, journaal=[], setJournaal=()=>{}, bankSaldi={}, setBankSaldi=()=>{}, jaarafsluitingen=[], setJaarafsluitingen=()=>{}, merchArtikelen=[], setMerchArtikelen=()=>{}, merchVoorraadLog=[], setMerchVoorraadLog=()=>{}, inkoopInbox=[], setInkoopInbox=()=>{}, refreshInkoopInbox=async()=>null, imapCreds=null, onNaarPostvakInstellingen=()=>{}}: any) {
   // ── Bewaarde bankafschriften ───────────────────────────────────────────────
   // `bank_koppelingen` is de bron van waarheid voor wat er gekoppeld is; de
   // vlaggen op de bewaarde transacties worden hier bij elke lezing opnieuw
@@ -140,6 +158,13 @@ function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsum
       ontvangst.logRegels.forEach((l: any) => addLog(l));
     }
     if ((verpakkingLijst||[]).length) setOnderdelen((prev: any)=>boekOnderdelenOntvangst(prev||[], verpakkingLijst, kop));
+    // Wat hiervan besteld was, is nu binnen (utils/inkoopBestelling.ts): de regel sluit,
+    // een deellevering laat de rest open staan.
+    const binnen = ontvangstUitInkoop(productLijst, verpakkingLijst);
+    if (binnen.length) setInkoopBestellingen((prev: any[]) => {
+      const r = verwerkOntvangst(prev || [], binnen, {datum: tod(), leverancier: kop?.leverancier, factuurNummer: kop?.factuur});
+      return r.geraakt.length ? r.bestellingen : (prev || []);
+    });
   };
 
   // `betaaldDatum`: vanuit de bank de transactiedatum; anders blijft een al
@@ -278,6 +303,8 @@ function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsum
     onderdelen, setOnderdelen, verpakkingen, log, setLog, btwInst, claudeCreds, ingTypes, ingTypeBtw, bestellingen, setBestellingen,
     bat, acc, setAcc, breweryDetails, factuurLogo, klanten, setKlanten, factuurCounter, setFactuurCounter, artikelen,
     bankKoppelingen, setBankKoppelingen, kapitaalBoekingen, setKapitaalBoekingen, altRekeningen, setAltRekeningen,
+    kasBoekingen: Array.isArray(kasBoekingen) ? kasBoekingen : [], setKasBoekingen,
+    bestellingPicks, locaties, setAfboekingen,
     accijnsAangiftes, setAccijnsAangiftes, btwAangiftes, setBtwAangiftes, av, uit, afboekingen, bi, accijnsInst,
     auditLog, setAuditLog, kostenSoorten, smtpCreds, mollieCreds, appName, logo, mailTemplates,
     scanCorrecties, setScanCorrecties, journaal, setJournaal, bankSaldi, setBankSaldi, jaarafsluitingen, setJaarafsluitingen,
@@ -295,7 +322,7 @@ function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsum
   return (
     <AdminContext.Provider value={ctx}>
       {sectie === 'facturen' && <FacturenSectie />}
-      {sectie === 'bank' && <BankSectie />}
+      {sectie === 'bank' && <BankEnKas beginDeel={navDoel?.tab === 'kas' ? 'kas' : 'bank'} />}
       {sectie === 'aangiftes' && <AangiftesSectie />}
       {sectie === 'rapporten' && <RapportenSectie />}
     </AdminContext.Provider>

@@ -200,7 +200,25 @@ DELTA_PREFIX             = '/api/delta/'
 COMMIT_MAX_KEYS          = 50
 MAIL_MAX_CONTENT         = 20 * 1024 * 1024  # 20 MB — mail + attachments
 MAIL_SECURITY_VALUES     = {'none', 'starttls', 'ssl'}
-MAIL_EMAIL_RE            = re.compile(r'^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$')
+MAIL_EMAIL_MAX           = 254  # RFC 5321: langer is geen geldig adres
+_MAIL_EMAIL_VORM         = re.compile(r'^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$')
+
+
+class _MailEmailRe:
+    """Adrestoets met een lengtegrens ervoor. De regex loopt op een adres als
+    `a@.....@` kwadratisch terug en houdt daarbij de hele server vast (GIL):
+    48.000 tekens = tientallen seconden, een megabyte = uren. Dat kon met één
+    verzoek aan /api/mail/send, en zonder account met een From-kop in een mail
+    aan het factuurpostvak."""
+
+    @staticmethod
+    def match(adres):
+        if not isinstance(adres, str) or len(adres) > MAIL_EMAIL_MAX:
+            return None
+        return _MAIL_EMAIL_VORM.match(adres)
+
+
+MAIL_EMAIL_RE            = _MailEmailRe
 
 # Whitelist van toegestane HA service-calls. Houdt de attack-surface klein:
 # alleen schrijfacties die de UI expliciet aanbiedt zijn toegestaan. Voeg een
@@ -463,8 +481,18 @@ def _is_private_url(url: str) -> bool:
     return False
 
 
+# Namen die nooit een data-key mogen zijn. `brewadmin_sessies` is de naam van
+# het sessiebestand van de directe-toegangspoort: stond die naam als key in de
+# database, dan maakte de opstartreparatie er echte sessies van — een rol die
+# mag schrijven kon zo een sessie voor een beheerder klaarzetten. `options` is
+# het bestand van de Supervisor. Geldt voor elke weg (data, commit, delta,
+# restore), want ze lopen allemaal langs `_valid_key`.
+_GERESERVEERDE_KEYS = frozenset(('brewadmin_sessies', 'options'))
+
+
 def _valid_key(key: str) -> bool:
-    return bool(key) and all(c.isalnum() or c == '_' for c in key)
+    return (bool(key) and all(c.isalnum() or c == '_' for c in key)
+            and key not in _GERESERVEERDE_KEYS)
 
 
 def _valid_upload_filename(name: str) -> bool:
@@ -489,14 +517,68 @@ def _extract_upload_filename(path: str, prefix: str) -> str | None:
     return filename if _valid_upload_filename(filename) else None
 
 
+def _pad_blijft_binnen_route(path: str) -> bool:
+    """True als een proxy-subpad binnen zijn route blijft: geen `.`/`..`-deel
+    in het pad vóór de query, ook niet percent-gecodeerd (`%2e%2e`, `..%2f`),
+    geen backslash en geen pad dat met `/` begint.
+
+    De tekens zelf waren al beperkt, maar `.` en `/` zijn nodig — en daarmee
+    kon `orders/../../../wp/v2/users` de WooCommerce-route verlaten: de proxy
+    stuurde het verzoek dan naar een willekeurige REST-route van de winkel
+    (GET voor elke rol, PUT/POST voor elke schrijvende rol). Zelfde regel als
+    `proxyPadVeilig` in src/utils/apiPad.ts."""
+    route = path.split('?', 1)[0]
+    if not route or route.startswith('/'):
+        return False
+    for vorm in (route, urllib.parse.unquote(route)):
+        if '\\' in vorm or any(deel in ('.', '..') for deel in vorm.split('/')):
+            return False
+    return True
+
+
 def _valid_bf_path(path: str) -> bool:
     """Allow only safe characters in a Brewfather sub-path + query string."""
-    return bool(path) and all(c.isalnum() or c in '-_/?=&.' for c in path)
+    return (bool(path) and all(c.isalnum() or c in '-_/?=&.' for c in path)
+            and _pad_blijft_binnen_route(path))
 
 
 def _valid_wc_path(path: str) -> bool:
     """Allow safe characters for a WooCommerce API sub-path + query string."""
-    return bool(path) and all(c.isalnum() or c in '-_/?=&.:%+,[]@' for c in path)
+    return (bool(path) and all(c.isalnum() or c in '-_/?=&.:%+,[]@' for c in path)
+            and _pad_blijft_binnen_route(path))
+
+
+class _VeiligeRedirect(urllib.request.HTTPRedirectHandler):
+    """Volgt een doorverwijzing, maar neemt inloggegevens niet mee naar een
+    andere host. urllib stuurt de Authorization-kop standaard ook naar het
+    adres waarnaar wordt doorverwezen: verwijst een winkel (of een gekaapte
+    DNS-naam) door naar elders, dan gingen de WooCommerce-sleutel, de
+    Brewfather-sleutel of het Supervisor-token daar ook heen."""
+
+    _GEHEIME_KOPPEN = ('authorization', 'x-api-key', 'cookie', 'proxy-authorization')
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        nieuw = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if nieuw is None:
+            return None
+        oud_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
+        nieuw_host = urllib.parse.urlsplit(newurl).netloc.lower()
+        if oud_host != nieuw_host:
+            # Een dienst op internet die naar een intern adres doorverwijst
+            # (de Supervisor, een andere addon, deze server zelf) laat de
+            # server daar namens hem aankloppen. Van intern naar intern mag:
+            # een winkel op het eigen netwerk is een gewone opstelling.
+            if _is_private_url(newurl) and not _is_private_url(req.full_url):
+                raise urllib.error.HTTPError(newurl, code, 'doorverwijzing naar een intern adres geweigerd',
+                                             headers, fp)
+            for verzameling in (nieuw.headers, nieuw.unredirected_hdrs):
+                for kop in [k for k in verzameling if k.lower() in self._GEHEIME_KOPPEN]:
+                    del verzameling[kop]
+        return nieuw
+
+
+# Voor élke urlopen() in dit bestand (proxies, HA, meldingen).
+urllib.request.install_opener(urllib.request.build_opener(_VeiligeRedirect))
 
 
 def _load_wc_creds() -> dict | None:
@@ -1916,7 +1998,7 @@ def _schrijf_key(conn: sqlite3.Connection, key: str, waarde) -> tuple[str, int]:
         for seq, el in enumerate(waarde):
             rid = None
             if isinstance(el, dict) and el.get('id') is not None:
-                rid = str(el['id'])
+                rid = _record_id_tekst(el['id'])
             rows.append((key, seq, rid, _json_compact(el)))
         conn.executemany(
             'INSERT INTO records(key, seq, record_id, data) VALUES(?,?,?,?)', rows)
@@ -2116,7 +2198,7 @@ _KEY_TYPES = {
         'klanten', 'gist_metingen', 'carbonatie_sessies', 'verlies_registraties',
         'brouwdag_stappen', 'water_addities', 'water_profielen',
         'water_doelprofielen', 'hop_addities', 'dry_hops', 'koel_logs',
-        'batch_notities', 'kapitaal_boekingen', 'alt_rekeningen',
+        'batch_notities', 'kapitaal_boekingen', 'kas_boekingen', 'inkoop_bestellingen', 'alt_rekeningen',
         'bank_transacties', 'bank_afschriften',
         'inventarisaties', 'audit_log', 'accijns_aangiftes', 'btw_aangiftes',
         'journaal', 'jaarafsluitingen',
@@ -2127,6 +2209,7 @@ _KEY_TYPES = {
         'haccp_vrijgaven', 'afvul_sessies', 'haccp_sluitcontroles',
         'haccp_etiketcontroles', 'haccp_afwijkingen', 'haccp_trace_oefeningen',
         'haccp_verkoopvrijgaven', 'haccp_incidenten', 'reinigingsmiddelen',
+        'haccp_meetmiddelen',
         'locaties', 'verplaatsingen', 'btw_tarieven', 'tank_alarmen',
         'tank_setpoints',
         'ing_types', 'kosten_soorten', 'gn_codes',
@@ -2202,6 +2285,21 @@ _APPEND_ONLY = (
 )
 
 
+def _record_id_tekst(rid):
+    """De id zoals de app hem ziet. `1`, `1.0` en `1e0` zijn in Python drie
+    verschillende teksten, maar in de browser één en hetzelfde getal: zonder
+    deze stap kwam er een tweede record met "id 1" naast het origineel, en zat
+    de key daarna op slot (de app stuurt beide als `1` terug)."""
+    if rid is None:
+        return None
+    if isinstance(rid, bool):
+        return str(rid)
+    if isinstance(rid, float) and rid == rid and rid not in (float('inf'), float('-inf')) \
+            and rid == int(rid):
+        return str(int(rid))
+    return str(rid)
+
+
 def _append_only_groepen(regels) -> tuple[dict, list]:
     """Regels per id (zelfde normalisatie als `record_id` in _schrijf_key:
     None of str(id)) als lijst van canonieke JSON-vormen, plus de canonieke
@@ -2211,8 +2309,7 @@ def _append_only_groepen(regels) -> tuple[dict, list]:
     for r in regels:
         canon = json.dumps(r, sort_keys=True)
         if isinstance(r, dict):
-            rid = None if r.get('id') is None else str(r['id'])
-            per_id.setdefault(rid, []).append(canon)
+            per_id.setdefault(_record_id_tekst(r.get('id')), []).append(canon)
         else:
             los.append(canon)
     return per_id, los
@@ -2552,10 +2649,15 @@ def _sessies_migratiekopieen_op() -> None:
 
 
 def _sessies_repareer_migratie() -> None:
-    """Reparatie voor installaties die al door de oude migratiebug zijn geraakt:
-    daar slokte de JSON→SQLite-migratie het sessiebestand op als data-key. Zet
-    de sessies terug op schijf en haal de tokens uit de database — daar horen ze
-    niet, de data-API zou ze anders gewoon uitserveren."""
+    """Opruimen voor installaties die door de oude migratiebug zijn geraakt:
+    daar slokte de JSON→SQLite-migratie het sessiebestand op als data-key.
+    De tokens gaan uit de database en uit de migratiekopieën.
+
+    Ze worden bewust NIET teruggezet als sessies. Wat in de database staat kan
+    via de data-API geschreven zijn; er sessies van maken liet een rol met
+    schrijfrecht een sessie voor een beheerder klaarzetten (zelfgekozen token,
+    geldig na de eerstvolgende herstart). Wie door de oude bug was uitgelogd,
+    logt één keer opnieuw in."""
     stem = Path(SESSIE_BESTAND_NAAM).stem
     try:
         gelezen = _lees_key_bytes(stem)
@@ -2566,14 +2668,6 @@ def _sessies_repareer_migratie() -> None:
     if gelezen is None:
         _sessies_migratiekopieen_op()
         return
-    pad = _sessie_bestand()
-    if not pad.exists():
-        try:
-            pad.write_text(gelezen[0].decode('utf-8'), encoding='utf-8')
-            os.chmod(pad, 0o600)
-        except (OSError, UnicodeDecodeError) as exc:
-            _log('sessie', f'kon sessies niet terugzetten: {exc}',
-                 level=logging.ERROR)
     try:
         with _data_lock:
             conn = _db()
@@ -2585,7 +2679,8 @@ def _sessies_repareer_migratie() -> None:
         _log('sessie', f'kon sessietokens niet uit de database halen: {exc}',
              level=logging.ERROR)
         return
-    _log('sessie', 'sessies teruggezet uit de database (oude migratiebug)')
+    _log('sessie', 'sessietokens uit de database verwijderd (niet hersteld)',
+         level=logging.WARNING)
     _sessies_migratiekopieen_op()
 
 
@@ -3169,7 +3264,7 @@ _FINANCIELE_KEYS = frozenset((
     'inkoop_facturen', 'verkoop_facturen', 'scan_correcties', 'journaal',
     'inkoop_inbox', 'jaarafsluitingen', 'bank_saldi', 'bank_koppelingen',
     'bank_transacties', 'bank_afschriften',
-    'kapitaal_boekingen', 'accijns', 'accijns_aangiftes',
+    'kapitaal_boekingen', 'kas_boekingen', 'accijns', 'accijns_aangiftes',
     'accijns_instellingen', 'btw_aangiftes', 'btw_instellingen',
     'btw_tarieven', 'ing_type_btw', 'alt_rekeningen', 'kosten_soorten',
     'gn_codes', 'klanten', 'factuur_counter', 'nummer_reeksen',
@@ -7539,6 +7634,14 @@ class BrouwerijServer(http.server.ThreadingHTTPServer):
 
 class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
 
+    # Zonder tijdslimiet hield elke verbinding die niets stuurt een thread en
+    # een bestandsnummer vast, voor altijd — op de directe poort zonder login.
+    # Een paar honderd stille verbindingen legden zo ook de ingress plat. De
+    # limiet geldt per lees-/schrijfactie op de verbinding van de browser, niet
+    # voor het werk daartussen (een scan via Claude mag gerust drie minuten
+    # duren); een keep-alive-verbinding die zo lang stil is, sluit gewoon.
+    timeout = 120
+
     # ── helpers ────────────────────────────────────────────────────────────
 
     def _add_security_headers(self, html: bool = False) -> None:
@@ -7979,6 +8082,17 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 MOLLIE_PAYMENT_PATH in path or INBOX_OPHALEN_PATH in path):
             self._rol_geweigerd(rol)
             return
+
+        # Tweede slot op de schrijfroutes: alleen een echt JSON-verzoek. De
+        # app stuurt dat altijd. Een verzoek dat door een omweg op deze route
+        # belandt (een adres waarin `..` de route verlegde, een formulier op
+        # een andere site) komt als text/plain of form-data binnen en strandt
+        # hier — zo kon "bijlage verwijderen" de rollentabel leegmaken.
+        if (API_DATA_PREFIX in path or COMMIT_PATH in path or DELTA_PREFIX in path):
+            soort = (self.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+            if soort != 'application/json':
+                self._json(415, {'error': 'content-type', 'expected': 'application/json'})
+                return
 
         # Brewfather PATCH proxy (voorraad push)
         if BF_PATCH_PREFIX in path:
@@ -8883,6 +8997,12 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Length', len(inhoud))
         self.send_header('Cache-Control', 'public, max-age=3600')
         self.send_header('ETag', etag)
+        # Een SVG-logo kan script bevatten. Als <img> draait dat nooit, maar
+        # wie het adres rechtstreeks opent krijgt een document op de origin
+        # van de app (op de directe poort zelfs zonder login). `sandbox` +
+        # geen script-src: het blijft een plaatje.
+        self.send_header('Content-Security-Policy',
+                         "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         self._add_security_headers()
         self.end_headers()
         if self.command != 'HEAD':
@@ -8974,21 +9094,29 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         # hoort bij een geboekte factuur en valt onder de bewaarplicht. Bij
         # een botsing wijken we uit naar een vrije naam en zeggen we welke;
         # de client bewaart die naam op de factuur.
-        doel = UPLOAD_DIR / filename
-        if doel.exists():
-            stam, punt, ext = filename.rpartition('.')
-            stam = stam or filename
-            for n in range(1, 1000):
-                kandidaat = f'{stam}-{n}{punt}{ext}' if punt else f'{filename}-{n}'
-                doel = UPLOAD_DIR / kandidaat
-                if not doel.exists():
-                    filename = kandidaat
-                    break
-            else:
-                self._json(409, {'error': 'filename in use'})
+        # Exclusief aanmaken ('x'): "bestaat hij al?" en "schrijf hem" zijn dan
+        # één stap. Met een losse exists()-check konden twee gelijktijdige
+        # uploads onder dezelfde naam elkaar alsnog overschrijven.
+        stam, punt, ext = filename.rpartition('.')
+        stam = stam or filename
+        for n in range(0, 1000):
+            kandidaat = filename if n == 0 else (f'{stam}-{n}{punt}{ext}' if punt else f'{filename}-{n}')
+            try:
+                with open(UPLOAD_DIR / kandidaat, 'xb') as f:
+                    f.write(content)
+            except FileExistsError:
+                continue
+            except OSError:
+                # Half geschreven bestand (schijf vol) niet laten staan.
+                try:
+                    (UPLOAD_DIR / kandidaat).unlink()
+                except OSError:
+                    pass
+                self._json(507, {'error': 'opslag'})
                 return
-        doel.write_bytes(content)
-        self._json(200, {'ok': True, 'bestand': filename})
+            self._json(200, {'ok': True, 'bestand': kandidaat})
+            return
+        self._json(409, {'error': 'filename in use'})
 
     def _handle_delete_upload(self):
         """Delete an uploaded attachment from UPLOAD_DIR."""
@@ -9520,11 +9648,11 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         # daarna met een dubbel record in de opslag, verloor permanent
         # delta-ondersteuning via de teller-check verderop, en bij een
         # append-only key was die dubbel niet meer weg te krijgen.
-        upsert_ids = [str(rec['id']) for rec in upserts]
+        upsert_ids = [_record_id_tekst(rec['id']) for rec in upserts]
         if len(set(upsert_ids)) != len(upsert_ids):
             self._json(400, {'error': 'invalid delta: dubbele id in upsert'})
             return
-        if set(upsert_ids) & {str(d) for d in deletes}:
+        if set(upsert_ids) & {_record_id_tekst(d) for d in deletes}:
             self._json(400, {'error': 'invalid delta: id in upsert én delete'})
             return
         expected = self.headers.get('X-Data-Version')
@@ -9557,7 +9685,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             if key in _APPEND_ONLY:
                 # Append-only: alleen nieuwe records; wijzigen/verwijderen
                 # loopt via de volledige POST die het canonieke 422 geeft.
-                if deletes or any(str(rec['id']) in bestaand for rec in upserts):
+                if deletes or any(_record_id_tekst(rec['id']) in bestaand for rec in upserts):
                     self._json(400, {'error': 'append-only'})
                     return
             if key in _LOTCODE_KEYS:
@@ -9565,8 +9693,8 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 # code staat meestal al in een record dat hier niet meekomt.
                 huidig_rec = [(r[0], json.loads(r[1])) for r in conn.execute(
                     'SELECT record_id, data FROM records WHERE key=? ORDER BY seq', (key,))]
-                weg = {str(d) for d in deletes}
-                per_id = {str(rec['id']): rec for rec in upserts}
+                weg = {_record_id_tekst(d) for d in deletes}
+                per_id = {_record_id_tekst(rec['id']): rec for rec in upserts}
                 na = [per_id.pop(rid, rec) for rid, rec in huidig_rec if rid not in weg]
                 na.extend(per_id.values())
                 lotcode_fout = _lotcode_guard_fout(key, na, [rec for _rid, rec in huidig_rec])
@@ -9577,14 +9705,14 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 with conn:
                     for d in deletes:
                         conn.execute('DELETE FROM records WHERE key=? AND record_id=?',
-                                     (key, str(d)))
+                                     (key, _record_id_tekst(d)))
                     volgende_seq = conn.execute(
                         'SELECT COALESCE(MAX(seq), -1) + 1 FROM records WHERE key=?',
                         (key,)).fetchone()[0]
                     for rec in upserts:
-                        rid = str(rec['id'])
+                        rid = _record_id_tekst(rec['id'])
                         data_json = _json_compact(rec)
-                        if rid in bestaand and rid not in {str(d) for d in deletes}:
+                        if rid in bestaand and rid not in {_record_id_tekst(d) for d in deletes}:
                             conn.execute(
                                 'UPDATE records SET data=? WHERE key=? AND record_id=?',
                                 (data_json, key, rid))

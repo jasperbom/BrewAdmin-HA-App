@@ -13,7 +13,7 @@
 //   3. product-fallback: zelfde product_id + verpakking (vangt SKU-wijziging)
 //   (geen SKU) → match op bier-/batchnaam + verpakking (ook via product_id)
 
-import { productVoorRegel } from './sku'
+import { productVoorRegel, normSku } from './sku'
 import { verkoopbareAfvullingen } from './haccp'
 import { lotcodeVanAfvulling } from './afvulsessie'
 import type { AfvulSessie } from '../types'
@@ -75,7 +75,7 @@ export const matchAfvullingenVoorRegel = (
 
   if (orderSku) {
     // Tier 1: exacte artikel_sku-match (nieuwe afvullingen).
-    const t1 = filtered.filter((a: any) => a.artikel_sku === orderSku)
+    const t1 = filtered.filter((a: any) => !!a.artikel_sku && normSku(a.artikel_sku) === normSku(orderSku))
     if (t1.length) return t1.slice().sort(fefo)
 
     // Tier 2: oude afvullingen zonder artikel_sku — via artikel-SKU + verpakking.
@@ -83,7 +83,7 @@ export const matchAfvullingenVoorRegel = (
     const t2 = filtered.filter((a: any) => {
       if (a.artikel_sku) return false
       const matchArt = artikelen.find((art: any) =>
-        art.artikelnummer === orderSku &&
+        normSku(art.artikelnummer) === normSku(orderSku) &&
         lower(art.verpakking_type) === lower(a.verpakking_type))
       if (!matchArt) return false
       const batch = bat.find((b: any) => b.id === a.batch_id)

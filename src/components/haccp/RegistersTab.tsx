@@ -6,22 +6,26 @@ import { logAudit } from '../../utils/audit'
 import Btn from '../ui/Btn'
 import Modal from '../ui/Modal'
 import Inp from '../ui/Inp'
+import MeetmiddelenLijst from './MeetmiddelenLijst'
 
 // Basisvoorwaardenprogramma (HACCP-handboek hoofdstuk 5, 7 en 12):
 // waterkwaliteit, ongediertewering en het opleidingsregister. Drie registers
 // die je een paar keer per jaar bijwerkt en die dezelfde vorm hebben (lijst +
 // formulier) — daarom één tabblad met drie sublijsten in plaats van drie
-// tabbladen die de tabbalk vol zetten.
-type Sub = 'water' | 'ongedierte' | 'opleidingen'
+// tabbladen die de tabbalk vol zetten. Het vierde, de meetmiddelen met hun
+// kalibratie, heeft een eigen component (MeetmiddelenLijst).
+type Sub = 'water' | 'ongedierte' | 'opleidingen' | 'meetmiddelen'
 
 function RegistersTab(props: any) {
   const {useState} = React
-  const [sub, setSub] = useState<Sub>('water')
+  // Een aandachtspunt over een meetmiddel opent meteen die lijst.
+  const [sub, setSub] = useState<Sub>(props.navDoel?.filter === 'meetmiddelen' ? 'meetmiddelen' : 'water')
 
   const subs: {id: Sub, l: string}[] = [
     {id: 'water', l: t('haccp_water')},
     {id: 'ongedierte', l: t('haccp_ongedierte')},
     {id: 'opleidingen', l: t('haccp_opleidingen')},
+    {id: 'meetmiddelen', l: t('haccp_meetmiddelen')},
   ]
 
   // Eén modal-state voor drie lijsten: bij het wisselen van sublijst gaat een
@@ -46,6 +50,11 @@ function RegistersTab(props: any) {
       {sub === 'water' && <WaterLijst {...props} />}
       {sub === 'ongedierte' && <OngedierteLijst {...props} />}
       {sub === 'opleidingen' && <OpleidingenLijst {...props} />}
+      {sub === 'meetmiddelen' && (
+        <MeetmiddelenLijst meetmiddelen={props.meetmiddelen || []} setMeetmiddelen={props.setMeetmiddelen || (() => {})}
+          auditLog={props.auditLog} setAuditLog={props.setAuditLog}
+          gebruiker={String(props.whoami?.gebruiker || '')} alleenLezen={!props.setMeetmiddelen} />
+      )}
     </div>
   )
 }

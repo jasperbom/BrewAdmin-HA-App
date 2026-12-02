@@ -205,6 +205,129 @@ export function wcOrdersNogNietGefactureerd(
   return (wcOrders || []).filter((o: any) => !gefactureerd.has(String(o?.id)))
 }
 
+// ── Webshoporder aangegeven vóór hij een factuur kreeg ─────────────────────
+// Een webshoporder telt op zijn betaaldatum mee zolang hij geen factuur heeft.
+// Dien je het kwartaal in en rond je de order pas daarna af (de klant haalde
+// zijn bier later op), dan kreeg de factuur de datum van afronden: de BTW
+// stond in het ingediende kwartaal én telde in het volgende nog een keer.
+//
+// Daarom legt de indiening vast wélke webshoporders in het bedrag zaten
+// (`wc_order_ids` op het record in `btw_aangiftes`). Krijgt zo'n order later
+// zijn factuur, dan hoort de BTW bij de periode waarin hij is aangegeven: de
+// factuur krijgt die periode als `btw_periode`. Zo telt hij daar (de
+// herberekening van de ingediende periode blijft gelijk) en nergens anders.
+// Een order die níét in een indiening zat (de webshopverkopen waren toen niet
+// opgehaald) telt gewoon op zijn factuurdatum — dan is hij nog niet aangegeven.
+
+/** De id's van webshoporders als tekst, zonder dubbelen (WooCommerce geeft getallen, oudere data tekst). */
+export function wcOrderIds(orders: readonly any[] | null | undefined): string[] {
+  const uit = new Set<string>()
+  for (const o of orders || []) {
+    if (o?.id !== undefined && o.id !== null && o.id !== '') uit.add(String(o.id))
+  }
+  return [...uit]
+}
+
+/** In welke ingediende periode zat deze webshoporder in het aangegeven bedrag? `null` = in geen enkele. */
+export function aangegevenPeriodeVanOrder(
+  wcOrderId: unknown,
+  btwAangiftes: readonly any[] | null | undefined,
+): string | null {
+  if (wcOrderId === undefined || wcOrderId === null || wcOrderId === '') return null
+  const id = String(wcOrderId)
+  for (const a of btwAangiftes || []) {
+    if (a?.periodeKey && Array.isArray(a.wc_order_ids) && a.wc_order_ids.some((x: unknown) => String(x) === id)) {
+      return String(a.periodeKey)
+    }
+  }
+  return null
+}
+
+/**
+ * De `btw_periode` voor de factuur van een bestelling: de ingediende periode
+ * waarin de webshoporder al is aangegeven, of `undefined` als de factuur
+ * gewoon op zijn eigen datum telt (geen webshoporder, nergens aangegeven, of
+ * aangegeven in de periode van de factuurdatum zelf).
+ */
+export function btwPeriodeVoorOrderFactuur(
+  order: { wc_order_id?: unknown } | null | undefined,
+  factuurDatum: string,
+  periode: BtwPeriodeType,
+  btwAangiftes: readonly any[] | null | undefined,
+): string | undefined {
+  const aangegeven = aangegevenPeriodeVanOrder(order?.wc_order_id, btwAangiftes)
+  if (!aangegeven || aangegeven === datumToPeriodeKey(factuurDatum, periode)) return undefined
+  return aangegeven
+}
+
+/** Een factuur die mogelijk twee keer is aangegeven, met de periode van de betaling. */
+export interface MogelijkDubbel {
+  factuur: any
+  /** De al ingediende periode waarin de webshoporder betaald is. */
+  betaalPeriode: string
+  /** De betaaldatum 'JJJJ-MM-DD'. */
+  betaaldOp: string
+}
+
+/**
+ * Indieningen van vóór deze vastlegging weten niet welke webshoporders erin
+ * zaten. Voor zo'n periode valt niet te zeggen of een later gefactureerde
+ * order er al in stond — dat weet alleen wie de aangifte deed. Deze functie
+ * geeft de facturen in `periodeKey` waarvoor dat speelt: de factuur van een
+ * webshoporder die betaald is in een ándere, al ingediende periode zonder
+ * lijst, zonder eigen `btw_periode` en nog niet beoordeeld
+ * (`btw_periode_beoordeeld`). De gebruiker beslist per factuur: "al aangegeven
+ * in <periode>" (dan krijgt hij die `btw_periode`) of "telt hier".
+ */
+export function mogelijkDubbelAangegeven(
+  periodeKey: string,
+  bron: {
+    verkoopFacturen: readonly any[] | null | undefined
+    bestellingen: readonly any[] | null | undefined
+    btwAangiftes: readonly any[] | null | undefined
+    periodeType: BtwPeriodeType
+  },
+): MogelijkDubbel[] {
+  if (!periodeKey) return []
+  const zonderLijst = new Set<string>()
+  for (const a of bron.btwAangiftes || []) {
+    if (a?.periodeKey && !Array.isArray(a.wc_order_ids)) zonderLijst.add(String(a.periodeKey))
+  }
+  if (!zonderLijst.size) return []
+  const perId = new Map<string, any>()
+  for (const b of bron.bestellingen || []) if (b?.id !== undefined && b.id !== null) perId.set(String(b.id), b)
+  const uit: MogelijkDubbel[] = []
+  for (const f of bron.verkoopFacturen || []) {
+    if (!f || f.status === 'credit' || f.btw_periode || f.btw_periode_beoordeeld) continue
+    if (f.bestelling_id === undefined || f.bestelling_id === null) continue
+    if (effectievePeriodeKey(f, bron.periodeType) !== periodeKey) continue
+    const order = perId.get(String(f.bestelling_id))
+    if (!order || order.wc_order_id === undefined || order.wc_order_id === null || order.wc_order_id === '') continue
+    const betaald = String(f.wc_betaald_datum || order.wc_betaald_datum || '').slice(0, 10)
+    const betaalPeriode = datumToPeriodeKey(betaald, bron.periodeType)
+    if (!betaalPeriode || betaalPeriode === periodeKey || !zonderLijst.has(betaalPeriode)) continue
+    uit.push({ factuur: f, betaalPeriode, betaaldOp: betaald })
+  }
+  return uit
+}
+
+/**
+ * Wijkt de herberekening van een ingediende periode af van wat er is
+ * ingediend? Het ingediende bedrag staat in hele euro's, dus pas een verschil
+ * van meer dan één euro telt. `null` = geen verschil (of niets ingediend).
+ * Positief = er is te weinig aangegeven, negatief = te veel.
+ */
+export function ingediendVerschilCent(
+  herberekendCent: number,
+  ingediendEuro: unknown,
+): number | null {
+  if (ingediendEuro === undefined || ingediendEuro === null || ingediendEuro === '') return null
+  const ingediend = Number(ingediendEuro)
+  if (!Number.isFinite(ingediend) || !Number.isFinite(herberekendCent)) return null
+  const verschil = Math.round(herberekendCent) - Math.round(ingediend * 100)
+  return Math.abs(verschil) > 100 ? verschil : null
+}
+
 // ── Periodetoets per factuur ────────────────────────────────────────────────
 // Telt de BTW van deze factuur mee in periode `key`? Kijkt naar de effectieve
 // periode (incl. rollover via `btw_periode`), niet naar de kale datum — zo

@@ -357,3 +357,31 @@ describe('btwKiezerKandidaten / accijnsKiezerKandidaten', () => {
     expect(accijnsKiezerKandidaten(tx({ type: 'C', bedrag: 300 }), acc)).toEqual([])
   })
 })
+
+describe('bankVoorstel: de kas', () => {
+  const afstorting = { id: 31, op: '2026-10-01T16:00:00.000Z', datum: '2026-10-01', soort: 'afstorting' as const, bedrag_cent: -30000 }
+  const opname = { id: 32, op: '2026-10-03T08:00:00.000Z', datum: '2026-10-03', soort: 'opname' as const, bedrag_cent: 10000 }
+
+  it('een bijschrijving van hetzelfde bedrag hoort bij de afstorting', () => {
+    const v = bankVoorstel(tx({ bedrag: 300, tegenpartij: 'Storting' }), ctx({ kasBoekingen: [afstorting] }))
+    expect(v).toMatchObject({ soort: 'kas', doelId: 31, redenSleutel: 'bank_vs_reden_kas_afstorting', vars: { datum: '2026-10-01' } })
+  })
+  it('een afschrijving bij de opname die daarna in de la ging', () => {
+    const v = bankVoorstel(tx({ type: 'D', bedrag: 100 }), ctx({ kasBoekingen: [opname] }))
+    expect(v).toMatchObject({ soort: 'kas', doelId: 32, redenSleutel: 'bank_vs_reden_kas_opname' })
+  })
+  it('een factuur die past gaat voor', () => {
+    const v = bankVoorstel(tx({ bedrag: 300, omschrijving: 'F2026-0044' }),
+      ctx({ kasBoekingen: [afstorting], verkoopFacturen: [vf({ id: 4, bruto: 300, factuurnummer: 'F2026-0044' })] }))
+    expect(v?.soort).toBe('verkoop')
+  })
+  it('een afstorting die al aan een transactie hangt wordt niet nog eens voorgesteld', () => {
+    const v = bankVoorstel(tx({ bedrag: 300 }), ctx({ kasBoekingen: [afstorting], bankKoppelingen: { x: { soort: 'kas', kasId: 31 } } }))
+    expect(v?.soort).toBeNull()
+  })
+  it('twee bijschrijvingen, één afstorting: geen van beide krijgt hem zomaar', () => {
+    const a = tx({ bedrag: 300, datum: '2026-10-02' }), b = tx({ bedrag: 300, datum: '2026-10-02' })
+    const uit = bankVoorstellen([a, b], ctx({ kasBoekingen: [afstorting] }))
+    expect([uit.get(bankVoorstelSleutel(a))?.soort, uit.get(bankVoorstelSleutel(b))?.soort]).toEqual([null, null])
+  })
+})

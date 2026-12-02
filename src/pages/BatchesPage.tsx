@@ -96,6 +96,11 @@ export interface BatchesPageProps {
   log: any[]; setLog: Zetter
   auditLog: any[]; setAuditLog: Zetter
   breweryDetails?: any
+  /** Besteld en onderweg (utils/inkoopBestelling.ts), voor de bestellijst in de Agenda. */
+  inkoopBestellingen?: any[]; setInkoopBestellingen?: Zetter
+  /** De batches die afgevuld gaan worden met het geschatte aantal stuks per verpakking. */
+  afvulVerwachtingen?: any[]
+  whoami?: { gebruiker?: string, rol?: string } | null
 }
 
 const VERWIJDER_UNDO = 'batch-verwijder-'
@@ -435,6 +440,9 @@ const BatchesPage: React.FC<BatchesPageProps> = (p) => {
             <BatchesAgenda bat={zichtbaar} setBat={setBat} bi={bi} recepten={recepten} ing={ing} lots={lots}
               producten={producten} tanks={p.tanks} planningInst={p.planningInst}
               auditLog={auditLog} setAuditLog={setAuditLog}
+              inkoopBestellingen={p.inkoopBestellingen} setInkoopBestellingen={p.setInkoopBestellingen}
+              afvulVerwachtingen={p.afvulVerwachtingen} onderdelen={p.onderdelen} verpakkingen={p.verpakkingen}
+              gebruiker={p.whoami?.gebruiker}
               onOpen={openBatch} lijst={smal} vandaag={vandaag} />
           </div>
         )}

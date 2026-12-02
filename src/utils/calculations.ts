@@ -4,8 +4,7 @@ import { ymd, tod } from './format'
 import { verpakkingKostenPerStuk, vindVerpakking } from './verpakkingKosten'
 import { KOSTEN_POSTEN, kostenVoorBrouw } from './brouwKosten'
 import type { BrouwKosten, KostenBron } from './brouwKosten'
-import { SkuRefData, skuDubbelzinnig, productVoorRegel, artikelProductId } from './sku'
-
+import { SkuRefData, skuDubbelzinnig, productVoorRegel, artikelProductId, normSku, skuEigenaren } from './sku'
 // ── Gereedschap: pH-correctie ───────────────────────────────────────────────
 // Aanzuren werkt heel anders voor maisch/wort dan voor brouwwater:
 //
@@ -2824,11 +2823,21 @@ export const gereserveerdVoorArtikel = (
 ): number =>
   (reserveringen || []).filter(r => {
     if (r.sku && art?.artikelnummer) {
-      if (r.sku !== art.artikelnummer) return false
-      if (!data || !skuDubbelzinnig(r.sku, data)) return true
-      const pid = productVoorRegel(r.sku, r.bier_naam, data)
-      const artPid = artikelProductId(art, data)
-      return pid != null && artPid != null && pid === artPid
+      // Zelfde vergelijking als overal (utils/sku.ts): hoofdletters en spaties
+      // tellen niet. De webshop stuurt "kb33" voor het artikel "KB33"; bij een
+      // letterlijke vergelijking telde zo'n bestelling niet als reservering en
+      // ging er te veel voorraad naar de winkel.
+      if (normSku(r.sku) === normSku(art.artikelnummer)) {
+        if (!data || !skuDubbelzinnig(r.sku, data)) return true
+        const pid = productVoorRegel(r.sku, r.bier_naam, data)
+        const artPid = artikelProductId(art, data)
+        return pid != null && artPid != null && pid === artPid
+      }
+      // Een andere SKU die nog bij een artikel hoort: die bestelling is voor
+      // dát artikel. Hoort hij nergens meer bij (het artikelnummer is na de
+      // bestelling gewijzigd), dan beslissen biernaam en verpakking hieronder
+      // — anders reserveert een openstaande bestelling niets meer.
+      if (!data || skuEigenaren(r.sku, data).length) return false
     }
     return (r.bier_naam || '').toLowerCase() === (art?.biernaam || '').toLowerCase()
       && (r.verpakking_type || '').toLowerCase() === (art?.verpakking_type || '').toLowerCase()

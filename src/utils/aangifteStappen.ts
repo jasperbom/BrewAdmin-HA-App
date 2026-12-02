@@ -229,6 +229,33 @@ export function controleBlokkade(invoer: ControleInvoer, rec: any, akkoord: bool
   return null
 }
 
+// ── Wie de aangiftes alleen doet ────────────────────────────────────────────
+// Een brouwerij met één persoon heeft geen tweede paar ogen. De vier-ogen-
+// stap dwong dan twee formulieren af ("vraag controle aan", daarna "toch
+// akkoord" met bevindingen) en liet elke maand als "wacht op een tweede paar
+// ogen" op het dashboard staan. Met `btw_instellingen.aangifte_alleen` vervalt
+// de aparte stap: de volgende handeling na Berekend is Indienen, en het
+// indienen legt vast dat het een eigen controle was (`eigenControleVelden`) —
+// het bewijs zegt eerlijk dat er geen tweede persoon is geweest.
+
+/** Doet deze brouwerij de aangiftes alleen? Alleen een echte `true` telt. */
+export const aangifteAlleen = (btwInst: unknown): boolean =>
+  !!btwInst && typeof btwInst === 'object' && (btwInst as { aangifte_alleen?: unknown }).aangifte_alleen === true
+
+/** De velden van een eigen controle: wie, wanneer, en dat het geen tweede persoon was. */
+export function eigenControleVelden(wie: unknown, dag: string, omschrijving: string): Record<string, unknown> {
+  const naam = tekst(wie).trim()
+  return {
+    berekend_datum: dag,
+    controle_status: 'akkoord',
+    controle_datum: dag,
+    eigen_controle: true,
+    zelfde_persoon_akkoord: true,
+    bevindingen: omschrijving,
+    ...(naam ? { berekend_door: naam, reviewer: naam, controle_door: naam } : {}),
+  }
+}
+
 // ── Bankkoppeling ───────────────────────────────────────────────────────────
 
 /** De gekoppelde betaling van een BTW-periode of accijnsmaand, of null. */
@@ -441,6 +468,8 @@ export interface BtwStappenBron {
   bedragCent: (periodeKey: string) => number
   /** btwActievePerioden(verkoop + inkoop). */
   actief: ReadonlySet<string>
+  /** `aangifteAlleen`: geen aparte controlestap, na Berekend volgt Indienen. */
+  alleen?: boolean
 }
 
 /** De stap van één BTW-periode; null voor een periode die nog moet beginnen. */
@@ -493,7 +522,7 @@ export function btwRij(p: BtwPeriode, bron: BtwStappenBron): AangifteRij | null 
   return {
     ...basis, stap, afgerond: false, einde: null, stappen: stappenVoor(stap, false),
     vraagtActie,
-    actie: geenActiviteit ? null : stap === 'gecontroleerd' ? 'indienen' : 'controleren',
+    actie: geenActiviteit ? null : stap === 'gecontroleerd' || bron.alleen ? 'indienen' : 'controleren',
     totNu: false, geenActiviteit,
     teLaat: vraagtActie && vandaag > uiterlijk,
   }
@@ -515,6 +544,8 @@ export interface AccijnsStappenBron {
   accijnsAangiftes: readonly any[] | null | undefined
   bankKoppelingen: Record<string, any> | null | undefined
   bankTransacties?: readonly any[] | null
+  /** `aangifteAlleen`: geen aparte controlestap, na Berekend volgt Indienen. */
+  alleen?: boolean
 }
 
 /** Accijns van één record (oude records: `totaal_accijns`). */
@@ -614,7 +645,7 @@ export function accijnsRijen(bron: AccijnsStappenBron, jaar?: number | null): Aa
       const stap: AangifteStap = controle === 'akkoord' ? 'gecontroleerd' : 'berekend'
       return {
         ...basis, stap, afgerond: false, einde: null, stappen: stappenVoor(stap, false),
-        actie: basis.geenActiviteit ? null : stap === 'gecontroleerd' ? 'indienen' : 'controleren', totNu: false,
+        actie: basis.geenActiviteit ? null : stap === 'gecontroleerd' || bron.alleen ? 'indienen' : 'controleren', totNu: false,
         teLaat: !basis.geenActiviteit && vandaagIso > uiterlijk,
       }
     })

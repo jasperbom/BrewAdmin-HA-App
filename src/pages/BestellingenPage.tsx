@@ -2,19 +2,20 @@ import React, { useState, useRef } from 'react'
 import { t, getLang } from '../i18n'
 import { newId, wcGet, wcPut, wcPost, volgendFactuurNummer, volgendBestelNummer } from '../utils/api'
 import { wcFoutMelding } from '../utils/wcFout'
-import { geslotenPeriodeSets, magFactuurMuteren, standaardBtwPct, artikelBtwPct } from '../utils/btw'
+import { geslotenPeriodeSets, magFactuurMuteren, standaardBtwPct, artikelBtwPct, btwPeriodeVoorOrderFactuur, type BtwPeriodeType } from '../utils/btw'
 import { orderIsGefactureerd, breweryMetTermijn } from '../utils/facturen'
 import {
   bouwOrderFactuur, btwOverzicht, voorafFactuurBlokkade, voorafBlokkadeSleutel, orderFactuurVan,
-  factuurIsGecrediteerd, bouwCreditnota,
+  factuurIsGecrediteerd,
 } from '../utils/orderFactuur'
+import { bouwRestCreditnota } from '../utils/retour'
 import { fmt, fmtD, fmtWeekdagDatum, tod } from '../utils/format'
 import { voorraadPerLocatie, getAgpLocatie, pickUitgeslagen, accijnsMaandGesloten } from '../utils/calculations'
 import { verkoopUitAgpToegestaan, uitTeSlaan, bouwUitslagBoekingen, uitslagDatumFout, laatsteAfvulDatum, VERPLAATS_FOUT_KEYS } from '../utils/agp'
 import { bouwVerkoopUitleveringen, orderUitgeleverd, pickZonderUitlevering, bouwPickTerugdraaiing, PickTerugdraaiing } from '../utils/uitlevering'
 import { agpGereserveerdPerAfvulling } from '../utils/kassa'
 import { beschikbaarVoorAfvulling as beschikbaarNaPicks, beschikbaarPerLocatieNaPicks, beschikbaarBuitenAgpNaPicks } from '../utils/beschikbaarheid'
-import { verkoopbareAfvullingen } from '../utils/haccp'
+import { verkoopbareAfvullingen, afvullingVerkoopbaar } from '../utils/haccp'
 import UitslagModal from '../components/UitslagModal'
 import Btn from '../components/ui/Btn'
 import Inp from '../components/ui/Inp'
@@ -264,6 +265,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   const [showAnnuleerModal, setShowAnnuleerModal] = useState(false)
   // Standaard BTW-tarief uit de instellingen (21% tenzij anders ingesteld)
   const stdBtw = standaardBtwPct(btwInst, btwTarieven)
+  const btwPeriodeSoort: BtwPeriodeType = btwInst?.periode === 'maand' ? 'maand' : 'kwartaal'
 
   // Regelsoort van een orderregel. Oude orders (en handmatige regels van vóór
   // de merch-splitsing) hebben géén `type`: die zijn bierregels. Het hele
@@ -944,6 +946,16 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
         }
       }
     }
+    // Bier dat niet verkocht mag worden (geblokkeerd, quarantaine, etiket
+    // volgt) wordt ook niet gereserveerd. De kiezer toont zo'n lot niet, maar
+    // een pick van de picklijst kan ouder zijn dan de blokkade.
+    for (const picks of Object.values(draftPicks)) {
+      for (const p of picks as any[]) {
+        if (!p.aantal || p.aantal <= 0) continue
+        const afvItem = (av||[]).find((a: any) => a.id === p.afvulling_id)
+        if (afvItem && !afvullingVerkoopbaar(afvItem)) { setPickFout(t('err_verkoop_niet_vrij')); return }
+      }
+    }
     // Valideer voorraad per afvulling voordat picks opgeslagen worden
     const pickTotals: Record<number, number> = {}
     for (const picks of Object.values(draftPicks)) {
@@ -1020,8 +1032,9 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
       // Bij volledige picking ontstaan direct de uitleveringen: het bier
       // verlaat de vrije voorraad. Accijns ontstaat hier niet — die is bij het
       // uitslaan uit de AGP al geboekt (export/intra-EU: onder schorsing).
-      const {uitleveringen: nieuweUitleveringen, pickResult, tekort} =
+      const {uitleveringen: nieuweUitleveringen, pickResult, tekort, nietVrij} =
         bouwVerkoopRecords(newPicks, uitleveringForm)
+      if (nietVrij.length) { setPickFout(t('err_verkoop_niet_vrij')); return }
       if (tekort > 0) { setPickFout(t('err_verkoop_vrij_tekort')); return }
 
       const picksWithIds = newPicks.map((p: any) => {
@@ -1280,6 +1293,9 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     let pickResult: Record<number, {uitlevering_ids: number[], accijns_ids: number[]}> = {}
     if (picksZonderRecords.length > 0) {
       const built = bouwVerkoopRecords(picksZonderRecords, uitleveringForm)
+      // Een gereserveerd lot dat sindsdien geblokkeerd is (incident, afgekeurde
+      // controle, quarantaine) gaat de deur niet uit: eerst een ander lot picken.
+      if (built.nietVrij.length) { setAfrondFout(t('err_verkoop_niet_vrij')); return }
       nieuweUitleveringen = built.uitleveringen
       pickResult = built.pickResult
     }
@@ -1300,9 +1316,13 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     // uit de live klantkaart. Betaald in WooCommerce = betaald hier; de
     // PSP-uitbetaling koppelt later gewoon aan deze factuur. Is hij al
     // vooraf gemaakt, dan blijft het bij die factuur.
+    // Zat de webshoporder al in een ingediende aangifte (betaald in het vorige
+    // kwartaal, nu pas afgehaald), dan telt de factuur in díe periode en niet
+    // nog eens in deze (utils/btw.ts).
     const verkoopFact: any = bestaandeFactuur ? null : bouwOrderFactuur(selectedOrder, {
       id: newId(verkoopFacturen||[]), nummer: factuurNummer, datum: vandaag, klanten, verpakkingen,
       statiegeldOmschrijving: statiegeldLabel,
+      btwPeriode: btwPeriodeVoorOrderFactuur(selectedOrder, vandaag, btwPeriodeSoort, btwAangiftes),
     })
     const factuurId = verkoopFact ? verkoopFact.id : bestaandeFactuur.id
 
@@ -1423,6 +1443,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
       const factuur = bouwOrderFactuur(selectedOrder, {
         id: newId(verkoopFacturen || []), nummer, datum: tod(), klanten, verpakkingen,
         statiegeldOmschrijving: statiegeldLabel,
+        btwPeriode: btwPeriodeVoorOrderFactuur(selectedOrder, tod(), btwPeriodeSoort, btwAangiftes),
       })
       // Factuur, journaal en de verwijzing op de order in dezelfde tick: de
       // client bundelt ze tot één commit.
@@ -1539,7 +1560,8 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
         let nummer: string
         try { nummer = await volgendFactuurNummer('creditnota') }
         catch (e) { setAnnuleerFout(t('err_factuurnummer_ophalen')); return }
-        creditnota = bouwCreditnota(factuur, {id: newId(verkoopFacturen || []), nummer, datum: tod()})
+        // Na een retour is een deel al gecrediteerd: dan alleen nog de rest (utils/retour.ts).
+        creditnota = bouwRestCreditnota(factuur, verkoopFacturen, {id: newId(verkoopFacturen || []), nummer, datum: tod()})
       }
       // Gepickt maar nog niet verzonden: het bier ligt er nog, dus terug naar de
       // voorraad. Verzonden bier is echt weg (alleen een notitie in de winkel).

@@ -35,7 +35,7 @@ import {
   isPdfBestand, isFotoBestand, SCAN_MAX_PX, ARCHIEF_MAX_PX, FACTUUR_PAGINA_PX, type Jpeg,
 } from '../utils/afbeelding'
 import { extractPdfText } from '../utils/pdfText'
-import { uploadBijlage, uploadFoutSleutel, type Bijlage } from '../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, type Bijlage, bijlageUrl } from '../utils/bijlage'
 import { ADDON_BASE, callClaudeProxy } from '../utils/api'
 import { tod, fmt, fmtD } from '../utils/format'
 import { datumToPeriodeKey, periodeKeyLabel, type BtwPeriodeType } from '../utils/btw'
@@ -350,14 +350,14 @@ function InkoopFactuurModal({
     const naam = inboxItem?.bijlage?.naam || initialData?.bijlage?.naam || bestand
     // Een foto als bijlage: meteen tonen vanaf de server.
     if (!inboxItem && isFotoBestand({ name: bestand })) {
-      setBestaandeAfbeelding(`${ADDON_BASE}api/file/${bestand}`)
+      setBestaandeAfbeelding(bijlageUrl(bestand))
       setDocStatus('klaar')
       return
     }
     let actueel = true
     ;(async () => {
       try {
-        const r = await fetch(`${ADDON_BASE}api/file/${bestand}`)
+        const r = await fetch(bijlageUrl(bestand))
         if (!r.ok) throw new Error(String(r.status))
         const blob = await r.blob()
         if (!actueel) return
@@ -801,7 +801,7 @@ function InkoopFactuurModal({
     : factuurFotos.length ? { soort: 'fotos', fotos: factuurFotos.map(f => ({ url: f.url, naam: f.naam })) }
       : bestaandeAfbeelding ? { soort: 'fotos', fotos: [{ url: bestaandeAfbeelding, naam: bijlage?.naam || '' }] } : null
   const documentNaam = pdf?.name || (factuurFotos.length ? t('inkoop_fotos_n').replace('{n}', String(factuurFotos.length)) : bijlage?.naam || '')
-  const origineelUrl = bijlage?.bestand && !pdfNieuw && !factuurFotos.length ? `${ADDON_BASE}api/file/${bijlage.bestand}` : null
+  const origineelUrl = bijlage?.bestand && !pdfNieuw && !factuurFotos.length ? bijlageUrl(bijlage.bestand) : null
 
   // Alle verborgen bestandsinvoer, als eerste kind van het portaal in béide indelingen:
   // zo blijft hij bestaan als de indeling wisselt terwijl de camera open staat (een

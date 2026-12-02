@@ -6,6 +6,7 @@ import {
   btwActievePerioden, btwRij, btwRijen, accijnsRijen, sorteerRijen, telVraagtActie,
   stapSleutel, stapNaamSleutel, bedragSleutel, subRegel, actieSleutel, pilVoor, leesAangifteDoel,
   wcOrdersInBereik, accijnsVanRecord, accijnsMaandCent,
+  aangifteAlleen, eigenControleVelden,
 } from '../aangifteStappen'
 import type { BtwStappenBron, AangifteRij } from '../aangifteStappen'
 import { getPeriodes, telOpenstaandeBtwPerioden, geslotenPeriodeSets } from '../btw'
@@ -377,6 +378,36 @@ describe('BTW: stap per periode', () => {
   })
 })
 
+describe('wie de aangiftes alleen doet', () => {
+  it('alleen een echte true telt', () => {
+    expect(aangifteAlleen({ aangifte_alleen: true })).toBe(true)
+    for (const x of [{ aangifte_alleen: 'true' }, { aangifte_alleen: 1 }, { aangifte_alleen: false }, {}, null, undefined, 'ja']) {
+      expect(aangifteAlleen(x)).toBe(false)
+    }
+  })
+
+  it('BTW: na Berekend volgt Indienen; een periode zonder activiteit blijft zonder knop', () => {
+    const gewoon = btwRij(p('2026-Q2'), btwBron({ actief: new Set(['2026-Q2']), bedragCent: () => 100 }))!
+    const alleen = btwRij(p('2026-Q2'), btwBron({ actief: new Set(['2026-Q2']), bedragCent: () => 100, alleen: true }))!
+    expect(gewoon.actie).toBe('controleren')
+    expect(alleen.actie).toBe('indienen')
+    expect(alleen.stap).toBe('berekend')
+    expect(btwRij(p('2026-Q1'), btwBron({ alleen: true }))!.actie).toBeNull()
+  })
+
+  it('de eigen controle legt eerlijk vast dat er geen tweede persoon was', () => {
+    expect(eigenControleVelden('Jasper', '2026-12-02', 'Eigen controle')).toEqual({
+      berekend_datum: '2026-12-02', controle_status: 'akkoord', controle_datum: '2026-12-02',
+      eigen_controle: true, zelfde_persoon_akkoord: true, bevindingen: 'Eigen controle',
+      berekend_door: 'Jasper', reviewer: 'Jasper', controle_door: 'Jasper',
+    })
+    // Zonder ingelogde gebruiker (ingress zonder naam): geen verzonnen naam.
+    const zonder = eigenControleVelden('', '2026-12-02', 'Eigen controle')
+    expect(zonder.reviewer).toBeUndefined()
+    expect(zonder.eigen_controle).toBe(true)
+  })
+})
+
 describe('accijns: stap per maand', () => {
   const acc = [
     { id: 1, datum: '2026-08-12', accijns: 59.48, betaald: true },
@@ -407,6 +438,16 @@ describe('accijns: stap per maand', () => {
     expect(sep.uiterlijk).toBe('2026-10-31')
     expect(sep.tot).toBe('2026-09-30')
     expect(telVraagtActie(accijnsRijen(bron()))).toBe(telOpenAccijnsMaanden([], acc, VANDAAG_D))
+  })
+
+  it('alleen: geen controlestap, na Berekend volgt Indienen — de telling blijft gelijk', () => {
+    const gewoon = accijnsRijen(bron(), 2026).find(r => r.sleutel === '2026-09')!
+    const alleen = accijnsRijen(bron([], { alleen: true }), 2026).find(r => r.sleutel === '2026-09')!
+    expect(alleen.stap).toBe('berekend')
+    expect(alleen.actie).toBe('indienen')
+    expect(alleen.controle).toBe('open')                 // er is niets gecontroleerd: dat zegt het ook
+    expect({ ...alleen, actie: gewoon.actie }).toEqual(gewoon)
+    expect(telVraagtActie(accijnsRijen(bron([], { alleen: true })))).toBe(telVraagtActie(accijnsRijen(bron())))
   })
 
   it('een oude maand buiten het venster vraagt geen actie (zoals de badge), maar heeft wel de knop', () => {

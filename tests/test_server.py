@@ -231,6 +231,20 @@ class TestAppendOnly:
         assert 'reinigingsmiddelen' not in srv._APPEND_ONLY
         assert srv._rol_mag_key('productie', 'reinigingsmiddelen')
         assert not srv._rol_mag_key('alleen_lezen', 'reinigingsmiddelen')
+        # Het kalibratieregister (1.13.69): een lijst, door wie meet bij te werken.
+        # Besteld en onderweg: wie brouwt bestelt, dus een gedeelde key.
+        assert srv._KEY_TYPES['inkoop_bestellingen'] == 'array'
+        assert srv._rol_mag_key('productie', 'inkoop_bestellingen')
+        assert not srv._rol_mag_key('alleen_lezen', 'inkoop_bestellingen')
+        # De kas: financieel, dus niet voor productie.
+        assert srv._KEY_TYPES['kas_boekingen'] == 'array'
+        assert 'kas_boekingen' in srv._FINANCIELE_KEYS
+        assert srv._rol_mag_key('boekhouding', 'kas_boekingen')
+        assert not srv._rol_mag_key('productie', 'kas_boekingen')
+        assert srv._KEY_TYPES['haccp_meetmiddelen'] == 'array'
+        assert 'haccp_meetmiddelen' not in srv._APPEND_ONLY
+        assert srv._rol_mag_key('productie', 'haccp_meetmiddelen')
+        assert not srv._rol_mag_key('alleen_lezen', 'haccp_meetmiddelen')
 
 
 class TestSecretsMaskering:
@@ -386,6 +400,21 @@ class TestAppIcoon:
     """GET /api/app_icoon — het logo als echt bestand (iOS home-screen-icoon)."""
 
     PNG = 'data:image/png;base64,' + base64.b64encode(b'\x89PNG-nep').decode()
+
+    def test_svg_logo_kan_geen_script_draaien(self, app):
+        """Een SVG-logo met <script> werd als image/svg+xml geserveerd zonder
+        CSP: rechtstreeks geopend draaide het script op de origin van de app."""
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        logo = 'data:image/svg+xml;base64,' + base64.b64encode(svg).decode()
+        assert req(app, 'POST', '/api/data/app_logo', body=logo)[0] == 200
+        try:
+            with urllib.request.urlopen(app + '/api/app_icoon') as r:
+                csp = r.headers.get('Content-Security-Policy', '')
+                assert 'sandbox' in csp and "default-src 'none'" in csp
+                assert 'script-src' not in csp
+                assert r.headers['X-Content-Type-Options'] == 'nosniff'
+        finally:
+            req(app, 'POST', '/api/data/app_logo', body=b'null')
 
     def test_zonder_logo_404(self, app):
         req(app, 'POST', '/api/data/app_logo', body=b'null')
@@ -1104,6 +1133,38 @@ class TestAppendOnlyDubbeleIds:
             assert req(app, 'GET', '/api/data/onderdelen')[0] == 404
         finally:
             self._reset('journaal', 'onderdelen')
+
+    def test_id_als_kommagetal_is_dezelfde_id(self, app):
+        """`1`, `1.0` en `1e0` zijn in Python drie teksten maar in de browser
+        één getal. Een record met id 1.0 kwam zo als "nieuw" naast het
+        origineel; de app zag twee keer id 1 en de key zat daarna op slot."""
+        key = 'journaal'
+        orig = {'id': 1, 'bedrag_cent': 10000}
+        self._reset(key)
+        try:
+            assert req(app, 'POST', f'/api/data/{key}', body=[orig])[0] == 200
+            rauw = b'[{"id":1,"bedrag_cent":10000},{"id":1.0,"bedrag_cent":1}]'
+            status, body, _ = req(app, 'POST', f'/api/data/{key}', body=rauw)
+            assert status == 422 and body['error'] == 'append-only'
+            status, _, h = req(app, 'GET', f'/api/data/{key}')
+            versie = h['X-Data-Version']
+            for vorm in (b'1.0', b'1e0'):
+                status, body, _ = req(app, 'POST', f'/api/delta/{key}',
+                                      body=b'{"upsert":[{"id":' + vorm + b',"bedrag_cent":1}],"delete":[]}',
+                                      headers={'X-Data-Version': versie})
+                assert status == 400 and body['error'] == 'append-only'
+            assert req(app, 'GET', f'/api/data/{key}')[1] == [orig]
+            # Gewoon aanvullen blijft kunnen.
+            assert req(app, 'POST', f'/api/data/{key}', body=[orig, {'id': 2}])[0] == 200
+        finally:
+            self._reset(key)
+
+    def test_record_id_tekst(self):
+        assert srv._record_id_tekst(1) == srv._record_id_tekst(1.0) == '1'
+        assert srv._record_id_tekst(1.5) == '1.5'
+        assert srv._record_id_tekst('1.0') == '1.0'      # tekst blijft tekst
+        assert srv._record_id_tekst(None) is None
+        assert srv._record_id_tekst(True) == 'True'
 
     def test_eerste_write_valt_ook_onder_de_controle(self, app):
         self._reset('haccp_vrijgaven')
@@ -2656,10 +2717,11 @@ class TestOnthoudSessies:
             herstel()
 
     def test_reparatie_haalt_sessies_uit_de_database(self, app_direct):
-        """Installaties die al door de bug geraakt zijn: de sessies staan als
-        data-key in de database en het bestand is weg. Bij het opstarten worden
-        ze teruggezet en verdwijnen de tokens uit de database (de data-API zou
-        ze anders uitserveren) en uit de migratiekopieën."""
+        """Installaties die door de oude migratiebug geraakt zijn: de sessies
+        staan als data-key in de database. Bij het opstarten verdwijnen de
+        tokens uit de database en uit de migratiekopieën — maar ze worden NIET
+        als sessies teruggezet: wat in de database staat kan via de data-API
+        geschreven zijn (een zelfgekozen token voor een beheerder)."""
         kopie = srv.DATA_DIR / srv.JSON_MIGRATIE_DIRNAAM / 'brewadmin_sessies.json'
         inhoud = {'tok-gemigreerd': {'gebruiker': 'jasper',
                                      'verloopt': 9_999_999_999.0,
@@ -2669,14 +2731,38 @@ class TestOnthoudSessies:
         kopie.write_text(json.dumps(inhoud), encoding='utf-8')
         try:
             srv._sessies_laad()
-            assert srv._sessies.get('tok-gemigreerd', {}).get('gebruiker') == 'jasper'
+            assert 'tok-gemigreerd' not in srv._sessies
+            assert not srv._sessie_bestand().exists()
             assert srv._db().execute(
                 "SELECT 1 FROM versies WHERE key='brewadmin_sessies'").fetchone() is None
-            assert req(app_direct, 'GET', '/api/data/brewadmin_sessies',
-                       headers={'Cookie': f'{srv.SESSIE_COOKIE}=tok-gemigreerd'})[0] == 404
+            assert req(app_direct, 'GET', '/api/whoami',
+                       headers={'Cookie': f'{srv.SESSIE_COOKIE}=tok-gemigreerd'})[0] == 401
             assert not kopie.exists()
         finally:
             self._opruimen()
+
+    def test_sessienaam_is_geen_data_key(self, app):
+        """Een rol met schrijfrecht kon `brewadmin_sessies` als data-key
+        schrijven; de opstartreparatie maakte er daarna echte sessies van
+        (productie → beheer op de directe poort). De naam is nu op elke weg
+        geen geldige key."""
+        assert Path(srv.SESSIE_BESTAND_NAAM).stem in srv._GERESERVEERDE_KEYS
+        plant = {'tok-geplant': {'gebruiker': 'jasper', 'verloopt': 9_999_999_999.0}}
+        for naam in ('brewadmin_sessies', 'options'):
+            assert not srv._valid_key(naam)
+            assert req(app, 'POST', f'/api/data/{naam}', body=plant)[0] in (400, 404)
+            # GET valt door naar de SPA (geen data-route): nooit de inhoud zelf.
+            try:
+                with urllib.request.urlopen(app + f'/api/data/{naam}') as r:
+                    gelezen = r.read()
+            except urllib.error.HTTPError as e:
+                gelezen = e.read()
+            assert b'tok-geplant' not in gelezen
+            assert req(app, 'POST', '/api/commit', body={'data': {naam: plant}})[0] in (400, 404, 422)
+            assert req(app, 'POST', f'/api/delta/{naam}', body={'upsert': [], 'delete': []},
+                       headers={'X-Data-Version': 'x'})[0] in (400, 404)
+            assert srv._db().execute(
+                'SELECT 1 FROM versies WHERE key=?', (naam,)).fetchone() is None
 
     def test_cookie_wordt_bij_gebruik_ververst(self, app_direct):
         """De sessie schuift server-side mee, maar de cookie verliep op inlogtijd
@@ -7141,6 +7227,224 @@ class TestNaAankoopMails:
         assert srv._build_email(self.CREDS, {**self.PAYLOAD, 'listUnsubscribePost': True}) is None
         assert srv._build_email(self.CREDS, {**self.PAYLOAD, 'listUnsubscribe': https,
                                              'listUnsubscribePost': 'ja'}) is None
+
+
+class TestBijlageExtensies:
+    def test_client_en_server_kennen_dezelfde_extensies(self):
+        """`bijlageNaamGeldig` (apiPad.ts) bepaalt of een bijlage een adres
+        krijgt. Kent de client een extensie niet die de server wel uitgaf,
+        dan is die bijlage niet meer te openen of te verwijderen."""
+        bron = (Path(srv.__file__).parent / 'src' / 'utils' / 'apiPad.ts').read_text(encoding='utf-8')
+        m = re.search(r'BIJLAGE_EXTENSIES[^=]*=\s*\[([^\]]*)\]', bron)
+        assert m, 'BIJLAGE_EXTENSIES niet gevonden in apiPad.ts'
+        assert set(re.findall(r"'([a-z0-9]+)'", m.group(1))) == srv._ALLOWED_EXTENSIONS
+
+    def test_gelijktijdige_uploads_overschrijven_elkaar_niet(self, app):
+        """Twee uploads onder dezelfde naam: allebei bewaard, onder een eigen naam."""
+        import base64 as b64
+        uitkomsten = []
+
+        def stuur(inhoud):
+            status, body, _ = req(app, 'POST', '/api/upload/inkoop_gelijk.pdf',
+                                  body={'data': b64.b64encode(inhoud).decode()})
+            uitkomsten.append((status, body.get('bestand'), inhoud))
+
+        draden = [threading.Thread(target=stuur, args=(b'%PDF-' + bytes([65 + i]) * 2000,)) for i in range(8)]
+        for d in draden: d.start()
+        for d in draden: d.join()
+        assert all(st == 200 for st, _, _ in uitkomsten)
+        namen = [naam for _, naam, _ in uitkomsten]
+        assert len(set(namen)) == 8                       # elk een eigen naam
+        for _, naam, inhoud in uitkomsten:
+            assert (srv.UPLOAD_DIR / naam).read_bytes() == inhoud
+
+
+class TestProxyPad:
+    """Een proxy-subpad mocht `.` en `/` bevatten en dus ook `..`: daarmee
+    verliet een verzoek de WooCommerce- of Brewfather-route."""
+
+    def test_gewone_paden_blijven_geldig(self):
+        for pad in ('orders?per_page=100&page=2&status=processing,completed', 'products/123',
+                    'orders/9001/notes', 'products?sku=KB-33', 'settings/advanced',
+                    'orders?after=2026-01-01T00:00:00&before=2026-12-31T23:59:59',
+                    'orders?include=1,2,3&status=any', 'products/categories?per_page=100'):
+            assert srv._valid_wc_path(pad), pad
+        for pad in ('recipes?complete=true&limit=50', 'batches/abc123', 'inventory/hops?limit=50',
+                    'recipes/abc/versions?complete=true'):
+            assert srv._valid_bf_path(pad), pad
+
+    def test_traversal_wordt_geweigerd(self):
+        for pad in ('orders/../../../wp/v2/users', '../wp/v2/users', 'orders/..', './orders', 'a/./b',
+                    'orders/%2e%2e/%2e%2e/wp/v2/users', 'orders/..%2f..%2fwp', 'orders/%2E%2E',
+                    '/orders', ''):
+            assert not srv._valid_wc_path(pad), pad
+        for pad in ('batches/../recipes', '../v1/x', 'batches/..', '/batches'):
+            assert not srv._valid_bf_path(pad), pad
+        # In de query mag het: dat verandert de route niet.
+        assert srv._valid_wc_path('products?search=a/../b')
+
+    def test_proxy_weigert_traversal(self, app):
+        req(app, 'POST', '/api/data/woocommerce_creds', body={
+            'storeUrl': 'https://winkel.example', 'consumerKey': 'ck_x', 'consumerSecret': 'cs_x', 'enabled': True})
+        try:
+            status, body, _ = req(app, 'GET', '/api/woocommerce/orders/%2e%2e/%2e%2e/wp/v2/users')
+            assert status == 400 and body['error'] == 'invalid path'
+            status, body, _ = req(app, 'POST', '/api/woocommerce/put/products/%2e%2e/%2e%2e/%2e%2e/wp/v2/settings', body={'title': 'x'})
+            assert status == 400 and body['error'] == 'invalid path'
+        finally:
+            req(app, 'POST', '/api/data/woocommerce_creds', body={})
+
+
+class TestRedirectZonderGeheimen:
+    """urllib stuurde de Authorization-kop mee naar het adres waarnaar een
+    winkel doorverwees. Naar dezelfde host mag dat, naar een andere niet."""
+
+    def _server(self, handler):
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return httpd
+
+    def test_andere_host_krijgt_de_sleutel_niet(self):
+        gezien = {}
+
+        class Doel(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                gezien[self.path] = self.headers.get('Authorization')
+                self.send_response(200); self.send_header('Content-Length', '2'); self.end_headers()
+                self.wfile.write(b'ok')
+            def log_message(self, *a): pass
+
+        doel = self._server(Doel)
+        doel_poort = doel.server_address[1]
+
+        class Bron(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == '/elders':
+                    # `localhost` is een andere host dan `127.0.0.1`.
+                    self.send_response(302); self.send_header('Location', f'http://localhost:{doel_poort}/buit')
+                elif self.path == '/zelfde':
+                    self.send_response(302); self.send_header('Location', '/hier')
+                else:
+                    gezien['bron' + self.path] = self.headers.get('Authorization')
+                    self.send_response(200); self.send_header('Content-Length', '2'); self.end_headers()
+                    self.wfile.write(b'ok'); return
+                self.send_header('Content-Length', '0'); self.end_headers()
+            def log_message(self, *a): pass
+
+        bron = self._server(Bron)
+        basis = f'http://127.0.0.1:{bron.server_address[1]}'
+        try:
+            for pad in ('/elders', '/zelfde'):
+                r = urllib.request.Request(basis + pad, headers={'Authorization': 'Basic geheim'})
+                with urllib.request.urlopen(r, timeout=5) as resp:
+                    assert resp.status == 200
+            assert gezien['/buit'] is None                  # andere host: geen sleutel
+            assert gezien['bron/hier'] == 'Basic geheim'    # zelfde host: gewoon mee
+        finally:
+            bron.shutdown(); doel.shutdown()
+
+
+class TestRedirectNaarIntern:
+    """Een dienst op internet mag de server niet naar een intern adres sturen."""
+
+    def _verwijs(self, monkeypatch, van, naar, prive):
+        monkeypatch.setattr(srv, '_is_private_url', lambda url: urllib.parse.urlsplit(url).hostname in prive)
+        req_ = urllib.request.Request(van, headers={'Authorization': 'Basic geheim'})
+        return srv._VeiligeRedirect().redirect_request(req_, None, 302, 'Found', {}, naar)
+
+    def test_van_buiten_naar_binnen_wordt_geweigerd(self, monkeypatch):
+        with pytest.raises(urllib.error.HTTPError):
+            self._verwijs(monkeypatch, 'https://winkel.example/wp-json/wc/v3/orders',
+                          'http://supervisor/core/api/states', {'supervisor'})
+
+    def test_van_binnen_naar_binnen_mag(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.lan/wp-json/wc/v3/orders',
+                              'https://www.winkel.lan/wp-json/wc/v3/orders', {'winkel.lan', 'www.winkel.lan'})
+        assert nieuw is not None and 'Authorization' not in nieuw.headers     # andere host: geen sleutel
+
+    def test_van_buiten_naar_buiten_mag_zonder_sleutel(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.example/x', 'https://www.winkel.example/x', set())
+        assert nieuw is not None and 'Authorization' not in nieuw.headers
+
+    def test_zelfde_host_houdt_de_sleutel(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.example/x', 'https://winkel.example/y', set())
+        assert nieuw.headers.get('Authorization') == 'Basic geheim'
+
+
+class TestSchrijfroutesAlleenJson:
+    """Een adres waarin `..` de route verlegde maakte van "bijlage
+    verwijderen" (body `{}`, text/plain) een POST naar
+    /api/data/gebruikers_rollen: de rollen leeg, iedereen beheer. De
+    schrijfroutes nemen alleen nog een echt JSON-verzoek aan."""
+
+    def _post(self, app, pad, body, soort):
+        r = urllib.request.Request(app + pad, data=body, method='POST',
+                                   headers={'Content-Type': soort} if soort else {})
+        try:
+            with urllib.request.urlopen(r) as resp:
+                return resp.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_geen_json_wordt_geweigerd(self, app):
+        req(app, 'POST', '/api/data/onderdelen', body=[{'id': 1}])
+        try:
+            for soort in ('text/plain;charset=UTF-8', 'application/x-www-form-urlencoded',
+                          'multipart/form-data; boundary=x', None):
+                assert self._post(app, '/api/data/onderdelen', b'{}', soort) == 415
+                assert self._post(app, '/api/commit', b'{"data":{"onderdelen":[]}}', soort) == 415
+                assert self._post(app, '/api/delta/onderdelen', b'{"upsert":[],"delete":[]}', soort) == 415
+            assert req(app, 'GET', '/api/data/onderdelen')[1] == [{'id': 1}]
+            assert self._post(app, '/api/data/onderdelen', b'[]', 'application/json; charset=utf-8') == 200
+        finally:
+            req(app, 'POST', '/api/data/onderdelen', body=[])
+
+
+class TestStilleVerbinding:
+    """Een verbinding die niets stuurt hield voor altijd een thread vast."""
+
+    def test_stille_verbinding_wordt_gesloten(self, app):
+        assert srv.BrouwerijHandler.timeout and srv.BrouwerijHandler.timeout <= 300
+        oud = srv.BrouwerijHandler.timeout
+        srv.BrouwerijHandler.timeout = 0.3
+        try:
+            host, poort = app.replace('http://', '').split(':')
+            with socket.create_connection((host, int(poort)), timeout=5) as c:
+                c.settimeout(5)
+                assert c.recv(1) == b''          # door de server gesloten
+        finally:
+            srv.BrouwerijHandler.timeout = oud
+        assert req(app, 'GET', '/api/health')[0] == 200
+
+
+class TestMailAdresLengte:
+    """De adresregex liep op `a@.....@` kwadratisch terug en hield de hele
+    server vast: één verzoek aan /api/mail/send, of een From-kop in een mail
+    aan het factuurpostvak. Nu eerst een lengtegrens."""
+
+    def test_lang_adres_is_meteen_ongeldig(self):
+        import time as _time
+        kwaad = 'a@' + '.' * 200_000 + '@'
+        t0 = _time.perf_counter()
+        assert srv.MAIL_EMAIL_RE.match(kwaad) is None
+        assert _time.perf_counter() - t0 < 0.5
+        assert srv.MAIL_EMAIL_RE.match('a' * 250 + '@b.nl') is None      # > 254 tekens
+        assert srv.MAIL_EMAIL_RE.match(None) is None
+
+    def test_gewone_adressen_blijven_geldig(self):
+        for goed in ('info@brouwerij.nl', 'jan.de-vries+bier@sub.voorbeeld.co.uk'):
+            assert srv.MAIL_EMAIL_RE.match(goed)
+        for fout in ('geen-apenstaart', 'a@b', 'a b@c.nl', 'a@b.nl,c@d.nl', ''):
+            assert not srv.MAIL_EMAIL_RE.match(fout)
+
+    def test_inbox_kop_met_lange_afzender(self):
+        import email as _email, time as _time
+        rauw = (b'From: =?utf-8?q?a=40' + b'.' * 100_000 + b'=40x?=\r\n'
+                b'Subject: Factuur\r\n\r\nx')
+        t0 = _time.perf_counter()
+        kop = srv._inbox_kop(_email.message_from_bytes(rauw))
+        assert _time.perf_counter() - t0 < 2
+        assert kop.get('van', '') == ''
 
 
 class TestMailAfbeeldingen:

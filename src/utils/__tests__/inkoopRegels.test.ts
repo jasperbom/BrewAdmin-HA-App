@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-  nieuweRegel, zetHoeveelheid, zetPrijs, zetTotaal, zetBtw, totaalWeergave, regelBedrag, berekenTotalen,
-  heeftMeerLots, lotsSom, verdeelGelijk, voegLotToe, verwijderLot, zetLot, wisselSoort, valideerRegel,
-  isLeegRegel, naarOpslag, vanFactuur, telOpslag, vindBestaand, normNaam, laatsteInkoop, startRegelVoorIngredient,
+  nieuweRegel, zetHoeveelheid, zetPrijs, zetTotaal, zetBtw, totaalWeergave, regelBedrag, berekenTotalen, heeftMeerLots, lotsSom, verdeelGelijk, voegLotToe, verwijderLot, zetLot, wisselSoort, valideerRegel, isLeegRegel, naarOpslag, vanFactuur, telOpslag, vindBestaand, normNaam, laatsteInkoop, startRegelVoorIngredient, inclBtwBedrag,
 } from '../inkoopRegels'
+import { bouwInkoopRegels } from '../inkoopOntvangst'
 
 const ing = [{ id: 1, naam: 'Château Pilsen 2RS', type: 'Mout' }, { id: 2, naam: 'Cascade', type: 'Hop' }, { id: 3, naam: 'Mout', type: 'Mout' }]
 const onderdelen = [{ id: 10, naam: 'Kroonkurk 26 mm goud', type: 'kroonkurk' }]
@@ -31,8 +30,67 @@ describe('hoeveelheid, prijs en bedrag', () => {
     const r = zetTotaal(nieuweRegel('ingredient', { qty: '2', btw: '9' }), '109', true)
     expect(r.totaal).toBe('100.00')
     expect(r.prijs).toBe('50.0000')
-    expect(totaalWeergave(r, true)).toBe('109.00')
+    // Het veld toont wat er is ingetypt (geen herschrijven tijdens het typen).
+    expect(totaalWeergave(r, true)).toBe('109')
     expect(totaalWeergave(r, false)).toBe('100.00')
+  })
+  it('een bedrag incl. BTW blijft op de cent: netto + BTW = wat er is ingetypt', () => {
+    // € 10,00 incl. 21% werd € 8,26 + € 1,73 = € 9,99 — en in het veld stond "9.99".
+    const r = zetTotaal(nieuweRegel('overig', { naam: 'x', btw: '21' }), '10.00', true)
+    expect(r.totaal).toBe('8.26')
+    expect(totaalWeergave(r, true)).toBe('10.00')
+    expect(regelBedrag(r, false)).toEqual({ netto: 8.26, btw: 1.74 })
+    expect(inclBtwBedrag(r)).toBe(1.74)
+    // Elk bedrag van € 0,01 t/m € 500,00, bij 21% en 9%: geboekt = ingetypt.
+    for (const pct of ['21', '9']) {
+      for (let c = 1; c <= 50000; c++) {
+        const b = regelBedrag(zetTotaal(nieuweRegel('overig', { naam: 'x', btw: pct }), (c / 100).toFixed(2), true), false)
+        if (Math.round(b.netto * 100) + Math.round(b.btw * 100) !== c) throw new Error(`${pct}%: ${c} cent komt anders terug`)
+      }
+    }
+    // Totalen van het formulier tellen dezelfde centen.
+    expect(berekenTotalen([r, zetTotaal(nieuweRegel('overig', { naam: 'y', btw: '21' }), '0.03', true)], false).bruto).toBe(10.03)
+  })
+  it('het ingetypte bedrag incl. BTW vervalt zodra het netto ergens anders vandaan komt', () => {
+    const r = zetTotaal(nieuweRegel('ingredient', { qty: '2', btw: '21' }), '10.00', true)
+    expect(zetTotaal(r, '8.00', false).totaal_incl).toBeUndefined()        // excl. ingetypt
+    expect(zetPrijs(r, '4').totaal_incl).toBeUndefined()                   // prijs × hoeveelheid
+    expect(zetHoeveelheid(r, '3').totaal_incl).toBeUndefined()             // idem
+    expect(zetBtw(r, '9', false).totaal_incl).toBeUndefined()              // tarief gewijzigd bij invoer excl.
+    expect(zetTotaal(r, '', true).totaal_incl).toBeUndefined()             // veld leeggemaakt
+    // Alleen de hoeveelheid erbij (geen prijs): het bedrag blijft, dus ook incl.
+    const zonderPrijs = zetTotaal(nieuweRegel('overig', { btw: '21' }), '10.00', true)
+    expect(zetHoeveelheid(zonderPrijs, '4').totaal_incl).toBe('10.00')
+    // Tarief wisselen bij invoer incl.: het bedrag incl. blijft precies staan.
+    const negen = zetBtw(r, '9', true)
+    expect(negen.totaal_incl).toBe('10.00')
+    expect(regelBedrag(negen, false)).toEqual({ netto: 9.17, btw: 0.83 })
+  })
+  it('verlegd of een correctieregel: het ingetypte bedrag incl. stuurt de BTW niet', () => {
+    const r = zetTotaal(nieuweRegel('overig', { btw: '21' }), '10.00', true)
+    expect(regelBedrag(r, true)).toEqual({ netto: 8.26, btw: 0 })
+    expect(inclBtwBedrag({ ...r, correctie: true })).toBeNull()
+    expect(inclBtwBedrag(nieuweRegel('overig', { totaal: '8.26' }))).toBeNull()
+  })
+  it('opslaan en weer openen houdt het bedrag incl. BTW vast', () => {
+    const regels = [
+      zetTotaal(nieuweRegel('overig', { naam: 'Kantoor', btw: '21' }), '10.00', true),
+      zetTotaal(nieuweRegel('ingredient', { naam: 'Mout', qty: '1', eenh: 'kg', btw: '9' }), '5.00', true),
+      nieuweRegel('overig', { naam: 'Gewoon', totaal: '8.26', btw: '21' }),
+    ]
+    const o = naarOpslag(regels, [], [])
+    expect(o.vrijeRegels[0]).toMatchObject({ btw_vast: true, btw_bedrag: 1.74 })
+    expect(o.productLijst[0]).toMatchObject({ btw_vast: true, btw_bedrag: 0.41 })
+    expect(o.vrijeRegels[1].btw_vast).toBeUndefined()
+    const geboekt = bouwInkoopRegels(o, { leverancier: 'L', factuur: '1', datum: '2026-12-02' } as any, [], { datum: '2026-12-02' }).regels
+    expect(geboekt.map(x => [x.netto, x.btw_bedrag, x.btw_vast])).toEqual([[4.59, 0.41, true], [8.26, 1.74, true], [8.26, 1.73, undefined]])
+    // Bij verlegde BTW factureert de leverancier € 0: geen vast bedrag.
+    const verlegd = bouwInkoopRegels(o, { leverancier: 'L', factuur: '1', datum: '2026-12-02', btw_soort: 'intracom_eu' } as any, [], { datum: '2026-12-02' }).regels
+    expect(verlegd.every(x => x.btw_bedrag === 0 && x.btw_vast === undefined)).toBe(true)
+    // Weer openen om te bewerken: het bedrag incl. staat er weer.
+    const terug = vanFactuur({ regels: geboekt }, [], [], 'mout')
+    expect(terug.map(x => x.totaal_incl)).toEqual(['5.00', '10.00', undefined])
+    expect(regelBedrag(terug[1], false)).toEqual({ netto: 8.26, btw: 1.74 })
   })
   it('een vrije regel krijgt geen prijs per eenheid', () => {
     expect(zetTotaal(nieuweRegel('overig'), '12.50').prijs).toBe('')

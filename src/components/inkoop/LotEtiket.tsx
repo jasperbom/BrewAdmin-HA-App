@@ -9,6 +9,7 @@ import {
 } from '../../utils/etiketScan'
 import { naarJpeg, naamMetExtensie, AfbeeldingFout, afbeeldingFoutSleutel, SCAN_MAX_PX, ARCHIEF_MAX_PX, type Jpeg } from '../../utils/afbeelding'
 import type { Bijlage } from '../../utils/bijlage'
+import { bijlageUrl } from '../../utils/bijlage'
 
 /** Een nieuwe etiketfoto in het lotvenster; het archiefformaat gaat bij Opslaan naar de server. */
 export interface LotFoto {
@@ -134,9 +135,9 @@ const LotEtiket: React.FC<LotEtiketProps> = ({ bestaand, nieuw, setNieuw, waarde
       {bestaand.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {bestaand.map(b => (
-            <a key={b.bestand} href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer"
+            <a key={b.bestand} href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer"
               title={b.naam} className="block w-16 h-16 rounded-md overflow-hidden border border-gray-200 bg-gray-100">
-              <img src={`${ADDON_BASE}api/file/${b.bestand}`} alt={b.naam} className="w-full h-full object-cover" loading="lazy" />
+              <img src={bijlageUrl(b.bestand)} alt={b.naam} className="w-full h-full object-cover" loading="lazy" />
             </a>
           ))}
         </div>

@@ -16,7 +16,7 @@ import { regelBedrag, heeftAutoritair } from './orderRegel'
 import { statiegeldFactuurRegels, type StatiegeldSoort, type StatiegeldVerpakking } from './statiegeld'
 import { totaliseerRegels, toCent, centNaarEuro } from './centen'
 import { resolveKlantSnapshot } from './klant'
-import { orderIsGefactureerd } from './facturen'
+import { orderIsGefactureerd, factuurVolledigGecrediteerd } from './facturen'
 import { wcOrderAfgebroken } from './wcOrderImport'
 import type { VerslagKoppeling } from './pspVerslag'
 
@@ -71,6 +71,12 @@ export interface OrderFactuurOpties {
   klanten?: readonly any[] | null
   verpakkingen?: readonly StatiegeldVerpakking[] | null
   statiegeldOmschrijving: (soort: StatiegeldSoort, vp: StatiegeldVerpakking) => string
+  /**
+   * De ingediende BTW-periode waarin deze webshoporder al is aangegeven
+   * (`btwPeriodeVoorOrderFactuur` in utils/btw.ts). De factuur telt dan daar
+   * en niet nog eens in de periode van zijn datum.
+   */
+  btwPeriode?: string
 }
 
 /**
@@ -111,6 +117,7 @@ export function bouwOrderFactuur(order: any, o: OrderFactuurOpties): any {
     bruto_cent: tot.bruto_cent,
     status: order.wc_betaald ? 'betaald' : 'open',
     ...(order.wc_betaald ? { betaald_datum: order.wc_betaald_datum || o.datum } : {}),
+    ...(o.btwPeriode ? { btw_periode: o.btwPeriode } : {}),
     definitief: true,
   }
 }
@@ -139,9 +146,9 @@ export const voorafBlokkadeSleutel = (b: VoorafBlokkade): string => `order_voora
 
 const zelfdeId = (a: unknown, b: unknown): boolean => a != null && b != null && String(a) === String(b)
 
-/** Is er een creditnota die naar deze factuur verwijst? */
+/** Is deze factuur helemaal gecrediteerd? Een deelcreditnota (utils/retour.ts) telt pas als de creditnota's samen het hele bedrag dekken. */
 export const factuurIsGecrediteerd = (factuur: any, verkoopFacturen: readonly any[] | null | undefined): boolean =>
-  !!factuur && (verkoopFacturen || []).some((c: any) => c?.status === 'credit' && zelfdeId(c.credit_van_factuur_id, factuur.id))
+  !!factuur && factuurVolledigGecrediteerd(factuur, verkoopFacturen)
 
 /**
  * De verkoopfactuur van een bestelling: via `factuur_id` op de order, anders

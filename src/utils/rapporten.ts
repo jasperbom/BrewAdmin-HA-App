@@ -348,10 +348,19 @@ export function journaalWeergave(
 /** De kostensoort van een inkoopregel; zonder telt hij als Overig, zoals in de W&V. */
 const kostensoortVan = (r: JournaalWeergaveRegel): string => r.kostensoort || 'Overig'
 
+/** Een kostenregel van de W&V: inkoop, of een memoriaalregel met een kostensoort (het kasverschil). */
+const isKostenRegel = (r: JournaalWeergaveRegel): boolean =>
+  r.dagboek === 'inkoop' || (r.dagboek === 'memoriaal' && !!r.kostensoort)
+
 const pastBijDagboek = (r: JournaalWeergaveRegel, f: JournaalFilter): boolean => {
-  if (f.dagboek !== 'alle' && r.dagboek !== f.dagboek) return false
-  if (f.kostensoorten?.length || f.nietKostensoorten?.length) {
-    if (r.dagboek !== 'inkoop') return false
+  const opKostensoort = !!(f.kostensoorten?.length || f.nietKostensoorten?.length)
+  // Het kostenfilter van de W&V (inkoop + kostensoort) neemt de memoriaalkosten
+  // mee: anders telt de lijst niet op tot de regel waar je op klikte.
+  const dagboekPast = f.dagboek === 'alle' || r.dagboek === f.dagboek
+    || (f.dagboek === 'inkoop' && opKostensoort && isKostenRegel(r))
+  if (!dagboekPast) return false
+  if (opKostensoort) {
+    if (!isKostenRegel(r)) return false
     const ks = kostensoortVan(r)
     if (f.kostensoorten?.length && !f.kostensoorten.includes(ks)) return false
     if (f.nietKostensoorten?.length && f.nietKostensoorten.includes(ks)) return false
@@ -559,6 +568,8 @@ export interface BalansInvoer {
   voorraadCent: number
   /** Alleen als huidige stand bekend. */
   altSchuldCent: number
+  /** Wat er op de peildatum in de kas lag (utils/kas.ts `kasStand`); zonder kas 0. */
+  kasCent?: number
 }
 
 export interface BalansOp {
@@ -568,6 +579,8 @@ export interface BalansOp {
   debiteuren: number
   voorraad: number
   liquide: LiquideMiddelen
+  /** Contant geld in de la. */
+  kas: number
   crediteuren: number
   accijnsSchuld: number
   btw: number
@@ -593,11 +606,12 @@ export function balansOp(inv: BalansInvoer): BalansOp {
   const voorraad = Math.round(Number(inv.voorraadCent) || 0)
   const altSchuld = Math.round(Number(inv.altSchuldCent) || 0)
   const btw = Math.round(Number(inv.btwCent) || 0)
-  const activa = debiteuren + voorraad + liquide.cent
+  const kas = Math.round(Number(inv.kasCent) || 0)
+  const activa = debiteuren + voorraad + liquide.cent + kas
   const vreemd = crediteuren + accijnsSchuld + btw + altSchuld
   return {
     peildatum, isVandaag: peildatum >= vandaag,
-    debiteuren, voorraad, liquide, crediteuren, accijnsSchuld, btw, altSchuld, kapitaal,
+    debiteuren, voorraad, liquide, kas, crediteuren, accijnsSchuld, btw, altSchuld, kapitaal,
     activa, vreemd, eigenVermogen: activa - vreemd - kapitaal,
   }
 }

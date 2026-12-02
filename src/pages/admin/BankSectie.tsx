@@ -5,7 +5,7 @@ import { newId, ADDON_BASE, volgendFactuurNummer } from '../../utils/api'
 import { bouwOrderFactuur, teFacturerenUitVerslag, voorafFactuurBlokkade } from '../../utils/orderFactuur'
 import { sndKoppelKandidaten } from '../../utils/sndAfdracht'
 import { logAudit } from '../../utils/audit'
-import { periodeKeyLabel, standaardBtwPct } from '../../utils/btw'
+import { periodeKeyLabel, standaardBtwPct, btwPeriodeVoorOrderFactuur } from '../../utils/btw'
 import { bouwInkoopRegels } from '../../utils/inkoopOntvangst'
 import { verkoopFactuurBoeking, inkoopFactuurBoeking, stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { inkoopRegelsMetCorrectie, toCent } from '../../utils/centen'
@@ -23,7 +23,7 @@ import {
 } from '../../utils/pspUitbetaling'
 import { leesVerslag, leesTekstlaag, verslagFoutTekst, type VerslagLezing } from './bank/verslagLezen'
 import { modelNaam } from '../../utils/claudeScan'
-import { uploadBijlage, uploadFoutSleutel } from '../../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, bijlageUrl } from '../../utils/bijlage'
 import {
   bankVoorstellen, bankVoorstelSleutel, btwKiezerKandidaten, accijnsKiezerKandidaten, AANGIFTE_MARGE_CENT,
   type BankVoorstel, type FactuurKiezerSoort,
@@ -42,6 +42,7 @@ import { useGedeeldePeriode, useGedeeldBereik } from '../../components/ui/useGed
 import { useUndo } from '../../components/ui/UndoBar'
 import { useSmalScherm } from '../../components/ui/useSmalScherm'
 import { useAdmin, txKey, fmt } from './adminContext'
+import { kasStand, kasKandidaatVoorTx, kasBoekingVoorTx } from '../../utils/kas'
 import Aansluiting from './bank/Aansluiting'
 import AfschriftenModal from './bank/AfschriftenModal'
 import FactuurKiezer from './bank/FactuurKiezer'
@@ -84,6 +85,7 @@ function BankSectie() {
     onderdelen, verpakkingen, btwInst, claudeCreds, ingTypes, ingTypeBtw, klanten,
     verkoopFacturen, setVerkoopFacturen, bestellingen, setBestellingen, breweryDetails, bankKoppelingen, setBankKoppelingen,
     kapitaalBoekingen, setKapitaalBoekingen, altRekeningen, accijnsAangiftes, btwAangiftes,
+    kasBoekingen, setKasBoekingen, whoami,
     auditLog, setAuditLog, kostenSoorten, scanCorrecties, setScanCorrecties, setJournaal,
     bankSaldi, setBankSaldi, merchArtikelen, setMerchArtikelen, merchVoorraadLog, setMerchVoorraadLog,
     bankTransacties, setBankTransacties, bankAfschriften, setBankAfschriften,
@@ -360,8 +362,11 @@ function BankSectie() {
         let nummer: string
         try { nummer = await volgendFactuurNummer('factuur') }
         catch { nummerFout = true; break }
+        // Zat de webshoporder al in een ingediende aangifte, dan telt de
+        // factuur in díe periode en niet nog eens in deze (utils/btw.ts).
         const f = bouwOrderFactuur(order, {id: newId(facturen), nummer, datum: tod(), klanten, verpakkingen,
-          statiegeldOmschrijving: statiegeldLabel})
+          statiegeldOmschrijving: statiegeldLabel,
+          btwPeriode: btwPeriodeVoorOrderFactuur(order, tod(), btwPeriodeType, btwAangiftes)})
         facturen = [...facturen, f]
         nieuw.push(f)
       }
@@ -407,7 +412,7 @@ function BankSectie() {
     setPspVerslag({txId: tx.id, gelezen: null, bezig: true, fout: null})
     let gelezen: PspVerslag | null = null
     try {
-      const r = await fetch(`${ADDON_BASE}api/file/${encodeURIComponent(bestand)}`)
+      const r = await fetch(bijlageUrl(bestand))
       if (r.ok) gelezen = await leesTekstlaag(await r.arrayBuffer())
     } catch { gelezen = null }
     if (pspTxRef.current !== tx.id) return
@@ -761,6 +766,48 @@ function BankSectie() {
     return true
   }
 
+  // ── Kas: een afstorting of opname aan de transactie hangen (utils/kas.ts) ──
+  // Staat er in de kas al een boeking van dit bedrag, dan hangt de transactie
+  // daaraan. Anders ontstaat hij nu, op de dag van de transactie; ligt die op
+  // of vóór de laatste telling, dan verandert de kasstand niet en wordt het
+  // kasverschil van toen gecorrigeerd.
+  const kasInGebruik = React.useMemo(() => kasStand(kasBoekingen, verkoopFacturen).inGebruik, [kasBoekingen, verkoopFacturen])
+  const koppelKas = (tx: any, kasId?: number) => {
+    if (!tx) return
+    const key = txKey(tx)
+    let id: number | undefined = kasId ?? kasKandidaatVoorTx(tx, kasBoekingen, bankKoppelingen)?.id
+    if (id == null) {
+      const bedragTekst = fmt(Number(tx.bedrag) || 0)
+      const nieuw = kasBoekingVoorTx(tx, kasStand(kasBoekingen, verkoopFacturen), newId(kasBoekingen || []), new Date().toISOString(), {
+        door: whoami?.gebruiker || '',
+        correctieOmschrijving: t('kas_correctie_omschrijving').replace('{datum}', fmtD(tx.datum) || tx.datum),
+      })
+      if (!nieuw) return
+      id = nieuw.boeking.id
+      setKasBoekingen((prev: any[]) => [...(prev || []), nieuw.boeking])
+      if (nieuw.correctie.length) setJournaal((prev: any[]) => voegBoekingToe(prev || [], nieuw.correctie))
+      if (nieuw.achteraf) {
+        setImportMelding({soort: 'ok', tekst: t(nieuw.correctie.length ? 'bank_kas_achteraf_correctie' : 'bank_kas_achteraf').replace('{bedrag}', bedragTekst)})
+      }
+    }
+    const kasIdDef = id
+    wijzigTx(tx.id, (x: any) => ({...x, gekoppeldKasId: kasIdDef, autoGematcht: false}))
+    setBankKoppelingen((k: any) => ({...k, [key]: {soort: 'kas', kasId: kasIdDef}}))
+    logAudit(auditLog, setAuditLog, {entiteit:'Bankkoppeling', entiteit_id:0, actie:'aangemaakt', omschrijving:`Kas: ${tx.type === 'C' ? 'afstorting' : 'opname'} ${fmt(Number(tx.bedrag) || 0)} gekoppeld`})
+  }
+  // Ontkoppelen: een boeking die bij het koppelen ontstond gaat weer weg, met
+  // de correctie op het kasverschil (tegenboeking in het journaal).
+  const ontkoppelKas = (tx: any, kasId?: number) => {
+    wijzigTx(tx.id, (x: any) => ({...x, gekoppeldKasId: null}))
+    setBankKoppelingen((kk: any) => { const c = {...kk}; delete c[txKey(tx)]; return c })
+    const b = (kasBoekingen || []).find((x: any) => x.id === kasId)
+    if (b?.via_bank) {
+      setKasBoekingen((prev: any[]) => (prev || []).filter((x: any) => x.id !== b.id))
+      setJournaal((prev: any[]) => voegBoekingToe(prev || [], stornoBoekingVoor(prev || [], 'kas', b.id)))
+    }
+    logAudit(auditLog, setAuditLog, {entiteit:'Bankkoppeling', entiteit_id:0, actie:'verwijderd', omschrijving:'Kaskoppeling ontkoppeld'})
+  }
+
   const saveKapitaalBoeking = () => {
     const bedrag = parseFloat(kapitaalForm.bedrag)
     if (!bedrag || bedrag <= 0) return
@@ -914,13 +961,14 @@ function BankSectie() {
 
   // ── Koppelvoorstellen en weergave ─────────────────────────────────────────
   const voorstellen = React.useMemo(() => bankVoorstellen(transacties, {
-    verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen, klantNaam: klantNaamVoor,
+    verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen, kasBoekingen, klantNaam: klantNaamVoor,
   // klantNaamVoor is per render nieuw; de klantkaarten zelf staan in de deps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [transacties, verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen, klanten])
+  }), [transacties, verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen, kasBoekingen, klanten])
   const voorstelVan = (tx: any): BankVoorstel | undefined => voorstellen.get(bankVoorstelSleutel(tx))
   const tekstData: BankTekstData = {
     verkoopFacturen: verkoopFacturen || [], inkoopFacturen: inkoopFacturen || [], kapitaalBoekingen: kapitaalBoekingen || [],
+    kasBoekingen: kasBoekingen || [],
     altRekeningen: altRekeningen || [], bankKoppelingen: bankKoppelingen || {}, klantNaamVoor,
   }
 
@@ -969,6 +1017,7 @@ function BankSectie() {
         setBankKoppelingen((kk: any) => { const c={...kk}; delete c[txKey(tx)]; return c })
         logAudit(auditLog, setAuditLog, {entiteit:'Bankkoppeling', entiteit_id:0, actie:'verwijderd', omschrijving:'Kapitaalkoppeling ontkoppeld'})
         break
+      case 'kas': ontkoppelKas(tx, k.id); break
       case 'btw': ontkoppelBtwBetaling(k.periodeKey || ''); break
       case 'accijns': ontkoppelAccijnsBetaling(k.maand || ''); break
       case 'snd': ontkoppelSndBetaling(k.periodeKey || ''); break
@@ -999,11 +1048,12 @@ function BankSectie() {
     else if (v.soort === 'psp') openPspModal(tx, v.factuurIds)
     else if (v.soort === 'btw' && v.periodeKey) koppelBtwBetaling(tx, v.periodeKey)
     else if (v.soort === 'accijns' && v.maand) koppelAccijnsBetaling(tx, v.maand)
+    else if (v.soort === 'kas') koppelKas(tx, v.doelId)
   }
 
   // ── Handelingen per transactie (⋯-menu en het transactievenster) ──────────
   const heeftCreditnotas = (inkoopFacturen || []).some((f: any) => (Number(f?.totaal_bruto) || 0) < 0)
-  const verslagUrl = (tx: any): string | null => tx?.verslag?.bestand ? `${ADDON_BASE}api/file/${tx.verslag.bestand}` : null
+  const verslagUrl = (tx: any): string | null => tx?.verslag?.bestand ? bijlageUrl(tx.verslag.bestand) : null
   // Het uitbetalingsverslag bij een PSP-uitbetaling: koppelen (of een ander)
   // en openen. Een kosten­regel die nog openstaat ("factuur volgt") of een
   // automatische kostenpost kan alsnog met de factuur van de PSP verrekend worden.
@@ -1038,6 +1088,7 @@ function BankSectie() {
           ? {id: 'creditnota', groep: 'koppelen', label: t('bank_act_creditnota'), sub: t('bank_ba_sub_creditnota'), onClick: kies('creditnota')}
           : {id: 'inkoop', groep: 'koppelen', label: t('bank_act_inkoop'), sub: t('bank_ba_sub_inkoop'), onClick: kies('inkoop')})
       }
+      if (k.soort === 'kas') uit.push({id: 'open', groep: 'overig', label: t('bank_act_open_kas'), onClick: () => gaNaarDoel({pagina: 'bank', tab: 'kas'})})
       if (k.soort === 'btw') uit.push({id: 'open', groep: 'overig', label: t('bank_act_open_aangifte'), onClick: () => gaNaarDoel({pagina: 'aangiftes', tab: 'btw', filter: k.periodeKey})})
       if (k.soort === 'accijns') uit.push({id: 'open', groep: 'overig', label: t('bank_act_open_aangifte'), onClick: () => gaNaarDoel({pagina: 'aangiftes', tab: 'accijns', filter: k.maand})})
       uit.push({id: 'ontkoppelen', groep: 'overig', label: t('bank_act_ontkoppelen'), gevaar: true, onClick: () => planOntkoppel(tx)})
@@ -1051,6 +1102,7 @@ function BankSectie() {
       uit.push({id: 'btw', groep: 'koppelen', label: t('bank_act_btw_teruggave'), sub: t('bank_ba_sub_btw_teruggave'), onClick: kiesUit('btw')})
       // Bijschrijving = omzet: ontvangstformulier (verkoopfactuur), nooit het inkoopformulier
       uit.push({id: 'ontvangst', groep: 'boeken', label: t('bank_act_ontvangst'), sub: t('bank_ba_sub_ontvangst'), onClick: () => setOntvangstTxId(tx.id)})
+      if (kasInGebruik) uit.push({id: 'kas', groep: 'boeken', label: t('bank_act_kas_afstorting'), sub: t('bank_ba_sub_kas_afstorting'), onClick: () => koppelKas(tx)})
       uit.push({id: 'kapitaal', groep: 'boeken', label: t('bank_act_kapitaal_storting'), sub: t('bank_ba_sub_kapitaal'), onClick: () => openKapitaal(tx)})
       return uit
     }
@@ -1060,6 +1112,7 @@ function BankSectie() {
     if (sndKandidaten(tx).length) uit.push({id: 'snd', groep: 'koppelen', label: t('bank_act_snd'), sub: t('bank_ba_sub_snd'), onClick: kiesUit('snd')})
     uit.push({id: 'inkoopboeking', groep: 'boeken', label: t('bank_act_inkoopboeking'), sub: t('bank_ba_sub_inkoopboeking'), onClick: () => openInkoopBoeking(tx)})
     if ((altRekeningen || []).length > 0) uit.push({id: 'aflossing', groep: 'boeken', label: t('bank_act_aflossing'), sub: t('bank_ba_sub_aflossing'), onClick: kiesUit('aflossing')})
+    if (kasInGebruik) uit.push({id: 'kas', groep: 'boeken', label: t('bank_act_kas_opname'), sub: t('bank_ba_sub_kas_opname'), onClick: () => koppelKas(tx)})
     uit.push({id: 'kapitaal', groep: 'boeken', label: t('bank_act_kapitaal_onttrekking'), sub: t('bank_ba_sub_kapitaal'), onClick: () => openKapitaal(tx)})
     return uit
   }

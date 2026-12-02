@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   haalWcOrders, wcOrderNaarBestelling, wcOrderUpdate, importeerWcOrders, pasImportToe,
-  importAuditRegels, importMelding, telNieuweWebshopOrders, importLeaseVrij, wcBtwNummer,
+  importAuditRegels, importMelding, telNieuweWebshopOrders, importLeaseVrij, leaseVerlengen, wcBtwNummer,
   wcImportSelectie, verwijderDubbeleWcOrders, WC_PER_PAGE, WC_IMPORT_LEASE_MS,
   teVerversenWcIds, haalBekendeWcOrders, telWebshopAfgebroken, wcOrderAfgebroken, wcKlantNotitie,
 } from '../wcOrderImport'
@@ -207,6 +207,19 @@ describe('importeerWcOrders + pasImportToe', () => {
     expect(m).toContain('msg_wc_orders_imported')
     expect(m).toContain('msg_wc_betaalstatus_bijgewerkt')
     expect(importMelding({nieuw: [], updates: {}, onbekendeRegels: 0}, t)).toBe('msg_wc_orders_imported')
+  })
+})
+
+describe('leaseVerlengen', () => {
+  const nu = Date.parse('2026-12-02T10:00:00Z')
+  it('verlengt pas als minder dan de helft over is', () => {
+    expect(leaseVerlengen(nu + WC_IMPORT_LEASE_MS, nu)).toBe(false)
+    expect(leaseVerlengen(nu + WC_IMPORT_LEASE_MS / 2 + 1, nu)).toBe(false)
+    expect(leaseVerlengen(nu + WC_IMPORT_LEASE_MS / 2 - 1, nu)).toBe(true)
+    expect(leaseVerlengen(nu - 5000, nu)).toBe(true)      // al verlopen terwijl we nog bezig zijn
+  })
+  it('zonder lease valt er niets te verlengen', () => {
+    expect(leaseVerlengen(0, nu)).toBe(false)
   })
 })
 
