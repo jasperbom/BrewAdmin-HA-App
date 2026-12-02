@@ -31,6 +31,7 @@ import { houdtestAanDeBeurt } from './houdtest'
 import { nvwaStand, openIncidenten } from './incident'
 import { middelenMetAandacht } from './reinigingsmiddelen'
 import { meetmiddelenMetAandacht, type Meetmiddel } from './kalibratie'
+import { leveringenTeLaat, nogVerwacht, type InkoopBestelling } from './inkoopBestelling'
 import { fmtD } from './format'
 import type { HaccpIncident, ReinigingsMiddel } from '../types'
 
@@ -128,6 +129,8 @@ export interface AttentieBron {
   reinigingsmiddelen?: ReinigingsMiddel[]
   /** De meetmiddelen van het kalibratieregister: afgekeurd, over de datum of nog nooit gecontroleerd. */
   meetmiddelen?: Meetmiddel[]
+  /** Besteld en onderweg (utils/inkoopBestelling.ts): een levering die over zijn datum is. */
+  inkoopBestellingen?: InkoopBestelling[]
   batchTakenItems: any[]
   batchTakenGroepen: any[]
   schoonmaakTaken: any[]
@@ -403,6 +406,21 @@ const kalibratiePost = (bron: AttentieBron): AttentiePost => {
   }
 }
 
+// Een bestelling die over zijn verwachte dag is (utils/inkoopBestelling.ts):
+// per regel wat er nog moet komen en van wie, naar de lijst op Ingrediënten.
+const leveringPost = (bron: AttentieBron): AttentiePost => {
+  const details: AttentieDetail[] = leveringenTeLaat(bron.inkoopBestellingen, bron.vandaagIso).map(b => ({
+    sleutel: b.leverancier ? 'attentie_levering_detail' : 'attentie_levering_detail_zonder',
+    kortSleutel: 'attentie_levering_kort',
+    params: { naam: b.naam, hoeveelheid: `${nogVerwacht(b)} ${b.eenheid}`.trim(), leverancier: b.leverancier || '', datum: fmtD(b.verwacht_op || '') },
+    doel: { pagina: 'ingredienten', filter: 'onderweg' },
+  }))
+  return {
+    id: 'levering', sleutel: 'attentie_levering', pagina: 'ingredienten', filter: 'onderweg',
+    aantal: details.length, details,
+  }
+}
+
 const batchTakenPost = (bron: AttentieBron, producten: any[]): AttentiePost => {
   const recepten = bron.etiket?.recepten || []
   const details: AttentieDetail[] = openstaandeBatchTaken(bron.batches, bron.batchTakenItems, bron.batchTakenGroepen)
@@ -509,6 +527,7 @@ export function attentiePosten(bron: AttentieBron): Record<WerkruimteId, Attenti
       // Een desinfectiemiddel zonder geldige toelating (HACCP › Reiniging › Middelen).
       middelPost(bron),
       kalibratiePost(bron),
+      leveringPost(bron),
       {
         // HACCP → tabblad Reiniging (schoonmaakschema, achterstallig = rood).
         id: 'schoonmaak', sleutel: 'attentie_schoonmaak', pagina: 'haccp', tab: 'reiniging',

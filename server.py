@@ -2198,7 +2198,7 @@ _KEY_TYPES = {
         'klanten', 'gist_metingen', 'carbonatie_sessies', 'verlies_registraties',
         'brouwdag_stappen', 'water_addities', 'water_profielen',
         'water_doelprofielen', 'hop_addities', 'dry_hops', 'koel_logs',
-        'batch_notities', 'kapitaal_boekingen', 'kas_boekingen', 'alt_rekeningen',
+        'batch_notities', 'kapitaal_boekingen', 'kas_boekingen', 'inkoop_bestellingen', 'alt_rekeningen',
         'bank_transacties', 'bank_afschriften',
         'inventarisaties', 'audit_log', 'accijns_aangiftes', 'btw_aangiftes',
         'journaal', 'jaarafsluitingen',

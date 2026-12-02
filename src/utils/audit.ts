@@ -24,7 +24,7 @@ export const AUDIT_SOORTEN = [
   'Artikel', 'Bankafschrift', 'Bankkoppeling', 'Batch', 'BatchTaak', 'BatchTaakGroep', 'Bestelling',
   'BTW-aangifte', 'CAPA', 'Carbonatiesessie', 'Dryhop', 'EtiketControle', 'GN-code',
   'Gistmeting', 'HA Sensor', 'HA Service', 'HaccpVrijgave', 'Incident', 'Ingrediënt',
-  'Ingrediënttype', 'Inkoopfactuur',
+  'Ingrediënttype', 'Inkoopbestelling', 'Inkoopfactuur',
   'Instelling', 'Inventarisatie', 'Jaarafsluiting', 'Kapitaalboeking', 'Kas', 'Klant',
   'Koellog', 'Kostensoort', 'Locatie', 'Lot', 'Meetmiddel', 'Merch', 'Onderdeel', 'Ongedierte',
   'Opleiding', 'Postvak', 'Product', 'Recept', 'Reinigingsmiddel', 'SchoonmaakLog', 'SchoonmaakTaak', 'Sessie',

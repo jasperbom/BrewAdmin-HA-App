@@ -9,6 +9,7 @@ import { bepaalRollover, magFactuurMuteren } from '../../utils/btw'
 import { accijnsRecordsBetaald, accijnsRecordsOnbetaald } from '../../utils/afboeking'
 import { bouwIngredientOntvangst, boekOnderdelenOntvangst } from '../../utils/inkoopOntvangst'
 import { herstelKoppelingVlaggen } from '../../utils/bank'
+import { ontvangstUitInkoop, verwerkOntvangst } from '../../utils/inkoopBestelling'
 import { stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { pasPspVerrekeningToe, pspVerrekeningenVoor, inkoopNaVerrekening } from '../../utils/pspUitbetaling'
 import { AdminContext, txKey } from './adminContext'
@@ -49,7 +50,7 @@ function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsum
   bankTransacties: bankTransactiesOpslag = [], setBankTransacties = () => {},
   bankAfschriften = [], setBankAfschriften = () => {},
   refreshBankTransacties = async () => null, refreshBankAfschriften = async () => null, refreshBankKoppelingen = async () => null, refreshBankSaldi = async () => null,
-  wcCreds, inkoopFacturen=[], setInkoopFacturen=()=>{}, ing=[], setIng=()=>{}, lots=[], setLots=()=>{}, onderdelen=[], setOnderdelen=()=>{}, verpakkingen=[], log=[], setLog=()=>{}, btwInst={}, claudeCreds=null, ingTypes=BUILTIN_ING_TYPES, ingTypeBtw={}, verkoopFacturen=[], setVerkoopFacturen=()=>{}, bestellingen=[], setBestellingen=()=>{}, setPage=()=>{}, bat=[], acc=[], setAcc=()=>{}, breweryDetails={}, factuurLogo=null, klanten=[], setKlanten=()=>{}, factuurCounter={jaar:0,nr:0}, setFactuurCounter=()=>{}, artikelen=[], bankKoppelingen={}, setBankKoppelingen=()=>{}, kapitaalBoekingen=[], setKapitaalBoekingen=()=>{}, kasBoekingen=[], setKasBoekingen=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, accijnsAangiftes=[], setAccijnsAangiftes=()=>{}, btwAangiftes=[], setBtwAangiftes=()=>{}, av=[], uit=[], afboekingen=[], bi=[], accijnsInst=null, auditLog=[], setAuditLog=()=>{}, kostenSoorten=BUILTIN_KOSTEN_SOORTEN, smtpCreds={enabled:false}, mollieCreds={enabled:false}, appName='', logo=null, mailTemplates={}, scanCorrecties=[], setScanCorrecties=()=>{}, journaal=[], setJournaal=()=>{}, bankSaldi={}, setBankSaldi=()=>{}, jaarafsluitingen=[], setJaarafsluitingen=()=>{}, merchArtikelen=[], setMerchArtikelen=()=>{}, merchVoorraadLog=[], setMerchVoorraadLog=()=>{}, inkoopInbox=[], setInkoopInbox=()=>{}, refreshInkoopInbox=async()=>null, imapCreds=null, onNaarPostvakInstellingen=()=>{}}: any) {
+  wcCreds, inkoopFacturen=[], setInkoopFacturen=()=>{}, ing=[], setIng=()=>{}, lots=[], setLots=()=>{}, onderdelen=[], setOnderdelen=()=>{}, verpakkingen=[], log=[], setLog=()=>{}, btwInst={}, claudeCreds=null, ingTypes=BUILTIN_ING_TYPES, ingTypeBtw={}, verkoopFacturen=[], setVerkoopFacturen=()=>{}, bestellingen=[], setBestellingen=()=>{}, setPage=()=>{}, bat=[], acc=[], setAcc=()=>{}, breweryDetails={}, factuurLogo=null, klanten=[], setKlanten=()=>{}, factuurCounter={jaar:0,nr:0}, setFactuurCounter=()=>{}, artikelen=[], bankKoppelingen={}, setBankKoppelingen=()=>{}, kapitaalBoekingen=[], setKapitaalBoekingen=()=>{}, kasBoekingen=[], setKasBoekingen=()=>{}, setInkoopBestellingen=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, accijnsAangiftes=[], setAccijnsAangiftes=()=>{}, btwAangiftes=[], setBtwAangiftes=()=>{}, av=[], uit=[], afboekingen=[], bi=[], accijnsInst=null, auditLog=[], setAuditLog=()=>{}, kostenSoorten=BUILTIN_KOSTEN_SOORTEN, smtpCreds={enabled:false}, mollieCreds={enabled:false}, appName='', logo=null, mailTemplates={}, scanCorrecties=[], setScanCorrecties=()=>{}, journaal=[], setJournaal=()=>{}, bankSaldi={}, setBankSaldi=()=>{}, jaarafsluitingen=[], setJaarafsluitingen=()=>{}, merchArtikelen=[], setMerchArtikelen=()=>{}, merchVoorraadLog=[], setMerchVoorraadLog=()=>{}, inkoopInbox=[], setInkoopInbox=()=>{}, refreshInkoopInbox=async()=>null, imapCreds=null, onNaarPostvakInstellingen=()=>{}}: any) {
   // ── Bewaarde bankafschriften ───────────────────────────────────────────────
   // `bank_koppelingen` is de bron van waarheid voor wat er gekoppeld is; de
   // vlaggen op de bewaarde transacties worden hier bij elke lezing opnieuw
@@ -157,6 +158,13 @@ function AdministratiePage({sectie = 'facturen', navDoel = null, onNavDoelConsum
       ontvangst.logRegels.forEach((l: any) => addLog(l));
     }
     if ((verpakkingLijst||[]).length) setOnderdelen((prev: any)=>boekOnderdelenOntvangst(prev||[], verpakkingLijst, kop));
+    // Wat hiervan besteld was, is nu binnen (utils/inkoopBestelling.ts): de regel sluit,
+    // een deellevering laat de rest open staan.
+    const binnen = ontvangstUitInkoop(productLijst, verpakkingLijst);
+    if (binnen.length) setInkoopBestellingen((prev: any[]) => {
+      const r = verwerkOntvangst(prev || [], binnen, {datum: tod(), leverancier: kop?.leverancier, factuurNummer: kop?.factuur});
+      return r.geraakt.length ? r.bestellingen : (prev || []);
+    });
   };
 
   // `betaaldDatum`: vanuit de bank de transactiedatum; anders blijft een al

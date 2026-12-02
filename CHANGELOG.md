@@ -4,6 +4,32 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.72] — 2026-12-02
+
+### Besteld en onderweg
+
+- De bestellijst (Batches › Agenda) had een vinkje "besteld" dat verdween
+  zodra je het venster sloot: een week later stond dezelfde mout weer als
+  tekort in beeld, besteld of niet. *Besteld…* legt nu vast hoeveel, bij wie
+  (de leverancier van de vorige keer staat er al) en wanneer het komt.
+- Wat besteld is telt mee: de regel zegt hoeveel er onderweg is, wanneer het
+  verwacht wordt en hoeveel er daarna nog te bestellen valt. Is het hele
+  tekort besteld, dan staat er *Besteld*.
+- Boek je de inkoopfactuur of de ontvangst, dan sluit de bestelling vanzelf.
+  Komt er minder binnen dan besteld, dan blijft de rest open staan ("10 kg al
+  binnen"); een levering van dezelfde leverancier gaat voor de oudste
+  bestelling.
+- **Verpakkingsmateriaal** staat op dezelfde lijst: wat de batches die nog
+  afgevuld worden aan flessen, kroonkurken, etiketten en dozen vragen (geschat
+  uit de liters en de verpakkingen van dat bier), tegen wat er ligt.
+- *Besteld en onderweg* staat ook bovenaan Ingrediënten. Per regel: een andere
+  datum, afsluiten als binnen, of de bestelling laten vervallen.
+- Een levering die over zijn datum is, staat bij *Vraagt om aandacht* in
+  Productie.
+- In de Excel-backup: blad `InkoopBestellingen`.
+
+---
+
 ## [1.13.71] — 2026-12-02
 
 ### De kas: contant geld op de balans

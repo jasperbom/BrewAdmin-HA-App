@@ -283,6 +283,17 @@ BrewAdmin-HA-App/
 │   │   │                   # `kasKandidaatVoorTx` (bankvoorstel: zelfde bedrag, hooguit `KAS_BANK_MAX_DAGEN`),
 │   │   │                   # `kasBoekingVoorTx` (een banktransactie die nog niet in de kas stond; van vóór de
 │   │   │                   # laatste telling = achteraf, stand blijft en het kasverschil wordt gecorrigeerd)
+│   │   ├── inkoopBestelling.ts # Besteld en onderweg (1.13.72): `inkoop_bestellingen`, één record per besteld
+│   │   │                   # artikel (ingrediënt of verpakkingsonderdeel). `onderwegVoor` (wat er nog moet komen,
+│   │   │                   # omgerekend naar de gevraagde eenheid), `tekortenMetBestellingen` (de tekorten van de
+│   │   │                   # planning met `onderweg`/`nogBestellen`), `materiaalTekorten` (verpakkingsmateriaal voor
+│   │   │                   # de batches die eraan komen: `komtEraan` × de onderdelen van elke verpakking, een batch
+│   │   │                   # telt één keer), `bestelFout`/`bouwBestelling`, `sluitBestelling`, `verwerkOntvangst`
+│   │   │                   # (een levering sluit de regel; zelfde leverancier eerst, dan de oudste; een
+│   │   │                   # deellevering laat de rest open; een eenheid die niet om te rekenen is slaat over),
+│   │   │                   # `ontvangstUitInkoop` (de regels van het inkoopformulier), `leveringenTeLaat`
+│   │   │                   # (attentiepost `levering`). UI: components/BestellijstModal.tsx (Agenda) en
+│   │   │                   # components/inkoop/OnderwegLijst.tsx (ook bovenaan Ingrediënten)
 │   │   ├── centen.ts       # Cent-exacte geldberekening (ERP 2.2): totaliseerRegels/totaliseerInkoop — gebruik dit voor élk factuurtotaal
 │   │   ├── journaal.ts     # Journaalboekingen (ERP 2.1): boekingsbouwers, storno, W&V uit journaal
 │   │   ├── kostensoortHerindeling.ts # De kostensoort van inkoopregels achteraf anders ("Overig" →
@@ -1029,6 +1040,12 @@ telling = gewoon; ervoor = de stand blijft en tekort + correctie = nul). In `jou
 `rapporten.test.ts`: een memoriaalregel met kostensoort telt in de W&V en in het kostenfilter van het
 journaal, de kas telt bij de activa; in `bankVoorstel.test.ts`: een factuur gaat voor, één afstorting
 krijgt nooit twee bijschrijvingen.
+Besteld en onderweg (`inkoopBestelling.test.ts`): wat er nog moet komen (ook na een deellevering),
+hetzelfde artikel op id of naam, optellen in de gevraagde eenheid, tekorten met wat er besteld is,
+verpakkingsmateriaal voor wat eraan komt (een batch telt één keer, alleen wat tekortkomt), wat er nodig is
+om een bestelling vast te leggen, en een levering: sluiten, deels binnen, doorlopen naar de volgende regel,
+dezelfde leverancier eerst, een onverenigbare eenheid slaat over, de regels van het inkoopformulier; de
+attentiepost `levering` in `attentie.test.ts`.
 De administratie (v1.12.89/90) heeft een eigen blok: de periodekeuze
 (`periode.test.ts`), de factuurfilter (`factuurFilter.test.ts`: een vervallen
 factuur van vorig jaar staat onder Te laat terwijl de periode "dit jaar" is, en
@@ -1833,6 +1850,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `water_profielen` | array | Waterprofielen bronwater (gereedschap Waterprofiel): ionen in mg/L uit een gescand waterkwaliteitsrapport of handmatige invoer |
 | `water_doelprofielen` | array | Eigen doelprofielen brouwwater (gereedschap Waterprofiel), naast de ingebouwde stijlprofielen |
 | `kapitaal_boekingen` | array | Kapitaalstortingen / -onttrekkingen |
+| `inkoop_bestellingen` | array | **Besteld en onderweg** (1.13.72, `utils/inkoopBestelling.ts`): één record per besteld artikel — `{id, soort: ingredient\|onderdeel, ingredient_id?, onderdeel_id?, naam, hoeveelheid, eenheid, ontvangen? (deellevering), leverancier?, besteld_op, verwacht_op?, status: open\|ontvangen\|vervallen, afgehandeld_op?, factuur_nummers?, opmerking?, door?}`. Een geboekte inkoop of ontvangst sluit de regel vanzelf (`verwerkOntvangst`, aangeroepen in `boekInkoopVoorraad` van AdministratiePage en in `saveOntvangst` van IngredientenPage); met de hand: *Is binnen*, *Bestelling vervalt*, *Andere datum*. Gedeelde key (wie brouwt bestelt); Excel-sheet `InkoopBestellingen` |
 | `kas_boekingen` | array | **De kas** (1.13.71, `utils/kas.ts`): `{id, op (ISO, het moment van vastleggen: de volgorde t.o.v. een telling), datum, soort: begin\|telling\|afstorting\|opname\|uitgave, bedrag_cent (+ = in de la, − = eruit; bij een telling het verschil), geteld_cent?, verwacht_cent?, omschrijving?, door?, inkoop_factuur_id? (uitgave: de factuur die uit de kas is betaald, krijgt `betaald_uit_kas`), via_bank? (ontstaan bij het koppelen van een banktransactie: ontkoppelen haalt hem weg)}`. Contante verkopen staan hier niet in: die komen uit `verkoop_facturen` (`betaalwijze: 'contant'`, `betaald_op`). Een telling met verschil boekt een memoriaalregel (bron `kas`, kostensoort `Kasverschil`). Alleen een mutatie van ná de laatste telling die niet aan de bank hangt is te verwijderen; een telling corrigeer je met een nieuwe telling. Financieel (`boekhouding`/`beheer`); Excel-sheet `KasBoekingen` |
 | `journaal` | array | Onveranderlijke journaalregels (ERP 2.1): geboekt bij definitief maken van facturen/aangiftes, bedragen in centen, correcties via storno — server-side append-only (422 bij wijzigen/verwijderen van bestaande regels) |
 | `jaarafsluitingen` | array | Jaarafsluitingen (ERP 2.3): snapshot balansposten + eigen vermogen per afgesloten boekjaar; beginbalans voor het EV-verloop op de balans |
@@ -1878,7 +1896,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **Export:** `doExport()` in `App.tsx` → `excelExport(data)` → downloadt `brewadmin_backup_YYYY-MM-DD.xlsx`
 - **Import:** `doImport(e)` in `App.tsx` → `excelImport(file, cb, onError)` → stelt alle state in
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
-- **Bestandsstructuur:** 87 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
+- **Bestandsstructuur:** 88 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf
