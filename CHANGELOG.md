@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.68] — 2026-12-02
+
+### Inkoop incl. BTW op de cent, e-factuur door de controle
+
+- Inkoop boeken, bedrag incl. BTW: wat je intypt is nu leidend. € 10,00 incl.
+  21% werd € 8,26 + € 1,73 = € 9,99 geboekt (en tijdens het typen sprong het
+  veld al naar "9.99"). De BTW is nu het verschil met het netto, zodat netto
+  en BTW samen precies het ingetypte bedrag zijn — ook na opslaan, weer openen
+  en bewerken. Bij ongeveer één op de zes bedragen scheelde het een cent.
+- E-factuur (UBL/PEPPOL): de stuksprijs werd op twee decimalen geschreven. Bij
+  een prijs die uit een bedrag incl. BTW is teruggerekend (€ 1,6529) gaf
+  24 × € 1,65 = € 39,60 tegenover een regel van € 39,67: afgekeurd door de
+  PEPPOL-validatie. De prijs komt nu met genoeg decimalen in de XML dat aantal
+  × prijs het regelbedrag geeft; een gewone prijs blijft op twee decimalen.
+
+---
+
 ## [1.13.67] — 2026-12-02
 
 ### Rustiger schermen

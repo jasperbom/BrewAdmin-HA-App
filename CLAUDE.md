@@ -683,7 +683,7 @@ BrewAdmin-HA-App/
 │   │   │                   # eronder), bij WhatsApp met het logo (`whatsappLogo.ts`, inline `cid:whatsapp-logo`,
 │   │   │                   # alleen dan meegestuurd) en een groene knop met inkt
 │   │   ├── mollieLink.ts   # Eén Mollie-betaallink per verkoopfactuur (`mollie_link`), hergebruikt door elke volgende mail
-│   │   ├── ubl.ts          # E-factuur in UBL 2.1 / PEPPOL BIS Billing 3.0: cent-exact, multi-tarief TaxSubtotals, kortingen als AllowanceCharge, creditnota als CreditNote-document
+│   │   ├── ubl.ts          # E-factuur in UBL 2.1 / PEPPOL BIS Billing 3.0: cent-exact, multi-tarief TaxSubtotals, kortingen als AllowanceCharge, creditnota als CreditNote-document; de stuksprijs met 2–6 decimalen (`prijsTekst`) zodat aantal × prijs het regelbedrag geeft (R120)
 │   │   ├── csv.ts          # CSV-export: `csvCel`/`csvRij`/`csvTekst` zijn formule-veilig (apostrof vóór = + - @ tab/CR,
 │   │   │                   # een getal blijft een getal) — gebruik ze voor élke CSV-export, nooit eigen quoting;
 │   │   │                   # `inkoopRegelExport` leest de kolommen van een inkoopregel (ook oude boekingen)
@@ -696,6 +696,10 @@ BrewAdmin-HA-App/
 │   │   │                   # regel (`DeelLot`, verdelen, som bewaken), controle per regel (i18n-sleutels),
 │   │   │                   # totalen in centen zoals geboekt, `naarOpslag`/`vanFactuur` (de oude drie lijsten),
 │   │   │                   # `laatsteInkoop` (prijs/eenheid/leverancier van het vorige lot)
+│   │   │                   # Een bedrag dat incl. BTW is ingetypt blijft leidend (`totaal_incl`): de BTW is
+│   │   │                   # het verschil met het netto (`inclBtwBedrag`), opgeslagen als `btw_vast` +
+│   │   │                   # `btw_bedrag` op de factuurregel (`regelBtwBedrag` in inkoopOntvangst.ts) —
+│   │   │                   # reken het BTW-bedrag van zo'n regel nooit opnieuw uit als netto × tarief
 │   │   ├── claudeScan.ts   # Eén aanroep van Claude voor alle scans (factuur, etiket, waterrapport):
 │   │   │                   # gestructureerde uitvoer (`output_config.format`), geen temperature, modelketen
 │   │   │                   # `SCAN_MODELLEN` (terugval alleen als een model niet beschikbaar is) + server-side

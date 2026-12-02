@@ -7,7 +7,7 @@ import { betalingstermijnVoor, breweryMetTermijn, vervaldatumTekst, isoDag, INKO
 import { logAudit } from '../../utils/audit'
 import { magFactuurMuteren } from '../../utils/btw'
 import { csvTekst, csvBedrag, inkoopRegelExport } from '../../utils/csv'
-import { bouwInkoopRegels } from '../../utils/inkoopOntvangst'
+import { bouwInkoopRegels, regelBtwBedrag, regelBtwVast } from '../../utils/inkoopOntvangst'
 import { verkoopFactuurBoeking, inkoopFactuurBoeking, stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { totaliseerRegels, inkoopRegelsMetCorrectie } from '../../utils/centen'
 import { bouwUbl, controleerUbl } from '../../utils/ubl'
@@ -577,22 +577,23 @@ function FacturenSectie() {
       const btw_tarief = Number(p.btw_tarief)||0;
       const naam = p.ing_id ? (ing.find((i: any)=>i.id===Number(p.ing_id))?.naam||p._naam||p.nieuw.trim()) : (p._naam||p.nieuw.trim());
       regels.push({type:'ingredient', naam, hoeveelheid:r3(Number(p.qty)), eenheid:p.eenh,
-        prijs_per_eenheid:pn||null, netto, btw_tarief, btw_bedrag: verlegd ? 0 : r2(netto*btw_tarief/100), btw_soort: btwSoort, kostensoort:'Grondstoffen'});
+        prijs_per_eenheid:pn||null, netto, btw_tarief, btw_bedrag: regelBtwBedrag(p, netto, btw_tarief, verlegd), btw_soort: btwSoort, kostensoort:'Grondstoffen', ...regelBtwVast(p, verlegd)});
     });
     verpakkingLijst.forEach((v: any) => {
       const ps = v.prijs_per_stuk ? Number(v.prijs_per_stuk) : 0;
       const netto = r2(parseFloat(v.totaalprijs) || (ps * Number(v.aantal||0)));
       const btw_tarief = Number(v.btw_tarief)||0;
       regels.push({type:'verpakking', naam:v._naam||v.naam||'', aantal:Number(v.aantal),
-        prijs_per_stuk:ps||null, netto, btw_tarief, btw_bedrag: verlegd ? 0 : r2(netto*btw_tarief/100), btw_soort: btwSoort, kostensoort:'Verpakkingsmateriaal'});
+        prijs_per_stuk:ps||null, netto, btw_tarief, btw_bedrag: regelBtwBedrag(v, netto, btw_tarief, verlegd), btw_soort: btwSoort, kostensoort:'Verpakkingsmateriaal', ...regelBtwVast(v, verlegd)});
     });
     vrijeRegels.forEach((r: any) => {
       const netto = r2(parseFloat(r.netto)||0);
       const btw_tarief = Number(r.btw_tarief)||0;
       // Een bestaande correctieregel (handmatige factuurtotalen) houdt zijn
       // eigen BTW-bedrag; herberekenen als netto × tarief zou de BTW wijzigen.
-      const btw_bedrag = verlegd ? 0 : r.correctie ? r2(Number(r.btw_bedrag)||0) : r2(netto*btw_tarief/100);
-      regels.push({naam:r.naam.trim(), type:'overig', netto, btw_tarief, btw_bedrag, btw_soort: btwSoort, kostensoort: r.kostensoort||'Overig', ...(r.correctie ? {correctie: true} : {})});
+      // Is het bedrag incl. BTW ingetypt, dan ligt het BTW-bedrag ook vast (utils/inkoopOntvangst.ts).
+      const btw_bedrag = verlegd ? 0 : r.correctie ? r2(Number(r.btw_bedrag)||0) : regelBtwBedrag(r, netto, btw_tarief, verlegd);
+      regels.push({naam:r.naam.trim(), type:'overig', netto, btw_tarief, btw_bedrag, btw_soort: btwSoort, kostensoort: r.kostensoort||'Overig', ...(r.correctie ? {correctie: true} : regelBtwVast(r, verlegd))});
     });
     // Totalen cent-exact (ERP-plan 2.2); cent-velden zijn de canonieke waarde.
     // Handmatige factuurtotalen worden een correctieregel: zo tellen journaal,
