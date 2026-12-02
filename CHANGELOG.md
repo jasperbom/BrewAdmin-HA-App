@@ -4,6 +4,35 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.73] — 2026-12-02
+
+### Retour en deelcreditnota
+
+- Facturen › Verkoop › een factuur › *Retour of creditnota…*. Een creditnota
+  kon alleen ontstaan door een hele bestelling te annuleren; kwam er één krat
+  terug of waren er twee flessen gebroken, dan viel er niets te boeken.
+- Je kiest per regel hoeveel je crediteert. De bedragen gaan naar rato en op de
+  cent: crediteer je een regel in stukjes, dan tellen de creditnota's samen
+  precies op tot die regel, en verder dan gefactureerd kan niet.
+- Een **betaalde** factuur krijgt een creditnota voor precies die regels; het
+  geld betaal je terug. Bij een contante kassabon gaat het vanzelf van de kas
+  af.
+- Een factuur die nog **open** staat wordt helemaal gecrediteerd en de klant
+  krijgt een nieuwe factuur voor wat overblijft. Zo klopt het bedrag dat nog
+  betaald moet worden overal: in de herinnering, bij het koppelen van de
+  betaling en bij de debiteuren op de balans. De bestelling wijst daarna naar
+  de nieuwe factuur.
+- *Wat gaat terug in de voorraad?* Per lot dat op de bestelling is geleverd
+  vul je in hoeveel je weer kunt verkopen; dat komt terug op de vrije locatie
+  waar het vandaan kwam (niet in de AGP: de accijns is al betaald). Wat
+  gebroken of weg is laat je op nul.
+- Een deelcreditnota laat de factuur bestaan: de bestelling blijft
+  gefactureerd, en annuleren maakt daarna nog een creditnota voor de rest. Pas
+  als de creditnota's samen het hele bedrag dekken geldt de factuur als
+  gecrediteerd.
+
+---
+
 ## [1.13.72] — 2026-12-02
 
 ### Besteld en onderweg

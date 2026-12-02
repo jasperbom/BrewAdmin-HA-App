@@ -60,6 +60,8 @@ export interface AdminContextWaarde {
   kapitaalBoekingen: any; setKapitaalBoekingen: any
   /** De kas (utils/kas.ts). */
   kasBoekingen: KasBoeking[]; setKasBoekingen: any
+  /** Voor een retour (utils/retour.ts): wat er op een bestelling is geleverd en waar het terug kan. */
+  bestellingPicks: any; locaties: any; setAfboekingen: any
   altRekeningen: any; setAltRekeningen: any
   accijnsAangiftes: any; setAccijnsAangiftes: any
   btwAangiftes: any; setBtwAangiftes: any

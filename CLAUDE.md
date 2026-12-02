@@ -566,6 +566,8 @@ BrewAdmin-HA-App/
 │   │   │                   # brouwerij → 14 dagen, dagen te laat) en achterstallige
 │   │   │                   # inkoopfacturen (onbetaald > `INKOOP_ACHTERSTALLIG_DAGEN`); gedeeld
 │   │   │                   # door de badge, het Administratie-dashboard, Facturen en Rapporten.
+│   │   │                   # `factuurVolledigGecrediteerd`: pas als de creditnota's samen het hele bedrag dekken
+│   │   │                   # (een deelcreditnota laat de factuur en de bestelling gefactureerd).
 │   │   │                   # `isVerkoopFactuurOpen` is dé definitie van "open" (geen creditnota's) —
 │   │   │                   # ook voor debiteuren op de balans en de openstaande posten.
 │   │   │                   # `breweryMetTermijn`/`vervaldatumTekst`: geef díe mee aan élke
@@ -579,6 +581,17 @@ BrewAdmin-HA-App/
 │   │   │                   # geen tweede en de regels liggen vast. `orderFactuurVan` (via `factuur_id`, anders
 │   │   │                   # `bestelling_id`), `teFacturerenUitVerslag` (bestellingen zonder factuur in een
 │   │   │                   # PSP-uitbetaling: uitkomst `geen_factuur` van `koppelPspVerslag`)
+│   │   ├── retour.ts       # Retour en deelcreditnota (1.13.73): `crediteerbareRegels` (per regel wat er nog te
+│   │   │                   # crediteren valt, eerdere creditnota's meegeteld), `bouwDeelCreditnota` (de gekozen regels
+│   │   │                   # en aantallen naar rato, cent-exact: het laatste stuk van een regel krijgt de rest;
+│   │   │                   # `deel_credit`, `credit_regel_index` op de regel), `bouwRetour`: een **betaalde** factuur
+│   │   │                   # krijgt die deelcreditnota; een factuur die nog **open** staat wordt helemaal
+│   │   │                   # gecrediteerd (`betaald_door_creditnota`) en krijgt een nieuwe factuur voor de rest
+│   │   │                   # (`bouwVervangendeFactuur`, `vervangt_factuur_id`) — de app kent geen half betaalde
+│   │   │                   # factuur. Terug in de voorraad: `retourLots` (wat er op de bestelling is geleverd) en
+│   │   │                   # `bouwRetourBoekingen` (een bijboeking = afboeking met negatief aantal, reden `overig`,
+│   │   │                   # op een vrije locatie — nooit terug de AGP in, geen accijns). UI:
+│   │   │                   # `admin/facturen/RetourBlad.tsx` (Facturen › Verkoop › detail › Retour of creditnota…)
 │   │   ├── factuurFilter.ts # Filterregels van Facturen: status (`open`/`te_laat`/`betaald`/`credit`/
 │   │   │                   # `alles`, Inkoop ook `te_verwerken` = het postvak), `periodeGeldtVoorStatus`
 │   │   │                   # (niet bij Open/Te laat/Te verwerken), zoeken (`zoekPast`: nummer, relatie,
@@ -1046,6 +1059,12 @@ verpakkingsmateriaal voor wat eraan komt (een batch telt één keer, alleen wat 
 om een bestelling vast te leggen, en een levering: sluiten, deels binnen, doorlopen naar de volgende regel,
 dezelfde leverancier eerst, een onverenigbare eenheid slaat over, de regels van het inkoopformulier; de
 attentiepost `levering` in `attentie.test.ts`.
+Retour en deelcreditnota (`retour.test.ts`): wat er per regel nog te crediteren valt (ook na een eerdere
+deelcreditnota of een creditnota van de hele factuur), de deelcreditnota naar rato en in stukjes die precies
+optellen tot de regel, een deelcreditnota laat de factuur en de bestelling gefactureerd terwijl het hele bedrag
+hem tenietdoet, een open factuur → hele creditnota + nieuwe factuur (oud − credit + nieuw = wat de klant
+houdt), en terug in de voorraad: de lots van de bestelling, nooit de AGP in, de voorraad op de locatie stijgt,
+wat al terug is kan niet nog eens.
 De administratie (v1.12.89/90) heeft een eigen blok: de periodekeuze
 (`periode.test.ts`), de factuurfilter (`factuurFilter.test.ts`: een vervallen
 factuur van vorig jaar staat onder Te laat terwijl de periode "dit jaar" is, en
@@ -1829,10 +1848,10 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `inkoop_facturen` | array | Inkoopfacturen. `betaald_via_alt_id` = betaald vanaf een alt-rekening; `betaald_door_verrekening` = de factuur van een PSP staat op betaald omdat de uitbetalingen hem dekken (`kostenVerrekend` in `bank_koppelingen`); `vorige_stand` = de stand van vóór een afrekening via een alt-rekening (ongedaan maken zet hem terug) |
 | `scan_correcties` | array | Het scangeheugen (`utils/scanGeheugen.ts`): `{tekst, soort, leverancier?, artikelcode?, naam?, kostensoort?, eenheid?}`, de nieuwste 500. Bij elk opslaan van een gescande factuur geleerd (per leverancier + artikelnummer, anders omschrijving); de oude `{tekst, soort}` blijft gelden als algemene correctie. Gaat vóór de indeling van het model |
 | `inkoop_inbox` | array | Facturen per e-mail: de PDF-bijlagen die de server-tick `_inbox_tick` uit het postvak (IMAP) haalde, met `status` `nieuw`/`verwerkt`/`genegeerd`. Item: `{id, ontvangen, mail_datum, van, van_naam, onderwerp, message_id, bijlage: {naam, bestand}, grootte, sha256, status, factuur_id?, afgehandeld?}`. De server voegt alleen nieuwe items toe (bestand `inbox_<sha256[:20]>.pdf` in de bijlagenmap); verwerken, negeren, terugzetten en verwijderen doet de app. Een PDF met een `sha256` die er al in staat (ook genegeerd/verwerkt) komt er nooit nog eens bij. Financiële key: alleen `boekhouding`/`beheer` schrijven. Wel in de Excel-backup |
-| `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id` |
+| `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id`. Een retour (1.13.73, `utils/retour.ts`): een deelcreditnota draagt `deel_credit` en per regel `credit_regel_index` (de plek van de regel op de factuur); een open factuur die wordt gecrediteerd krijgt `betaald_door_creditnota` (status `betaald`), de nieuwe factuur voor de rest `vervangt_factuur_id` |
 | `bestellingen` | array | WooCommerce-bestellingen. `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
 | `bestelling_picks` | array | Pickregels per bestelling |
-| `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP |
+| `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP. Een negatief `aantal` is een bijboeking: een geteld overschot, of bier dat retour kwam (`retour_bestelling_id`/`retour_factuur_id`, reden `overig`, op een vrije locatie — `utils/retour.ts`) |
 | `klanten` | array | Klanten |
 | `gist_metingen` | array | Gistingsmetingen per batch. Automatische metingen (`auto: true`, server-tick `_auto_metingen_tick`) dragen `temp`, sinds 1.13.60 ook `druk` (bar, uit `ha_instellingen.druk_sensors`) en `setpoint` (het verse setpoint van de koeling uit `tank_setpoints`; alleen naast een temperatuur), en naast de lokale `datum`/`tijd` een absoluut `ts` (ISO met offset) — dat gaat in de bewaking voor (`_meting_epoch`/`metingTs`), anders geeft de wintertijdwissel een vals "sensor stil". De server dunt automatische metingen ouder dan 48 u eens per dag uit tot één per batch per uur (`_dun_auto_metingen`); handmatige rijen blijven altijd staan |
 | `ruimteklimaat_status` | object | Of de app de airco voor de tanks aanzette, alleen door de server geschreven (`_ruimteklimaat_tick`): `{laatste_check, entity, naam, eigen, richting, sinds, setpoint, gezien_setpoint, doel_setpoint, pauze_tot, stand, reden, airco_stand, ruimte, tank, laatste_actie, fout}`. `eigen` = de app zette hem aan en hij staat nog zo; alleen dan zet de app hem ook weer uit (ook na het kiezen van een andere airco). Beheer-only, de app leest hem met een gewone GET. Niet in de Excel-backup, niet terug te zetten (regenereert) |

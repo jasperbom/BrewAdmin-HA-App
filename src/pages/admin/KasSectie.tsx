@@ -190,6 +190,7 @@ function KasSectie() {
   const verschil = concept?.soort === 'telling' && geteld !== null ? geteld - stand.cent : null
   const blad = concept && (
     <Blad titel={t(BLAD_TITEL[concept.soort])} onSluit={() => setConcept(null)} onKlaar={bewaar} klaarLabel={t('btn_save')} laag>
+      <div className="space-y-3">
       {concept.soort === 'begin' && <p className="text-sm text-gray-600">{t('kas_leeg_tekst')}</p>}
       {concept.soort === 'afstorting' && <p className="text-sm text-gray-600">{t('kas_uitleg_afstorting')}</p>}
       {concept.soort === 'opname' && <p className="text-sm text-gray-600">{t('kas_uitleg_opname')}</p>}
@@ -220,6 +221,7 @@ function KasSectie() {
       <Inp label={t(concept.soort === 'begin' || concept.soort === 'telling' ? 'lbl_opmerking' : 'lbl_omschrijving')}
         value={concept.omschrijving} onChange={v => zet({ omschrijving: v })} req={concept.soort === 'uitgave' && !concept.factuurId} />
       {fout && <p role="alert" className="text-sm text-red-700">{fout}</p>}
+      </div>
     </Blad>
   )
 

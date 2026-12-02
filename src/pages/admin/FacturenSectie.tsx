@@ -57,6 +57,8 @@ import InkoopDetail from './facturen/InkoopDetail'
 import LosseFactuurModal from './facturen/LosseFactuurModal'
 import AltRekeningKiezer from './facturen/AltRekeningKiezer'
 import PspVerrekenModal from './facturen/PspVerrekenModal'
+import RetourBlad, { type RetourInvoer } from './facturen/RetourBlad'
+import { bouwRetour, retourVraagtNieuweFactuur, retourLots, bouwRetourBoekingen, crediteerbareRegels } from '../../utils/retour'
 import KostensoortBlad from './facturen/KostensoortBlad'
 import UblWaarschuwing from './facturen/UblWaarschuwing'
 import Melding from './facturen/Melding'
@@ -172,6 +174,7 @@ function FacturenSectie() {
     setMerchVoorraadLog, inkoopInbox, setInkoopInbox, refreshInkoopInbox, imapCreds, onNaarPostvakInstellingen,
     bankTransacties, klantNaamVoor, schuldPerAltRekening, knownLeveranciers, btwBetaaldePerioden, btwIngediendeKeys,
     btwPeriodeType, getRolloverInfo, boekInkoopVoorraad, markeerBetaald, verrekenPspKosten, kostenpostMagVervallen,
+    setBestellingen, bestellingPicks, locaties, setAfboekingen, afboekingen, av, uit, bat, addLog,
   } = useAdmin()
   const smal = useSmalScherm()
   // Naast een open detail: netto en BTW pas vanaf 1600 px, de rij-handeling
@@ -304,6 +307,77 @@ function FacturenSectie() {
   // welke uitbetalingen hem dekten (het uitbetalingsverslag zegt het al);
   // vastleggen doet de gedeelde verrekenPspKosten (AdministratiePage).
   const [pspVerrekenFactuurId, setPspVerrekenFactuurId] = React.useState<number|null>(null)
+  // ── Retour of creditnota (utils/retour.ts) ────────────────────────────────
+  const [retourFactuurId, setRetourFactuurId] = React.useState<number|null>(null)
+  const [retourBezig, setRetourBezig] = React.useState(false)
+  const [retourFout, setRetourFout] = React.useState('')
+  const retourBezigRef = React.useRef(false)
+  const retourLotsVoor = (f: any) => retourLots(f, {picks: bestellingPicks, uitleveringen: uit, afvullingen: av, afboekingen, locaties, batches: bat})
+  const maakRetour = async (f: any, invoer: RetourInvoer) => {
+    if (retourBezigRef.current) return
+    retourBezigRef.current = true
+    setRetourBezig(true)
+    setRetourFout('')
+    try {
+      const lijst = verkoopFacturen || []
+      // Eerst de nummers (server-reeks): lukt dat niet, dan gebeurt er niets.
+      let creditNr: string
+      let nieuwNr: string | null = null
+      try {
+        creditNr = await volgendFactuurNummer('creditnota')
+        if (retourVraagtNieuweFactuur(f, invoer.keuze, lijst)) nieuwNr = await volgendFactuurNummer('factuur')
+      } catch (e) { setRetourFout(t('err_factuurnummer_ophalen')); return }
+      const creditId = newId(lijst)
+      const vandaag = tod()
+      const docs = bouwRetour(f, invoer.keuze, lijst, {
+        datum: vandaag, credit: {id: creditId, nummer: creditNr},
+        vervangend: nieuwNr ? {id: creditId + 1, nummer: nieuwNr} : null,
+      })
+      if (!docs) { setRetourFout(t('ret_fout_niets')); return }
+      setVerkoopFacturen((prev: any[]) => [
+        ...(prev || []).map((x: any) => docs.origineel && x.id === f.id ? docs.origineel : x),
+        docs.creditnota, ...(docs.vervangend ? [docs.vervangend] : []),
+      ])
+      // Journaal: de creditnota (negatief) en de nieuwe factuur zijn meteen definitief.
+      setJournaal((prev: any[]) => {
+        const metCredit = voegBoekingToe(prev || [], verkoopFactuurBoeking(docs.creditnota))
+        return docs.vervangend ? voegBoekingToe(metCredit, verkoopFactuurBoeking(docs.vervangend)) : metCredit
+      })
+      // De bestelling wijst voortaan naar de nieuwe factuur.
+      if (docs.vervangend && f.bestelling_id != null) {
+        setBestellingen((prev: any[]) => (prev || []).map((b: any) => String(b?.id) === String(f.bestelling_id)
+          ? {...b, factuur_id: docs.vervangend.id, factuur_nummer: docs.vervangend.factuurnummer} : b))
+      }
+      // Wat terugkwam en nog verkocht kan worden: terug in de voorraad.
+      let stuks = 0
+      if (invoer.terug.length) {
+        const boekingen = bouwRetourBoekingen(invoer.terug, retourLotsVoor(f), {
+          eersteId: newId(afboekingen || []), datum: vandaag, nu: new Date().toISOString(), referentie: creditNr,
+          bestellingId: f.bestelling_id, factuurId: f.id,
+          opmerking: t('ret_afboek_opmerking').replace('{nummer}', creditNr).replace('{factuur}', f.factuurnummer || ''),
+        })
+        if (boekingen.afboekingen.length) {
+          setAfboekingen((prev: any[]) => [...(prev || []), ...boekingen.afboekingen])
+          boekingen.logRegels.forEach((l: any) => addLog(l))
+          stuks = boekingen.stuks
+        }
+      }
+      logAudit(auditLog, setAuditLog, {entiteit: 'Verkoopfactuur', entiteit_id: docs.creditnota.id, actie: 'aangemaakt',
+        omschrijving: `Creditnota ${creditNr} voor ${f.factuurnummer || f.id} (${fmt((docs.creditnota.bruto_cent || 0) / 100)})`
+          + (docs.vervangend ? `, nieuwe factuur ${docs.vervangend.factuurnummer}` : '')
+          + (stuks ? `, ${stuks} st. terug in voorraad` : '')})
+      if (docs.vervangend) {
+        logAudit(auditLog, setAuditLog, {entiteit: 'Verkoopfactuur', entiteit_id: docs.vervangend.id, actie: 'aangemaakt',
+          omschrijving: `Factuur ${docs.vervangend.factuurnummer} vervangt ${f.factuurnummer || f.id}`})
+      }
+      setRetourFactuurId(null)
+      // Het document waar je nu mee verder gaat: de nieuwe factuur (versturen), anders de creditnota.
+      setGekozenVerkoop((docs.vervangend || docs.creditnota).id)
+    } finally {
+      retourBezigRef.current = false
+      setRetourBezig(false)
+    }
+  }
   // Factuurnummers die een uitbetalingsverslag bij de ingehouden kosten noemt.
   const verslagNummers = React.useMemo(() => {
     const s = new Set<string>()
@@ -1057,6 +1131,10 @@ function FacturenSectie() {
       if (primair.id !== 'herinner_pdf') meer.push(herinneringPdfKnop(f, stand.volgende))
       if (primair.id !== 'herinner_mail') meer.push(herinneringMailKnop(f, stand.volgende))
     }
+    // Retour of creditnota: zolang er op de factuur nog iets te crediteren valt.
+    if (stand.fase !== 'credit' && crediteerbareRegels(f, verkoopFacturen).some(r => r.max > 0)) {
+      meer.push({id: 'retour', label: t('ret_knop'), title: t('ret_knop_titel'), onClick: () => { setRetourFout(''); setRetourFactuurId(f.id) }})
+    }
     // Verrekenen kan zolang de factuur nergens aan hangt — ook als hij al met de
     // hand op betaald staat (dan is er nog niets van vastgelegd).
     if (stand.fase !== 'credit' && verkoopAfrekening(f, bankKoppelingen) === null && (altRekeningen || []).length > 0) {
@@ -1632,6 +1710,16 @@ function FacturenSectie() {
       })()}
 
       {/* De factuur van een PSP verrekenen met de uitbetalingen */}
+      {retourFactuurId !== null && (() => {
+        const f = (verkoopFacturen || []).find((x: any) => x.id === retourFactuurId)
+        if (!f) return null
+        return (
+          <RetourBlad key={`ret-${f.id}`} factuur={f} verkoopFacturen={verkoopFacturen || []} lots={retourLotsVoor(f)}
+            bezig={retourBezig} fout={retourFout}
+            onBewaar={(invoer: RetourInvoer) => { void maakRetour(f, invoer) }}
+            onSluit={() => setRetourFactuurId(null)} />
+        )
+      })()}
       {pspVerrekenFactuurId !== null && (() => {
         const f = (inkoopFacturen||[]).find((x: any) => x.id === pspVerrekenFactuurId)
         if (!f) return null

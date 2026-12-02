@@ -6,8 +6,9 @@ import { geslotenPeriodeSets, magFactuurMuteren, standaardBtwPct, artikelBtwPct,
 import { orderIsGefactureerd, breweryMetTermijn } from '../utils/facturen'
 import {
   bouwOrderFactuur, btwOverzicht, voorafFactuurBlokkade, voorafBlokkadeSleutel, orderFactuurVan,
-  factuurIsGecrediteerd, bouwCreditnota,
+  factuurIsGecrediteerd,
 } from '../utils/orderFactuur'
+import { bouwRestCreditnota } from '../utils/retour'
 import { fmt, fmtD, fmtWeekdagDatum, tod } from '../utils/format'
 import { voorraadPerLocatie, getAgpLocatie, pickUitgeslagen, accijnsMaandGesloten } from '../utils/calculations'
 import { verkoopUitAgpToegestaan, uitTeSlaan, bouwUitslagBoekingen, uitslagDatumFout, laatsteAfvulDatum, VERPLAATS_FOUT_KEYS } from '../utils/agp'
@@ -1559,7 +1560,8 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
         let nummer: string
         try { nummer = await volgendFactuurNummer('creditnota') }
         catch (e) { setAnnuleerFout(t('err_factuurnummer_ophalen')); return }
-        creditnota = bouwCreditnota(factuur, {id: newId(verkoopFacturen || []), nummer, datum: tod()})
+        // Na een retour is een deel al gecrediteerd: dan alleen nog de rest (utils/retour.ts).
+        creditnota = bouwRestCreditnota(factuur, verkoopFacturen, {id: newId(verkoopFacturen || []), nummer, datum: tod()})
       }
       // Gepickt maar nog niet verzonden: het bier ligt er nog, dus terug naar de
       // voorraad. Verzonden bier is echt weg (alleen een notitie in de winkel).

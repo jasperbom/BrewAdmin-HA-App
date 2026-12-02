@@ -202,7 +202,8 @@ function bereidVoor(ctx: VoorstelContext): Voorbereid {
   return {
     ctx,
     verkoopOpen: verkoop.filter(isVerkoopFactuurOpen).map(vk),
-    verkoopBetaald: verkoop.filter((f: any) => f.status === 'betaald').map(vk),
+    // Voldaan door een creditnota (utils/retour.ts): daar hoort geen bijschrijving bij.
+    verkoopBetaald: verkoop.filter((f: any) => f.status === 'betaald' && f.betaald_door_creditnota == null).map(vk),
     inkoopOpen: openIn.map((f: any) => ik(f)),
     inkoopBetaald: inkoop.filter((f: any) => f.status === 'betaald').map((f: any) => ik(f)),
     creditnotasOpen: openIn.filter((f: any) => (Number(f.totaal_bruto) || 0) < 0).map((f: any) => ik(f, true)),
