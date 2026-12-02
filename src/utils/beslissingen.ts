@@ -104,6 +104,8 @@ export interface BeslissingenBron {
   breweryDetails?: any
   /** BTW-periodetype uit `btw_instellingen.periode`. */
   btwPeriode: BtwPeriodeType
+  /** `aangifteAlleen(btw_instellingen)`: geen tweede persoon, dus geen rij "wacht op controle". */
+  aangifteAlleen?: boolean
   btwAangiftes: any[]
   bankKoppelingen: Record<string, any>
   accijnsAangiftes?: any[]
@@ -268,7 +270,10 @@ export function beslissingen(bron: BeslissingenBron): Beslissing[] {
   const aangiftes = bron.accijnsAangiftes || []
   for (const maand of openAccijnsMaanden(aangiftes, bron.accijns || [], bron.vandaag)) {
     const aangifte = aangiftes.find((a: any) => tekst(a?.maand).slice(0, 7) === maand)
-    const akkoord = aangifte?.controle_status === 'akkoord'
+    const gecontroleerd = aangifte?.controle_status === 'akkoord'
+    // Wie de aangiftes alleen doet heeft geen controlestap: de maand wacht op
+    // indienen, niet op een tweede paar ogen.
+    const akkoord = gecontroleerd || !!bron.aangifteAlleen
     const uiterlijk = btwUiterlijk(`${maand}-01`)
     const teLaat = !!uiterlijk && uiterlijk < vandaag
     uit.push({
@@ -277,7 +282,7 @@ export function beslissingen(bron: BeslissingenBron): Beslissing[] {
       urgentie: teLaat ? 'te_laat' : akkoord ? 'deadline' : 'wacht_op_jou',
       sleutel: akkoord ? 'besl_accijns_indienen' : 'besl_accijns_controle',
       vars: { maand },
-      contextSleutel: akkoord ? 'besl_accijns_indienen_ctx' : 'besl_accijns_controle_ctx',
+      contextSleutel: gecontroleerd ? 'besl_accijns_indienen_ctx' : akkoord ? 'besl_alleen_indienen_ctx' : 'besl_accijns_controle_ctx',
       datum: `${maand}-01`,
       actieSleutel: akkoord ? 'besl_actie_indienen' : 'besl_actie_controleren',
       // De maand zelf (`JJJJ-MM`) op Aangiftes › Accijns.
@@ -293,7 +298,7 @@ export function beslissingen(bron: BeslissingenBron): Beslissing[] {
   const alleFacturen = [...(bron.verkoopFacturen || []), ...(bron.inkoopFacturen || [])]
   for (const p of openstaandeBtwPerioden(jaren, bron.btwPeriode, bron.btwAangiftes, bron.bankKoppelingen, alleFacturen, vandaag)) {
     const uiterlijk = btwUiterlijk(p.to)
-    const akkoord = controleFase(btwControleRecord(bron.btwAangiftes, p.key)) === 'akkoord'
+    const akkoord = !!bron.aangifteAlleen || controleFase(btwControleRecord(bron.btwAangiftes, p.key)) === 'akkoord'
     uit.push({
       id: `btw:${p.key}`,
       soort: 'btw',

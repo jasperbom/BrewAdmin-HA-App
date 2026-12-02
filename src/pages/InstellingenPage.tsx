@@ -3590,6 +3590,19 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </button>
           ))}
         </div>
+        {/* Geen tweede persoon: de controlestap van BTW en accijns vervalt. */}
+        <label className="mt-4 pt-4 border-t flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+          <input type="checkbox" className="t-checkbox mt-0.5" checked={btwInst?.aangifte_alleen === true}
+            onChange={(e: any) => {
+              const aan = e.target.checked === true
+              setBtwInst((prev: any) => ({...prev, aangifte_alleen: aan}))
+              logAudit(auditLog, setAuditLog, {entiteit:'Instelling', entiteit_id:0, actie:'gewijzigd', omschrijving:`Aangiftes alleen doen → ${aan ? 'aan' : 'uit'}`})
+            }} />
+          <span>
+            <span className="font-medium">{t('settings_aangifte_alleen')}</span>
+            <span className="block text-xs text-gray-500">{t('settings_aangifte_alleen_uitleg')}</span>
+          </span>
+        </label>
       </div>
 
       {/* BTW tarieven */}

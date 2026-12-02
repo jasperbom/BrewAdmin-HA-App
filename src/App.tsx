@@ -48,6 +48,7 @@ import { nvwaNogMelden } from './utils/incident'
 import { attentieLabel } from './utils/attentieTekst'
 import type { VerkoopCtx } from './utils/verkoopOverzicht'
 import { beslissingen } from './utils/beslissingen'
+import { aangifteAlleen } from './utils/aangifteStappen'
 import { DEFAULT_HYGIENE_ITEMS, DEFAULT_HYGIENE_GROUPS, DEFAULT_BROUWDAG_CHECKLIST, DEFAULT_BOTTELDAG_CHECKLIST, DEFAULT_GN_CODES, DEFAULT_CCP_DEFINITIES, DEFAULT_BATCH_TAKEN_ITEMS, DEFAULT_BATCH_TAKEN_GROEPEN, DEFAULT_HACCP_INST, groepFase, NAV_THEMES, THEMA_STANDAARD, detectLang } from './utils/constants'
 import { batchTitel } from './utils/productKeten'
 import Rail from './components/ui/Rail'
@@ -2554,12 +2555,12 @@ function App() {
     const nu = new Date(); nu.setHours(0, 0, 0, 0);
     return beslissingen({
       verkoopFacturen, inkoopFacturen, klanten, breweryDetails,
-      btwPeriode: btwPeriodeType, btwAangiftes, bankKoppelingen,
+      btwPeriode: btwPeriodeType, aangifteAlleen: aangifteAlleen(btwInst), btwAangiftes, bankKoppelingen,
       accijnsAangiftes, accijns: acc, inkoopInbox,
       bankTransacties, bankAfschriften,
       vandaag: nu, vandaagIso,
     });
-  }, [verkoopFacturen, inkoopFacturen, klanten, breweryDetails, btwPeriodeType, btwAangiftes, bankKoppelingen,
+  }, [verkoopFacturen, inkoopFacturen, klanten, breweryDetails, btwPeriodeType, btwInst, btwAangiftes, bankKoppelingen,
       accijnsAangiftes, acc, inkoopInbox, bankTransacties, bankAfschriften, vandaagIso]);
 
   // Attentiebadges per werkruimte: tellen wat om aandacht vraagt, ook als die

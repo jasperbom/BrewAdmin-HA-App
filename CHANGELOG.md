@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.66] — 2026-12-02
+
+### Aangiftes voor wie alleen werkt
+
+- Nieuw vinkje in Instellingen, bij de BTW-periode: *Ik doe de aangiftes
+  alleen*. De stap Controleren vervalt dan voor BTW en accijns: na Berekend is
+  de volgende handeling Indienen. Het indienen legt vast dat je de aangifte
+  zelf hebt nagekeken ("Eigen controle, geen tweede persoon"), zodat het
+  bewijs eerlijk zegt dat er geen tweede paar ogen was.
+- Het Administratie-overzicht noemt zo'n periode niet meer "Wacht op een
+  tweede paar ogen" maar "Nakijken en indienen", met de knop Indienen. Het
+  aantal rijen en de badge blijven gelijk: de aangifte moet nog steeds de
+  deur uit.
+- Staat het vinkje uit, dan verandert er niets.
+
+---
+
 ## [1.13.65] — 2026-12-02
 
 ### Webshopvoorraad klopt bij een afwijkende of gewijzigde SKU

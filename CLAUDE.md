@@ -1797,7 +1797,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `btw_tarieven` | array | Actieve BTW-tarieven (bijv. `[0, 9, 21]`) |
 | `ing_types` | array | Ingrediënttypen |
 | `accijns_instellingen` | object | Accijnstarieven |
-| `btw_instellingen` | object | BTW-aangifte-instellingen: `periode` + `standaard_btw` (voorgesteld tarief bij nieuwe artikelen/verkoopregels, default 21% via `standaardBtwPct` in `utils/btw.ts`) |
+| `btw_instellingen` | object | BTW-aangifte-instellingen: `periode` + `standaard_btw` (voorgesteld tarief bij nieuwe artikelen/verkoopregels, default 21% via `standaardBtwPct` in `utils/btw.ts`) + `aangifte_alleen` (alleen een echte `true` telt: geen tweede persoon, de controlestap van BTW en accijns vervalt — `aangifteAlleen` in `utils/aangifteStappen.ts`) |
 | `ing_type_btw` | object | Standaard BTW% per ingrediënttype |
 | `brewery_details` | object | Brouwerijnaam, adres, land (ISO-2), BTW-nr., KvK, PEPPOL-ID/-schema (e-factuur), website (klikbaar logo in mail), `mail_stijl` (`{stijl: thema\|standaard\|craftery, lettertypen_url}` — de opmaak van de klantmails, `utils/mailTemplate.ts`), `mail_uitnodiging` (`{kop, tekst, knop, url}` — "Wist je dat?" met knop in de voet van elke klantmail, `utils/mailUitnodiging.ts`), `factuur_velden` (zichtbaarheid), `factuur_template` (`{html, css}` — eigen factuurlayout, leeg = de ingebouwde standaard uit `utils/factuurTemplate.ts`) en `pakbon_template` (`{html, css}` — eigen pakbonlayout, ook in de picklijst; leeg = de standaard uit `utils/pakbonTemplate.ts`) |
 | `mail_templates` | object | Aangepaste mail-templates per kind (`pakbon`, `factuur`, `factuur_betaald`, `bestelling`, `verzending`, `afhaal_herinnering`, `afhaal_gemist`, `annulering`, en de mail na een webshopbestelling `na_smaak`) met `subject`/`body`; leeg = i18n-default. `auto: true` = automatisch versturen bij de handeling van die mail, `auto_sinds` = wanneer dat aan ging (`zetMailAuto`/`autoMailReden` in `utils/orderMail.ts`; de "al betaald"-factuurmail volgt `factuur`). `annulering` kent `{creditregel}` (de factuur en de creditnota, leeg zonder factuur). `bestelling` kent `{levering}` (afhaal-/bezorgtekst incl. de link naar de afhaalpagina van de klant), `verzending` is de verzendbevestiging met `{trackregel}`/`{track}`, `afhaal_gemist` de mail voor een afhaalklant die niet kwam (`{afhaalmoment}` + `{afhaalregel}` met dezelfde link om een nieuw moment te kiezen; knop verschijnt via `afhaalmomentVerstreken`), `afhaal_herinnering` die voor een afhaalklant die nog geen moment koos (`{afhaalregel}`, `{dagen}`, `{besteldatum}`; knop via `wachtOpAfhaalmoment`; `dagen` = op welke dagen na het bestellen een herinnering gaat, tot drie (lijst, 1–60; een losse waarde = één; standaard 3) — ook de drempel van de attentiepost; `annuleren_na` = de afhaaltermijn in dagen (leeg = geen): daarna attentiepost "annuleren", geen herinnering meer; `{annuleerregel}` noemt de termijn per herinnering (de eerste niet, een volgende vriendelijk "we houden je bestelling vast tot en met …", de laatste met het annuleren), `{vasthoudtot}` = de laatste dag voluit, `{dagen_over}`; met `auto` gaan de herinneringen vanzelf bij de webshopimport) — zie `utils/levering.ts`. Eigen teksten van een brouwerij staan hier, nooit als standaardtekst in de code |
@@ -1874,6 +1874,18 @@ activiteit). Toekomstige perioden en de oude jaarweergave van de rubrieken
 bestaan niet meer. BTW indienen zonder controle kan nog (bevestiging in de knop,
 "Indienen zonder controle"), behalve in een periode die al betaald is; accijns
 indienen blijft geblokkeerd tot het akkoord.
+
+**Wie de aangiftes alleen doet** (`btw_instellingen.aangifte_alleen`, vinkje in
+Instellingen bij de BTW-periode; 1.13.66): geen aparte controlestap. De rij
+blijft in stap Berekend maar zijn handeling is `indienen` (`bron.alleen` in
+`btwRij`/`accijnsRijen`), het controleblok verschijnt pas als er iets vastligt,
+en het indienen legt de eigen controle vast (`eigenControleVelden`:
+`controle_status: 'akkoord'`, `eigen_controle: true`, `zelfde_persoon_akkoord`,
+wie en wanneer). Op het dashboard (`beslissingen({aangifteAlleen})`) heet de
+rij "Nakijken en indienen" met de knop Indienen; het aantal rijen verandert
+niet. Zonder het vinkje is alles zoals hierboven — maak de stand nooit de
+standaard en leid hem niet af uit het aantal gebruikers (een controleur kan
+ook iemand buiten de app zijn).
 
 ### `bankKoppelingen` — koppelingtypen
 

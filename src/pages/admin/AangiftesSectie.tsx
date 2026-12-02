@@ -16,6 +16,7 @@ import {
   btwPeriodeCijfers, btwJaarCijfers, btwActievePerioden, btwRijen, accijnsRijen, accijnsMaandCent, wcOrdersInBereik,
   sorteerRijen, telVraagtActie, betalingKandidaten, enigVoorstel, controleurOpties,
   controleBlokkade, zelfdePersoon, metBtwControle, leesAangifteDoel, actieSleutel, dagMaand,
+  aangifteAlleen, eigenControleVelden, controleFase, btwControleRecord,
   type AangifteRij, type AangifteSoort, type BtwCijfers, type BtwStappenBron, type ControleInvoer,
 } from '../../utils/aangifteStappen'
 import type { BtwPeriode } from '../../utils/btw'
@@ -61,7 +62,7 @@ function AangiftesSectie() {
   const {
     navDoel, gaNaarDoel, whoami, wcCreds, inkoopFacturen, verkoopFacturen, setVerkoopFacturen, bestellingen,
     bat, acc, setAcc, bankKoppelingen, accijnsAangiftes, setAccijnsAangiftes, btwAangiftes, setBtwAangiftes,
-    av, uit, auditLog, setAuditLog, setJournaal, bankTransacties, btwPeriodeType,
+    av, uit, auditLog, setAuditLog, setJournaal, bankTransacties, btwPeriodeType, btwInst,
     koppelBtwBetaling, ontkoppelBtwBetaling, ontkoppelAccijnsBetaling, koppelAccijnsBetaling,
   } = useAdmin()
   const smal = useSmalScherm()
@@ -72,6 +73,8 @@ function AangiftesSectie() {
   const rollen = useRollenConfig()
   const ingelogd = String(whoami?.gebruiker || '').trim()
   const magSchrijven = (soort: AangifteSoort) => rolMagKey(whoami?.rol, soort === 'btw' ? 'btw_aangiftes' : 'accijns_aangiftes')
+  // Wie de aangiftes alleen doet heeft geen controlestap (utils/aangifteStappen.ts).
+  const alleen = aangifteAlleen(btwInst)
 
   // ── Beginstand uit het navigatiedoel: segment, jaar en de periode open ──
   const [doel] = React.useState(() => leesAangifteDoel(navDoel, btwPeriodeType))
@@ -130,9 +133,9 @@ function AangiftesSectie() {
     () => btwActievePerioden([...(verkoopFacturen || []), ...(inkoopFacturen || [])], type),
     [verkoopFacturen, inkoopFacturen, type])
   const btwBron: BtwStappenBron = React.useMemo(() => ({
-    periodeType: type, vandaag, btwAangiftes, bankKoppelingen, bankTransacties, actief,
+    periodeType: type, vandaag, btwAangiftes, bankKoppelingen, bankTransacties, actief, alleen,
     bedragCent: (key: string) => { const p = periodeVan(key); return p ? cijfersVan(p).teBetalenCent : 0 },
-  }), [type, vandaag, btwAangiftes, bankKoppelingen, bankTransacties, actief, periodeVan, cijfersVan])
+  }), [type, vandaag, btwAangiftes, bankKoppelingen, bankTransacties, actief, alleen, periodeVan, cijfersVan])
   const btwJaarRijen = React.useMemo(() => btwRijen(jaar, btwBron), [jaar, btwBron])
   // Telling voor het segment: hetzelfde venster als de werkruimte-badge
   // (vorig + dit jaar), los van het jaar dat je bekijkt.
@@ -142,8 +145,8 @@ function AangiftesSectie() {
 
   // ── Accijns: stappen per maand ───────────────────────────────────────────
   const accAlle = React.useMemo(() => accijnsRijen({
-    vandaag: new Date(`${vandaag}T12:00:00`), acc, accijnsAangiftes, bankKoppelingen, bankTransacties,
-  }), [vandaag, acc, accijnsAangiftes, bankKoppelingen, bankTransacties])
+    vandaag: new Date(`${vandaag}T12:00:00`), acc, accijnsAangiftes, bankKoppelingen, bankTransacties, alleen,
+  }), [vandaag, acc, accijnsAangiftes, bankKoppelingen, bankTransacties, alleen])
   const accRecordsPerMaand = React.useMemo(
     () => groepeerAccijnsPerMaand<any>(acc, accijnsMaandKey(new Date(`${vandaag}T12:00:00`))).byMonth,
     [acc, vandaag])
@@ -194,7 +197,12 @@ function AangiftesSectie() {
     const p = periodeVan(periodeKey)
     const wc_order_ids = p ? wcOrderIds(wcOrdersInBereik(ordersOpen, p.from, p.to)) : []
     setBtwAangiftes((prev: any[]) => {
-      const zonder = (prev || []).filter((a: any) => a.periodeKey !== periodeKey)
+      // Alleen: het indienen legt ook de eigen controle vast (er is geen
+      // aparte stap). Een akkoord dat er al staat blijft zoals het is.
+      const basis = alleen && controleFase(btwControleRecord(prev, periodeKey)) !== 'akkoord'
+        ? metBtwControle(prev, periodeKey, eigenControleVelden(ingelogd, today, t('agf_eigen_controle')))
+        : (prev || [])
+      const zonder = basis.filter((a: any) => a.periodeKey !== periodeKey)
       return [...zonder, {
         id: newId(zonder), periodeKey, ingediend_datum: today, bedrag: Math.round(bedrag), wc_order_ids,
         ...(ingelogd ? { ingediend_door: ingelogd } : {}),
@@ -247,12 +255,17 @@ function AangiftesSectie() {
   const indienenAccijns = (maand: string) => {
     const rec = (accijnsAangiftes || []).find((x: any) => x.maand === maand)
     // Douane v2.4 §12.2: zonder akkoord van de controleur geen indiening (de
-    // knop staat dan uit, met de reden erbij).
-    if (rec?.controle_status !== 'akkoord') return
+    // knop staat dan uit, met de reden erbij). Wie de aangiftes alleen doet
+    // heeft geen controleur: het indienen legt dan de eigen controle vast.
+    const eigen = alleen && rec?.controle_status !== 'akkoord'
+    if (rec?.controle_status !== 'akkoord' && !eigen) return
     // Het maandtotaal vastleggen: dat maakt het matchen van de bankbetaling
     // mogelijk (zelfde patroon als de BTW-aangifte).
     const bedrag = centNaarEuro(accijnsMaandCent(accRecordsPerMaand[maand] || []))
-    zetAccijns(maand, { status: 'ingediend', ingediend_datum: tod(), bedrag, ...(ingelogd ? { ingediend_door: ingelogd } : {}) })
+    zetAccijns(maand, {
+      ...(eigen ? eigenControleVelden(ingelogd, tod(), t('agf_eigen_controle')) : {}),
+      status: 'ingediend', ingediend_datum: tod(), bedrag, ...(ingelogd ? { ingediend_door: ingelogd } : {}),
+    })
     // Journaal (ERP-plan 2.1): het gecontroleerde maandbedrag als
     // onveranderlijke boeking; een eerdere indiening eerst tegengeboekt.
     setJournaal((prev: any[]) => voegBoekingToe(
@@ -452,7 +465,11 @@ function AangiftesSectie() {
     const setConcept = (c: ControleInvoer) => setConcepten(prev => ({ ...prev, [r.sleutel]: c }))
     const opties = controleurOpties(rollen, [ingelogd, r.controleRecord?.reviewer])
     const voorIndienen = !r.totNu && !r.afgerond && r.stap !== 'ingediend'
-    const toonControle = !r.totNu && (voorIndienen || r.controle === 'akkoord' || !!r.controleRecord?.reviewer)
+    // Alleen: het controleblok verschijnt pas als er iets vastligt (een oude
+    // aanvraag, of de eigen controle na het indienen) — er valt niets te vragen.
+    const toonControle = !r.totNu && (alleen
+      ? r.controle !== 'open'
+      : (voorIndienen || r.controle === 'akkoord' || !!r.controleRecord?.reviewer))
     const akkoordBlokkade = controleBlokkade(concept, recControle, true)
     const opmerkingenBlokkade = controleBlokkade(concept, recControle, false)
     const zelfde = zelfdePersoon(concept.controleur, [recControle?.berekend_door, recControle?.ingediend_door])
@@ -471,7 +488,10 @@ function AangiftesSectie() {
     // De ene primaire knop van de actiebalk: de volgende stap.
     let primair: { label: string, onClick: () => void, disabled?: boolean } | null = null
     if (schrijf && !r.totNu && !r.afgerond) {
-      if (r.stap === 'berekend' && r.controle === 'open') {
+      if (r.stap === 'berekend' && r.actie === 'indienen') {
+        // Alleen: geen controlestap, de volgende handeling is indienen.
+        primair = { label: t('agf_actie_indienen'), disabled: bezig, onClick: () => planIndienen(r) }
+      } else if (r.stap === 'berekend' && r.controle === 'open') {
         primair = { label: t('agf_btn_vraag_controle'), disabled: !!aanvraagBlokkade, onClick: () => vraagControle(r, concept.controleur) }
       } else if (r.stap === 'berekend') {
         primair = { label: t('controle_btn_akkoord'), disabled: !!akkoordBlokkade, onClick: () => legControleVast(r, true, concept, zelfde) }
@@ -536,6 +556,13 @@ function AangiftesSectie() {
           <p className="text-sm text-gray-700">
             <MetVet sjabloon={t(r.soort === 'btw' ? 'agf_indienen_uitleg_btw' : 'agf_indienen_uitleg_accijns')} vet={fmtCent(Math.abs(r.bedragCent))} />
           </p>
+        ) : alleen && r.actie === 'indienen' ? (
+          <div className="space-y-1">
+            <p className="text-sm text-gray-700">
+              <MetVet sjabloon={t(r.soort === 'btw' ? 'agf_indienen_uitleg_btw' : 'agf_indienen_uitleg_accijns')} vet={fmtCent(Math.abs(r.bedragCent))} />
+            </p>
+            <p className="text-xs text-gray-600">{t('agf_alleen_uitleg')}</p>
+          </div>
         ) : r.soort === 'btw' ? (
           schrijf ? (
             <div className="space-y-1.5">
