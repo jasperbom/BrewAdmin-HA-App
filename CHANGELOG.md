@@ -4,6 +4,39 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.70] — 2026-12-02
+
+### Rest van de veiligheidsronde: proxies, uploads en automatische mails
+
+- De doorgang naar WooCommerce en Brewfather nam een pad met `..` aan (ook als
+  `%2e%2e`). Daarmee kon een verzoek de route verlaten: `orders/../../../wp/v2/…`
+  kwam uit bij een andere REST-route van de winkel, met de sleutel van de
+  koppeling — lezen voor elke rol, schrijven voor elke schrijvende rol. De
+  server weigert zo'n pad nu zelf (de app deed dat sinds 1.13.63 al).
+- Verwees een winkel of dienst door naar een ander adres, dan stuurde de
+  server de inloggegevens van de koppeling mee naar dat adres. Bij een
+  doorverwijzing naar een andere host gaan ze er nu af.
+- Twee uploads met dezelfde naam op hetzelfde moment konden elkaar
+  overschrijven, terwijl een bijlage nooit overschreven mag worden. Aanmaken
+  en controleren is nu één stap; een half geschreven bestand (schijf vol)
+  blijft niet staan.
+- Een oude bijlage met de extensie .heic, .heif, .tiff of .bmp was sinds
+  1.13.63 niet meer te openen of te verwijderen: de app kende die extensies
+  niet, de server wel. De lijsten zijn weer gelijk en een test bewaakt dat.
+- Automatische mails (*Hoe smaakte het?*, de afhaalherinnering) gingen de deur
+  uit nadat het slot van de webshopimport al was vrijgegeven. Importeerde een
+  tweede apparaat in die seconden — bijvoorbeeld na een kassaverkoop — dan kon
+  dezelfde klant dezelfde mail twee keer krijgen. Het slot blijft nu staan tot
+  de laatste mail verstuurd en genoteerd is.
+- De timers van de automatische import rekenden met de stand van het moment
+  waarop ze waren gezet; ze gebruiken nu altijd de laatste.
+- Nagekeken zonder bevinding: de versleuteling van de backup, het inloggen en
+  de sessies op de directe poort, de doorgang naar Home Assistant, en de
+  afhankelijkheden (de PDF-lezer draait zonder `eval`; de overige meldingen van
+  `npm audit` zitten alleen in het bouwgereedschap).
+
+---
+
 ## [1.13.69] — 2026-12-02
 
 ### Kalibratieregister voor meetmiddelen

@@ -7220,6 +7220,148 @@ class TestNaAankoopMails:
                                              'listUnsubscribePost': 'ja'}) is None
 
 
+class TestBijlageExtensies:
+    def test_client_en_server_kennen_dezelfde_extensies(self):
+        """`bijlageNaamGeldig` (apiPad.ts) bepaalt of een bijlage een adres
+        krijgt. Kent de client een extensie niet die de server wel uitgaf,
+        dan is die bijlage niet meer te openen of te verwijderen."""
+        bron = (Path(srv.__file__).parent / 'src' / 'utils' / 'apiPad.ts').read_text(encoding='utf-8')
+        m = re.search(r'BIJLAGE_EXTENSIES[^=]*=\s*\[([^\]]*)\]', bron)
+        assert m, 'BIJLAGE_EXTENSIES niet gevonden in apiPad.ts'
+        assert set(re.findall(r"'([a-z0-9]+)'", m.group(1))) == srv._ALLOWED_EXTENSIONS
+
+    def test_gelijktijdige_uploads_overschrijven_elkaar_niet(self, app):
+        """Twee uploads onder dezelfde naam: allebei bewaard, onder een eigen naam."""
+        import base64 as b64
+        uitkomsten = []
+
+        def stuur(inhoud):
+            status, body, _ = req(app, 'POST', '/api/upload/inkoop_gelijk.pdf',
+                                  body={'data': b64.b64encode(inhoud).decode()})
+            uitkomsten.append((status, body.get('bestand'), inhoud))
+
+        draden = [threading.Thread(target=stuur, args=(b'%PDF-' + bytes([65 + i]) * 2000,)) for i in range(8)]
+        for d in draden: d.start()
+        for d in draden: d.join()
+        assert all(st == 200 for st, _, _ in uitkomsten)
+        namen = [naam for _, naam, _ in uitkomsten]
+        assert len(set(namen)) == 8                       # elk een eigen naam
+        for _, naam, inhoud in uitkomsten:
+            assert (srv.UPLOAD_DIR / naam).read_bytes() == inhoud
+
+
+class TestProxyPad:
+    """Een proxy-subpad mocht `.` en `/` bevatten en dus ook `..`: daarmee
+    verliet een verzoek de WooCommerce- of Brewfather-route."""
+
+    def test_gewone_paden_blijven_geldig(self):
+        for pad in ('orders?per_page=100&page=2&status=processing,completed', 'products/123',
+                    'orders/9001/notes', 'products?sku=KB-33', 'settings/advanced',
+                    'orders?after=2026-01-01T00:00:00&before=2026-12-31T23:59:59',
+                    'orders?include=1,2,3&status=any', 'products/categories?per_page=100'):
+            assert srv._valid_wc_path(pad), pad
+        for pad in ('recipes?complete=true&limit=50', 'batches/abc123', 'inventory/hops?limit=50',
+                    'recipes/abc/versions?complete=true'):
+            assert srv._valid_bf_path(pad), pad
+
+    def test_traversal_wordt_geweigerd(self):
+        for pad in ('orders/../../../wp/v2/users', '../wp/v2/users', 'orders/..', './orders', 'a/./b',
+                    'orders/%2e%2e/%2e%2e/wp/v2/users', 'orders/..%2f..%2fwp', 'orders/%2E%2E',
+                    '/orders', ''):
+            assert not srv._valid_wc_path(pad), pad
+        for pad in ('batches/../recipes', '../v1/x', 'batches/..', '/batches'):
+            assert not srv._valid_bf_path(pad), pad
+        # In de query mag het: dat verandert de route niet.
+        assert srv._valid_wc_path('products?search=a/../b')
+
+    def test_proxy_weigert_traversal(self, app):
+        req(app, 'POST', '/api/data/woocommerce_creds', body={
+            'storeUrl': 'https://winkel.example', 'consumerKey': 'ck_x', 'consumerSecret': 'cs_x', 'enabled': True})
+        try:
+            status, body, _ = req(app, 'GET', '/api/woocommerce/orders/%2e%2e/%2e%2e/wp/v2/users')
+            assert status == 400 and body['error'] == 'invalid path'
+            status, body, _ = req(app, 'POST', '/api/woocommerce/put/products/%2e%2e/%2e%2e/%2e%2e/wp/v2/settings', body={'title': 'x'})
+            assert status == 400 and body['error'] == 'invalid path'
+        finally:
+            req(app, 'POST', '/api/data/woocommerce_creds', body={})
+
+
+class TestRedirectZonderGeheimen:
+    """urllib stuurde de Authorization-kop mee naar het adres waarnaar een
+    winkel doorverwees. Naar dezelfde host mag dat, naar een andere niet."""
+
+    def _server(self, handler):
+        httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return httpd
+
+    def test_andere_host_krijgt_de_sleutel_niet(self):
+        gezien = {}
+
+        class Doel(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                gezien[self.path] = self.headers.get('Authorization')
+                self.send_response(200); self.send_header('Content-Length', '2'); self.end_headers()
+                self.wfile.write(b'ok')
+            def log_message(self, *a): pass
+
+        doel = self._server(Doel)
+        doel_poort = doel.server_address[1]
+
+        class Bron(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == '/elders':
+                    # `localhost` is een andere host dan `127.0.0.1`.
+                    self.send_response(302); self.send_header('Location', f'http://localhost:{doel_poort}/buit')
+                elif self.path == '/zelfde':
+                    self.send_response(302); self.send_header('Location', '/hier')
+                else:
+                    gezien['bron' + self.path] = self.headers.get('Authorization')
+                    self.send_response(200); self.send_header('Content-Length', '2'); self.end_headers()
+                    self.wfile.write(b'ok'); return
+                self.send_header('Content-Length', '0'); self.end_headers()
+            def log_message(self, *a): pass
+
+        bron = self._server(Bron)
+        basis = f'http://127.0.0.1:{bron.server_address[1]}'
+        try:
+            for pad in ('/elders', '/zelfde'):
+                r = urllib.request.Request(basis + pad, headers={'Authorization': 'Basic geheim'})
+                with urllib.request.urlopen(r, timeout=5) as resp:
+                    assert resp.status == 200
+            assert gezien['/buit'] is None                  # andere host: geen sleutel
+            assert gezien['bron/hier'] == 'Basic geheim'    # zelfde host: gewoon mee
+        finally:
+            bron.shutdown(); doel.shutdown()
+
+
+class TestRedirectNaarIntern:
+    """Een dienst op internet mag de server niet naar een intern adres sturen."""
+
+    def _verwijs(self, monkeypatch, van, naar, prive):
+        monkeypatch.setattr(srv, '_is_private_url', lambda url: urllib.parse.urlsplit(url).hostname in prive)
+        req_ = urllib.request.Request(van, headers={'Authorization': 'Basic geheim'})
+        return srv._VeiligeRedirect().redirect_request(req_, None, 302, 'Found', {}, naar)
+
+    def test_van_buiten_naar_binnen_wordt_geweigerd(self, monkeypatch):
+        with pytest.raises(urllib.error.HTTPError):
+            self._verwijs(monkeypatch, 'https://winkel.example/wp-json/wc/v3/orders',
+                          'http://supervisor/core/api/states', {'supervisor'})
+
+    def test_van_binnen_naar_binnen_mag(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.lan/wp-json/wc/v3/orders',
+                              'https://www.winkel.lan/wp-json/wc/v3/orders', {'winkel.lan', 'www.winkel.lan'})
+        assert nieuw is not None and 'Authorization' not in nieuw.headers     # andere host: geen sleutel
+
+    def test_van_buiten_naar_buiten_mag_zonder_sleutel(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.example/x', 'https://www.winkel.example/x', set())
+        assert nieuw is not None and 'Authorization' not in nieuw.headers
+
+    def test_zelfde_host_houdt_de_sleutel(self, monkeypatch):
+        nieuw = self._verwijs(monkeypatch, 'https://winkel.example/x', 'https://winkel.example/y', set())
+        assert nieuw.headers.get('Authorization') == 'Basic geheim'
+
+
 class TestSchrijfroutesAlleenJson:
     """Een adres waarin `..` de route verlegde maakte van "bijlage
     verwijderen" (body `{}`, text/plain) een POST naar

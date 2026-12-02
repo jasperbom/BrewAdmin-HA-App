@@ -517,14 +517,68 @@ def _extract_upload_filename(path: str, prefix: str) -> str | None:
     return filename if _valid_upload_filename(filename) else None
 
 
+def _pad_blijft_binnen_route(path: str) -> bool:
+    """True als een proxy-subpad binnen zijn route blijft: geen `.`/`..`-deel
+    in het pad vóór de query, ook niet percent-gecodeerd (`%2e%2e`, `..%2f`),
+    geen backslash en geen pad dat met `/` begint.
+
+    De tekens zelf waren al beperkt, maar `.` en `/` zijn nodig — en daarmee
+    kon `orders/../../../wp/v2/users` de WooCommerce-route verlaten: de proxy
+    stuurde het verzoek dan naar een willekeurige REST-route van de winkel
+    (GET voor elke rol, PUT/POST voor elke schrijvende rol). Zelfde regel als
+    `proxyPadVeilig` in src/utils/apiPad.ts."""
+    route = path.split('?', 1)[0]
+    if not route or route.startswith('/'):
+        return False
+    for vorm in (route, urllib.parse.unquote(route)):
+        if '\\' in vorm or any(deel in ('.', '..') for deel in vorm.split('/')):
+            return False
+    return True
+
+
 def _valid_bf_path(path: str) -> bool:
     """Allow only safe characters in a Brewfather sub-path + query string."""
-    return bool(path) and all(c.isalnum() or c in '-_/?=&.' for c in path)
+    return (bool(path) and all(c.isalnum() or c in '-_/?=&.' for c in path)
+            and _pad_blijft_binnen_route(path))
 
 
 def _valid_wc_path(path: str) -> bool:
     """Allow safe characters for a WooCommerce API sub-path + query string."""
-    return bool(path) and all(c.isalnum() or c in '-_/?=&.:%+,[]@' for c in path)
+    return (bool(path) and all(c.isalnum() or c in '-_/?=&.:%+,[]@' for c in path)
+            and _pad_blijft_binnen_route(path))
+
+
+class _VeiligeRedirect(urllib.request.HTTPRedirectHandler):
+    """Volgt een doorverwijzing, maar neemt inloggegevens niet mee naar een
+    andere host. urllib stuurt de Authorization-kop standaard ook naar het
+    adres waarnaar wordt doorverwezen: verwijst een winkel (of een gekaapte
+    DNS-naam) door naar elders, dan gingen de WooCommerce-sleutel, de
+    Brewfather-sleutel of het Supervisor-token daar ook heen."""
+
+    _GEHEIME_KOPPEN = ('authorization', 'x-api-key', 'cookie', 'proxy-authorization')
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        nieuw = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if nieuw is None:
+            return None
+        oud_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
+        nieuw_host = urllib.parse.urlsplit(newurl).netloc.lower()
+        if oud_host != nieuw_host:
+            # Een dienst op internet die naar een intern adres doorverwijst
+            # (de Supervisor, een andere addon, deze server zelf) laat de
+            # server daar namens hem aankloppen. Van intern naar intern mag:
+            # een winkel op het eigen netwerk is een gewone opstelling.
+            if _is_private_url(newurl) and not _is_private_url(req.full_url):
+                raise urllib.error.HTTPError(newurl, code, 'doorverwijzing naar een intern adres geweigerd',
+                                             headers, fp)
+            for verzameling in (nieuw.headers, nieuw.unredirected_hdrs):
+                for kop in [k for k in verzameling if k.lower() in self._GEHEIME_KOPPEN]:
+                    del verzameling[kop]
+        return nieuw
+
+
+# Voor élke urlopen() in dit bestand (proxies, HA, meldingen).
+urllib.request.install_opener(urllib.request.build_opener(_VeiligeRedirect))
 
 
 def _load_wc_creds() -> dict | None:
@@ -9040,21 +9094,29 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         # hoort bij een geboekte factuur en valt onder de bewaarplicht. Bij
         # een botsing wijken we uit naar een vrije naam en zeggen we welke;
         # de client bewaart die naam op de factuur.
-        doel = UPLOAD_DIR / filename
-        if doel.exists():
-            stam, punt, ext = filename.rpartition('.')
-            stam = stam or filename
-            for n in range(1, 1000):
-                kandidaat = f'{stam}-{n}{punt}{ext}' if punt else f'{filename}-{n}'
-                doel = UPLOAD_DIR / kandidaat
-                if not doel.exists():
-                    filename = kandidaat
-                    break
-            else:
-                self._json(409, {'error': 'filename in use'})
+        # Exclusief aanmaken ('x'): "bestaat hij al?" en "schrijf hem" zijn dan
+        # één stap. Met een losse exists()-check konden twee gelijktijdige
+        # uploads onder dezelfde naam elkaar alsnog overschrijven.
+        stam, punt, ext = filename.rpartition('.')
+        stam = stam or filename
+        for n in range(0, 1000):
+            kandidaat = filename if n == 0 else (f'{stam}-{n}{punt}{ext}' if punt else f'{filename}-{n}')
+            try:
+                with open(UPLOAD_DIR / kandidaat, 'xb') as f:
+                    f.write(content)
+            except FileExistsError:
+                continue
+            except OSError:
+                # Half geschreven bestand (schijf vol) niet laten staan.
+                try:
+                    (UPLOAD_DIR / kandidaat).unlink()
+                except OSError:
+                    pass
+                self._json(507, {'error': 'opslag'})
                 return
-        doel.write_bytes(content)
-        self._json(200, {'ok': True, 'bestand': filename})
+            self._json(200, {'ok': True, 'bestand': kandidaat})
+            return
+        self._json(409, {'error': 'filename in use'})
 
     def _handle_delete_upload(self):
         """Delete an uploaded attachment from UPLOAD_DIR."""

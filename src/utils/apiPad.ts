@@ -17,8 +17,10 @@
 //    geen `.`/`..`-deel, backslash of stuurteken bevatten, ook niet verpakt
 //    als `%2e` — anders gaat er geen verzoek de deur uit.
 
-/** Extensies die de server als bijlage aanneemt (= `_ALLOWED_EXTENSIONS`). */
-export const BIJLAGE_EXTENSIES: readonly string[] = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp']
+/** Extensies die de server als bijlage kent (= `_ALLOWED_EXTENSIONS`, pytest bewaakt dat). Ruimer dan
+ *  wat de app nu nog uploadt (`UPLOAD_EXTENSIES`): een oude .heic- of .tiff-bijlage moet te openen blijven. */
+export const BIJLAGE_EXTENSIES: readonly string[] =
+  ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'tiff', 'bmp', 'heic', 'heif']
 
 /** Ziet deze naam eruit als een bijlage die de server zelf heeft opgeslagen? */
 export const bijlageNaamGeldig = (naam: unknown): naam is string => {

@@ -37,7 +37,7 @@ import { periodeKeyLabel, standaardBtwPct } from './utils/btw'
 import { wcFoutMelding } from './utils/wcFout'
 import {
   importeerWcOrders, pasImportToe, importAuditRegels, importMelding, telNieuweWebshopOrders,
-  importLeaseVrij, verwijderDubbeleWcOrders, WC_IMPORT_LEASE_MS,
+  importLeaseVrij, leaseVerlengen, verwijderDubbeleWcOrders, WC_IMPORT_LEASE_MS,
 } from './utils/wcOrderImport'
 import { schoonTakenOp, deactiveerStandaardMetingen, deactiveerZelfVastgelegd } from './utils/taken'
 import { batchStapGereed, huidigeStapIdx, huidigeStapStartMs, dagenInStap } from './utils/vergisting'
@@ -1812,6 +1812,21 @@ function App() {
   // Mislukt er één, dan stopt de ronde (de SMTP-server ligt er waarschijnlijk
   // uit) en probeert de volgende import het opnieuw. Zonder open tabblad gaat
   // er niets: net als de automatische bevestiging verstuurt de app, niet de server.
+  // De importlease van dit tabblad (`wc_import_status.bezig_tot`/`door`). Hij
+  // blijft staan tot de mails van de ronde verstuurd én gestempeld zijn: werd
+  // hij al na de import vrijgegeven, dan kon een tweede apparaat in de seconden
+  // dat een mail onderweg was zelf importeren en dezelfde mail nog eens sturen.
+  const wcLeaseTot = React.useRef(0)
+  const houdWcLease = () => {
+    if (!leaseVerlengen(wcLeaseTot.current, Date.now())) return
+    wcLeaseTot.current = Date.now() + WC_IMPORT_LEASE_MS
+    const tot = wcLeaseTot.current
+    setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: tot, door: TAB_ID}))
+  }
+  const geefWcLeaseVrij = (afronding: any = {}) => {
+    wcLeaseTot.current = 0
+    setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: null, door: null, ...afronding}))
+  }
   const naAankoopBezig = React.useRef(false)
   const verstuurNaAankoopMails = async (lijst: any[]) => {
     const r = wcImportRefs.current
@@ -1837,6 +1852,7 @@ function App() {
         if (!order) continue
         const mail = bouwNaAankoopMail(order, ctx)
         const proef = inst.modus === 'proef'
+        houdWcLease()
         try {
           await verzendMail(mail, {brewery: r.breweryDetails, logoDataUri: r.factuurLogo || r.logo, replyTo: r.breweryDetails?.email})
           const datum = tod()
@@ -1877,6 +1893,7 @@ function App() {
         storeUrl: r.wcCreds?.storeUrl || '', bestelUrlSjabloon: r.wcCreds?.bestelUrl, vandaag}
       for (const order of plan) {
         const mail = bouwOrderMail('afhaal_herinnering', order, ctx)
+        houdWcLease()
         try {
           await verzendMail(mail, {brewery: r.breweryDetails, logoDataUri: r.factuurLogo || r.logo, replyTo: r.breweryDetails?.email})
           setBestellingen((prev: any[]) => (prev || []).map((x: any) =>
@@ -1898,10 +1915,28 @@ function App() {
     }
   }
   // De mails die na een import aan de beurt kunnen zijn, na elkaar (één
-  // SMTP-verbinding tegelijk).
-  const naImportMails = async (lijst: any[]) => {
-    await verstuurNaAankoopMails(lijst)
-    await verstuurAfhaalHerinneringen(lijst)
+  // SMTP-verbinding tegelijk). Pas als de laatste stempel gezet is gaat de
+  // lease vrij, samen met `afronding` (wanneer de import klaar was). Loopt er
+  // nog een ronde van een eerdere import, dan geeft díé de lease vrij.
+  const wcMailRonde = React.useRef<Promise<void> | null>(null)
+  const wcAfronding = React.useRef<any>({})
+  const naImportMails = (lijst: any[], afronding: any = {}): Promise<void> => {
+    // De nieuwste afronding wint, ook als een eerdere ronde hem wegschrijft.
+    wcAfronding.current = {...wcAfronding.current, ...afronding}
+    if (wcMailRonde.current) return wcMailRonde.current
+    const ronde = (async () => {
+      try {
+        await verstuurNaAankoopMails(lijst)
+        await verstuurAfhaalHerinneringen(lijst)
+      } finally {
+        wcMailRonde.current = null
+        const klaar = wcAfronding.current
+        wcAfronding.current = {}
+        geefWcLeaseVrij(klaar)
+      }
+    })()
+    wcMailRonde.current = ronde
+    return ronde
   }
   // `opMelding`: aangeroepen omdat de server een order meldt die hier nog
   // ontbreekt — dan niet op het interval wachten (utils/wcOrderImport →
@@ -1924,7 +1959,9 @@ function App() {
         ? telNieuweWebshopOrders(status, (await refreshBestellingen()) ?? wcImportRefs.current.bestellingen)
         : 0
       if (!importLeaseVrij(status, Date.now(), TAB_ID, forceer ? 0 : interval, ontbrekend)) return null
-      setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: Date.now() + WC_IMPORT_LEASE_MS, door: TAB_ID}))
+      wcLeaseTot.current = Date.now() + WC_IMPORT_LEASE_MS
+      const leaseTot = wcLeaseTot.current
+      setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: leaseTot, door: TAB_ID}))
       leaseGezet = true
       // Verse bestellingen van de server (null = dit tabblad schreef net
       // zelf, dan is het geheugen de nieuwste stand).
@@ -1949,9 +1986,11 @@ function App() {
           setTimeout(() => setWcAutoMelding(''), 8000)
         }
       }
-      setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: null, door: null,
-        laatste_import: new Date().toISOString(), laatste_import_door: TAB_ID, laatste_import_aantal: res.nieuw.length}))
-      leaseGezet = false
+      // De lease blijft van dit tabblad tot de mails hieronder klaar zijn
+      // (`naImportMails` geeft hem vrij en schrijft dan ook de afronding).
+      const afronding = {laatste_import: new Date().toISOString(), laatste_import_door: TAB_ID,
+        laatste_import_aantal: res.nieuw.length}
+      houdWcLease()
       // Vangnet: is er tóch dubbel geïmporteerd (twee tabbladen tegelijk),
       // ruim de onaangeroerde dubbel op vóór iemand hem gaat picken.
       const na = await refreshBestellingen()
@@ -1961,16 +2000,19 @@ function App() {
         schoon.verwijderd.forEach((b: any) => logAudit(wcImportRefs.current.auditLog, setAuditLog, {
           entiteit: 'Bestelling', entiteit_id: b.id, actie: 'verwijderd',
           omschrijving: `Dubbele webshopimport opgeruimd (WC-${b.wc_order_nummer || b.wc_order_id})`}))
-        void naImportMails(schoon.lijst)
+        leaseGezet = false
+        void naImportMails(schoon.lijst, afronding)
         return schoon.lijst
       }
       const lijst = (res.nieuw.length || Object.keys(res.updates).length) ? pasImportToe(na ?? vers ?? [], res) : (na ?? vers ?? [])
-      void naImportMails(lijst)
+      leaseGezet = false
+      void naImportMails(lijst, afronding)
       return lijst
     } catch (e: any) {
       setWcSyncLog((prev: any[]) => [{id: Date.now(), ts: new Date().toISOString(), type: 'fout',
         msg: t('msg_wc_import_failed').replace('{msg}', wcFoutMelding(e, t)), details: e?.message || ''}, ...(prev || [])].slice(0, 100))
-      if (leaseGezet) setWcImportStatus((prev: any) => ({...(prev || {}), bezig_tot: null, door: null}))
+      // Loopt er nog een mailronde van een eerdere import, dan houdt die de lease.
+      if (leaseGezet && !wcMailRonde.current) geefWcLeaseVrij()
       return null
     } finally {
       wcImportBezig.current = false
@@ -2076,8 +2118,10 @@ function App() {
     if (!wcAutoImportAan) return
     // Eerste ronde kort na het laden, met wat spreiding zodat twee tabbladen
     // die tegelijk openen niet op dezelfde tel beginnen.
-    const start = setTimeout(() => { void autoImportWc() }, 20_000 + Math.random() * 20_000)
-    const id = setInterval(() => { void autoImportWc() }, wcImportInterval * 60_000)
+    // Via de ref: een timer die de import van het moment van aanmaken vasthoudt
+    // rekent met een oude `wc_import_status` (en dus een oude "laatste import").
+    const start = setTimeout(() => { void autoImportRef.current() }, 20_000 + Math.random() * 20_000)
+    const id = setInterval(() => { void autoImportRef.current() }, wcImportInterval * 60_000)
     return () => { clearTimeout(start); clearInterval(id) }
   }, [wcAutoImportAan, wcImportInterval])
   React.useEffect(() => {
@@ -2087,7 +2131,7 @@ function App() {
   }, [wcAutoImportAan])
   const nieuweWebshopOrders = telNieuweWebshopOrders(wcImportStatus, bestellingen)
   React.useEffect(() => {
-    if (wcAutoImportAan && nieuweWebshopOrders > 0) void autoImportWc(true)
+    if (wcAutoImportAan && nieuweWebshopOrders > 0) void autoImportRef.current(true)
   }, [wcAutoImportAan, nieuweWebshopOrders])
 
   // Live oordeel per tank voor het dashboard. De server-tick rekent hetzelfde

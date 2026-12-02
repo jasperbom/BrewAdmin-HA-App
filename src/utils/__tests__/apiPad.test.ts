@@ -9,7 +9,8 @@ const route = (pad: string): string =>
 
 describe('bijlage in een adres', () => {
   it('neemt de namen aan die de server uitgeeft', () => {
-    for (const naam of ['inkoop_1764600000000_4821.pdf', 'inbox_0a1b2c3d4e5f60718293.pdf', 'etiket-1.JPG', 'a.b.webp']) {
+    for (const naam of ['inkoop_1764600000000_4821.pdf', 'inbox_0a1b2c3d4e5f60718293.pdf', 'etiket-1.JPG', 'a.b.webp',
+      'verlies_1700000000000_12.heic', 'afboek_1700000000000_7.tiff', 'oud.bmp', 'foto.HEIF']) {
       expect(bijlageNaamGeldig(naam)).toBe(true)
       expect(bijlagePadDeel(naam)).toBe(naam)
     }

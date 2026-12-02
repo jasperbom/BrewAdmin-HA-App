@@ -2057,6 +2057,14 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - `BrouwerijHandler.timeout` (120 s per lees-/schrijfactie op de verbinding) niet weghalen: zonder limiet
   houdt elke stille verbinding een thread vast
 - `/api/app_icoon` serveert het logo met `Content-Security-Policy: … sandbox` (een SVG kan script bevatten)
+- Proxy-subpaden (`_valid_wc_path`, `_valid_bf_path`) gaan langs `_pad_blijft_binnen_route`: geen `.`/`..`-deel,
+  ook niet als `%2e`, geen backslash, geen pad dat met `/` begint — anders verlaat het verzoek de route van de
+  koppeling (spiegel van `proxyPadVeilig` in `utils/apiPad.ts`). Een nieuwe proxy krijgt dezelfde toets
+- Uitgaande verzoeken lopen via `_VeiligeRedirect` (geïnstalleerd als standaard-opener): bij een doorverwijzing
+  naar een andere host gaan `Authorization`, `X-Api-Key` en `Cookie` niet mee. Nooit een eigen opener bouwen
+  die dat omzeilt
+- Uploads worden exclusief aangemaakt (`open(…, 'xb')`): een bijlage overschrijft nooit een andere, ook niet bij
+  twee gelijktijdige uploads. `BIJLAGE_EXTENSIES` (apiPad.ts) = `_ALLOWED_EXTENSIONS`, pytest bewaakt dat
 - SQLite-opslag (ERP 4.1): `/data/brewadmin.db` in WAL-mode met
   `synchronous=FULL`; schrijvers serialiseren onder `_data_lock`, de
   database en WAL/SHM-sidecars staan op 0600 (credentials zitten erin) —
@@ -2234,7 +2242,9 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - **Periodiek ophalen** (`woocommerce_creds.importInterval`, minuten, default 15,
   0 = uit): App.tsx importeert elke N minuten zelf (`autoImportWc`, dezelfde
   `importeerWcOrders` als de knop) zolang een tabblad open staat en de rol mag
-  schrijven; een lease in `wc_import_status` houdt tabbladen uit elkaar, en
+  schrijven; een lease in `wc_import_status` houdt tabbladen uit elkaar — hij
+  blijft staan tot de automatische mails van die ronde verstuurd en gestempeld
+  zijn (`naImportMails` geeft hem vrij, `leaseVerlengen` houdt hem vast) —, en
   `verwijderDubbeleWcOrders` ruimt een onaangeroerde dubbel (status `nieuw`,
   geen picks, geen factuur) op als twee tabbladen toch tegelijk waren. De
   server-thread `_wc_orders_loop` kijkt in hetzelfde ritme of er webshoporders
