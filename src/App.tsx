@@ -49,6 +49,7 @@ import { attentieLabel } from './utils/attentieTekst'
 import type { VerkoopCtx } from './utils/verkoopOverzicht'
 import { beslissingen } from './utils/beslissingen'
 import { aangifteAlleen } from './utils/aangifteStappen'
+import { nuActiefZichtbaar } from './utils/nuActief'
 import { DEFAULT_HYGIENE_ITEMS, DEFAULT_HYGIENE_GROUPS, DEFAULT_BROUWDAG_CHECKLIST, DEFAULT_BOTTELDAG_CHECKLIST, DEFAULT_GN_CODES, DEFAULT_CCP_DEFINITIES, DEFAULT_BATCH_TAKEN_ITEMS, DEFAULT_BATCH_TAKEN_GROEPEN, DEFAULT_HACCP_INST, groepFase, NAV_THEMES, THEMA_STANDAARD, detectLang } from './utils/constants'
 import { batchTitel } from './utils/productKeten'
 import Rail from './components/ui/Rail'
@@ -2224,6 +2225,9 @@ function App() {
     return chips
   }, [openTankAlarmen, stapGereedBatches, carbDoelBereikt, wcAutoMelding, brouwendeBatches, carboniserendeBatches, bat, ruimteklimaatAan, rkStatus, batchLabel, haccpIncidenten])
 
+  // Op de pagina van een batch zeggen de chips over díe batch niets nieuws
+  // (utils/nuActief.ts); een tankalarm blijft op elk scherm staan.
+  const nuActiefTonen = React.useMemo(() => nuActiefZichtbaar(nuActief, navBatchId), [nuActief, navBatchId]);
   const doExport = () => {
     excelExport({
       ingredienten: ing, lots, batches: bat, batch_ingredienten: bi,
@@ -3008,11 +3012,11 @@ function App() {
           {!schilZonderPaginas && <PaginaNav items={paginaItems} pagina={page} onKies={setPage} variant="tabs" cls="flex-1 min-w-0 self-stretch" />}
         </div>
       </header>
-      {nuActief.length > 0 && (
+      {nuActiefTonen.length > 0 && (
         <div role="status" aria-live="polite" className="bg-gray-50 border-b border-gray-200">
           <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-[2.5rem] py-1 flex items-center gap-2 overflow-x-auto nav-scroll">
             <span className="text-xs font-semibold text-gray-500 flex-shrink-0">{t('nu_actief')}</span>
-            {nuActief.map(c => {
+            {nuActiefTonen.map(c => {
               const open = navBatchId != null && c.batchId === navBatchId;
               return (
                 <span key={c.key} className={`flex items-center flex-shrink-0 rounded-full transition-colors ${c.actie ? 'bg-white text-gray-900 shadow-sm border border-gray-200' : 'bg-gray-200/70 text-gray-700 hover:bg-gray-200'} ${open ? 'ring-2 ring-[var(--t-accent-edge,var(--t-accent))]' : ''}`}>

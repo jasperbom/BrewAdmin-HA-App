@@ -887,6 +887,7 @@
   "werkruimte_administratie": "Administration",
   "werkruimte_wissel_label": "Switch workspace",
   "attentie_titel": "Needs attention",
+  "attentie_nog": "{n} more items",
   "besl_titel": "Decisions",
   "besl_geen": "Nothing needs a decision",
   "besl_verder_niets": "Nothing else needs a decision.",

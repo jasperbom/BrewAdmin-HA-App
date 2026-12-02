@@ -150,7 +150,7 @@ export function useAdmin(): AdminContextWaarde {
     en de secties moeten precies dezelfde sleutel maken. */
 export { txKey } from '../../utils/bank'
 
-// Lokale fmt functie — bewust anders dan globale fmt (geen € teken prefix style)
-export const fmt = (n: any) => '€ ' + Number(n).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.')
+// Eén bedragnotatie voor de hele app (utils/format.ts): "€ 1.234,56".
+export { fmt } from '../../utils/format'
 
 export const card = 'bg-white rounded-2xl shadow-sm border border-gray-100 p-5'

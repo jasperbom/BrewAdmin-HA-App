@@ -1,5 +1,11 @@
-export const fmt = (v: any): string =>
-  '€' + Number(v || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// Een bedrag op het scherm: "€ 1.234,56", met een spatie na het euroteken.
+// De énige schermnotatie: Administratie had een eigen variant mét spatie en de
+// rest van de app deze zonder, dus stond op het dashboard "€337,59" en in de
+// factuurlijst ernaast "€ 337,59". Iets wat geen getal is wordt € 0,00.
+export const fmt = (v: any): string => {
+  const n = Number(v || 0)
+  return '€ ' + (Number.isFinite(n) ? n : 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
 
 // Bedrag zonder €-teken, altijd 2 decimalen.
 export const fmtAmt = (v: any): string =>

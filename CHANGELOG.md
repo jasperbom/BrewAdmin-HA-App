@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.67] — 2026-12-02
+
+### Rustiger schermen
+
+- Brouwzaal op de telefoon: de lijst *Vraagt om aandacht* toont drie punten
+  met "Nog n aandachtspunten" eronder, zodat de tanks weer boven de vouw
+  staan. Een rood punt (een allergeen dat op het etiket ontbreekt, een
+  incident) wordt nooit ingeklapt.
+- Administratie-overzicht: alleen de bovenste, dringendste rij heeft nog een
+  gevulde knop; de rest is rustig. Zeven dezelfde gevulde knoppen onder elkaar
+  wezen niets aan.
+- Eén bedragnotatie in de hele app: "€ 1.234,56", met een spatie. Het overzicht
+  schreef "€337,59" terwijl de factuurlijst ernaast "€ 337,59" schreef.
+- De strook *Nu actief* laat op de pagina van een batch de chips over die
+  batch weg (de pagina toont hetzelfde); een tankalarm blijft staan.
+- Aangiftes: in het detail van een periode liepen de namen van de stappen in
+  elkaar ("BerekendGecontroleerdIngediend"). Alleen de naam van de huidige
+  stap staat er nu bij.
+
+---
+
 ## [1.13.66] — 2026-12-02
 
 ### Aangiftes voor wie alleen werkt

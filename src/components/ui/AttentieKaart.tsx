@@ -6,6 +6,8 @@ import { attentieDoel } from '../../utils/attentie'
 import type { AttentiePost } from '../../utils/attentie'
 import { attentieLabel, attentieToelichting } from '../../utils/attentieTekst'
 import type { NavDoel } from '../../utils/route'
+import { attentieIngekort } from '../../utils/nuActief'
+import { useTelefoonIndeling } from './useSmalScherm'
 
 interface AttentieKaartProps {
   /** De posten van de werkruimte (utils/attentie.ts), zonder wat het dashboard al met een eigen kaart toont. */
@@ -21,11 +23,15 @@ interface AttentieKaartProps {
  * ontbreekt"). Eén regel per post (48 px), met het aantal en ›; de hele regel
  * opent de plek waar je het oplost — bij één ding dat ding zelf. Rood alleen
  * wat op de fles fout gaat (een allergeen dat op het etiket ontbreekt). Op een
- * telefoon het korte label en de korte toelichting. Niets open: één regel met
- * een vinkje, geen lege kaart.
+ * telefoon het korte label en de korte toelichting, en hooguit drie punten
+ * met "nog n" eronder (`attentieIngekort`): anders duwt de lijst de tanks
+ * onder de vouw. Niets open: één regel met een vinkje, geen lege kaart.
  */
 const AttentieKaart: React.FC<AttentieKaartProps> = ({ posten, onGaNaar, cls = '' }) => {
   const taal = getLang()
+  const telefoon = useTelefoonIndeling()
+  const [allesOpen, setAllesOpen] = React.useState(false)
+  const { zichtbaar, rest } = telefoon && !allesOpen ? attentieIngekort(posten) : { zichtbaar: posten, rest: [] }
   if (!posten.length) {
     return (
       <div className={`flex items-center gap-2 text-sm text-gray-600 ${cls}`}>
@@ -38,7 +44,7 @@ const AttentieKaart: React.FC<AttentieKaartProps> = ({ posten, onGaNaar, cls = '
     <section aria-label={t('attentie_titel')} className={`bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden ${cls}`}>
       <SectionHeader title={t('attentie_titel')} rounded="top" />
       <div className="divide-y divide-gray-100">
-        {posten.map(p => {
+        {zichtbaar.map(p => {
           const rood = p.kleur === 'rood'
           const lang = attentieToelichting(p, t, { taal })
           const kort = attentieToelichting(p, t, { taal, kort: true, max: 1 })
@@ -66,6 +72,13 @@ const AttentieKaart: React.FC<AttentieKaartProps> = ({ posten, onGaNaar, cls = '
             </button>
           )
         })}
+        {rest.length > 0 && (
+          <button type="button" onClick={() => setAllesOpen(true)} aria-expanded="false"
+            className="w-full flex items-center justify-between gap-3 px-4 py-2 min-h-tap text-left text-sm font-medium t-accent-text hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--t-accent)]">
+            <span>{t('attentie_nog').replace('{n}', String(rest.length))}</span>
+            <span aria-hidden="true" className="flex-shrink-0">▾</span>
+          </button>
+        )}
       </div>
     </section>
   )

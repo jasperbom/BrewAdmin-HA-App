@@ -887,6 +887,7 @@
   "werkruimte_administratie": "Administratie",
   "werkruimte_wissel_label": "Wissel werkruimte",
   "attentie_titel": "Vraagt om aandacht",
+  "attentie_nog": "Nog {n} aandachtspunten",
   "besl_titel": "Beslissingen",
   "besl_geen": "Niets vraagt om een besluit",
   "besl_verder_niets": "Verder vraagt niets om een besluit.",

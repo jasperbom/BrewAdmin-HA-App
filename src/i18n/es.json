@@ -884,6 +884,7 @@
   "werkruimte_administratie": "Administración",
   "werkruimte_wissel_label": "Cambiar espacio de trabajo",
   "attentie_titel": "Requiere atención",
+  "attentie_nog": "{n} puntos más",
   "besl_titel": "Decisiones",
   "besl_geen": "Nada requiere una decisión",
   "besl_verder_niets": "Nada más requiere una decisión.",

@@ -193,7 +193,11 @@ BrewAdmin-HA-App/
 │   │   │                   # is de enige plek voor soortnamen; een test faalt bij een
 │   │   │                   # naam die daar niet in staat
 │   │   ├── constants.ts    # Enums, mappings, defaults
-│   │   ├── format.ts       # Formatting utilities
+│   │   ├── format.ts       # Formatting utilities. `fmt` = dé bedragnotatie op het scherm ("€ 1.234,56", met
+│   │   │                   # spatie); `adminContext.fmt` is dezelfde functie. Nooit een eigen `'€' + …`
+│   │   ├── nuActief.ts     # Weergaveregels: `nuActiefZichtbaar` (de strook "Nu actief" laat op een batchpagina de
+│   │   │                   # chips over díe batch weg, een tankalarm niet) en `attentieIngekort` (AttentieKaart op
+│   │   │                   # de telefoon: drie punten + "nog n", een rood punt nooit ingeklapt)
 │   │   ├── calculations.ts # Business logic calculations
 │   │   ├── etiket.ts       # Etiket & website — de énige bron (zie "Etiket & website" hieronder):
 │   │   │                   # `etiketWaarden` (per waarde getal + bron), `abvBerekend` (Balling via
@@ -1219,6 +1223,8 @@ Houd de UI consistent door altijd dezelfde patronen te gebruiken:
 | Kleine tekst | Ondergrens `text-xs` (12 px). `text-[11px]` alleen in een badge met eigen achtergrond (`bg-*` + `rounded`); nooit 9 of 10 px |
 | Typeschaal (vier stappen) | Paginatitel `h1` 24 px bold (`text-2xl font-bold`; bij Craftery Jost); sectiekop 15 px semibold (`text-[15px] font-semibold` of `SectionHeader`); tekst `text-sm`/`text-base`; meta `text-xs`. Geen tussenmaten bedenken per pagina |
 | Kerncijfer (bedrag, meting, teller) | `cijfer` (tabulaire cijfers; bij Craftery IBM Plex Mono) — StatCard, kassa, bon, tankkaart, factuurtotaal |
+| Bedrag | `fmt(…)` uit `utils/format.ts`: "€ 1.234,56" met een spatie na het euroteken — overal dezelfde notatie; documenten gebruiken `fmtEuroDoc` |
+| Meer knoppen onder elkaar (een lijst met per rij een handeling) | Alleen de bovenste, dringendste rij krijgt de gevulde knop (`primary`); de rest `secondary` — zie het Administratie-overzicht |
 | Uitgeschakelde knop | `Btn disabled reden={…}`: grijs (geen bleke themakleur) en de reden zichtbaar eronder; een losse `.tbtn:disabled` is ook grijs |
 | Focus | Geen eigen ringkleur: `focus-visible:ring-[var(--t-accent)]` wordt vanzelf de 3:1-tint (`--t-accent-edge`), elementen zonder ring krijgen een omlijning in die kleur |
 | Sectie-label binnen een card | `text-sm font-semibold text-gray-800` — géén `uppercase tracking-wide` |

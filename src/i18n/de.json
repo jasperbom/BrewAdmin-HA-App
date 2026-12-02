@@ -887,6 +887,7 @@
   "werkruimte_administratie": "Verwaltung",
   "werkruimte_wissel_label": "Arbeitsbereich wechseln",
   "attentie_titel": "Erfordert Aufmerksamkeit",
+  "attentie_nog": "{n} weitere Punkte",
   "besl_titel": "Entscheidungen",
   "besl_geen": "Nichts erfordert eine Entscheidung",
   "besl_verder_niets": "Sonst erfordert nichts eine Entscheidung.",
