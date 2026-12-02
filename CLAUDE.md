@@ -367,6 +367,10 @@ BrewAdmin-HA-App/
 │   │   │                   # aan twee bieren hangt beslist de biernaam. Gedeeld door de
 │   │   │                   # picking (`orderProductId`), de reserveringen
 │   │   │                   # (`gereserveerdVoorArtikel`) en de productenpagina
+│   │   │                   # Vergelijk een SKU altijd via `normSku` (hoofdletters en spaties tellen
+│   │   │                   # niet), nooit met `===`. Een SKU op een afvulling of orderregel die bij
+│   │   │                   # geen artikel meer hoort (artikelnummer gewijzigd) valt terug op product
+│   │   │                   # + verpakking — in de pickmodal, de webshopvoorraad en de reserveringen
 │   │   ├── wcProduct.ts    # WooCommerce-productkaart per artikel: payload bouwen (lege velden gaan
 │   │   │                   # nooit mee — een push wist niets), winkelantwoord lezen, verschillen
 │   │   │                   # app ↔ winkel, prijsomrekening excl./incl. BTW, categorieënboom

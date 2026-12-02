@@ -38,13 +38,15 @@ const MogelijkDubbel: React.FC<MogelijkDubbelProps> = ({ rijen, magSchrijven, on
               </span>
             </span>
             {magSchrijven && (
-              <RowActions cls="justify-end"
+              <div className="flex justify-end">
+              <RowActions
                 primair={{
                   id: 'al', onClick: () => onAlAangegeven(f, betaalPeriode),
                   label: t('agf_dubbel_al_aangegeven').replace('{periode}', periodeKeyLabel(betaalPeriode)),
                 }}
                 acties={[{ id: 'hier', label: t('agf_dubbel_telt_hier'), onClick: () => onTeltHier(f) }]}
               />
+              </div>
             )}
           </li>
         ))}

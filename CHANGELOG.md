@@ -4,6 +4,23 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.65] — 2026-12-02
+
+### Webshopvoorraad klopt bij een afwijkende of gewijzigde SKU
+
+- De webshop schrijft een SKU soms anders dan de app ("kb33" voor "KB33", of
+  met een spatie erachter). De bestelling werd wel als bier herkend, maar
+  telde niet als reservering: er ging te veel voorraad naar de winkel. SKU's
+  worden nu overal op dezelfde manier vergeleken (hoofdletters en spaties
+  tellen niet): reserveren, webshopvoorraad, picken en de kassa.
+- Kreeg een artikel een ander artikelnummer, dan droeg de voorraad die er al
+  lag nog het oude. De winkel kreeg 0 terwijl de pickmodal het bier gewoon
+  vond. Voorraad met een SKU die bij geen enkel artikel meer hoort telt nu via
+  product en verpakking — alleen als precies één artikel daarbij past. Een
+  openstaande bestelling van vóór de wijziging blijft ook reserveren.
+
+---
+
 ## [1.13.64] — 2026-12-02
 
 ### BTW van een webshoporder niet meer dubbel
