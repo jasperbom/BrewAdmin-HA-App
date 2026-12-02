@@ -26,7 +26,7 @@ export const AUDIT_SOORTEN = [
   'Gistmeting', 'HA Sensor', 'HA Service', 'HaccpVrijgave', 'Incident', 'Ingrediënt',
   'Ingrediënttype', 'Inkoopfactuur',
   'Instelling', 'Inventarisatie', 'Jaarafsluiting', 'Kapitaalboeking', 'Klant',
-  'Koellog', 'Kostensoort', 'Locatie', 'Lot', 'Merch', 'Onderdeel', 'Ongedierte',
+  'Koellog', 'Kostensoort', 'Locatie', 'Lot', 'Meetmiddel', 'Merch', 'Onderdeel', 'Ongedierte',
   'Opleiding', 'Postvak', 'Product', 'Recept', 'Reinigingsmiddel', 'SchoonmaakLog', 'SchoonmaakTaak', 'Sessie',
   'SluitControle', 'Tank', 'TraceOefening', 'Verkoopfactuur', 'VerkoopVrijgave', 'Verliesregistratie',
   'Verpakking', 'Verplaatsing', 'Waterbehandeling', 'Waterkwaliteit',

@@ -30,6 +30,7 @@ import { normaliseerStatus, verwachteAfvulDatum } from './volgendeStap'
 import { houdtestAanDeBeurt } from './houdtest'
 import { nvwaStand, openIncidenten } from './incident'
 import { middelenMetAandacht } from './reinigingsmiddelen'
+import { meetmiddelenMetAandacht, type Meetmiddel } from './kalibratie'
 import { fmtD } from './format'
 import type { HaccpIncident, ReinigingsMiddel } from '../types'
 
@@ -125,6 +126,8 @@ export interface AttentieBron {
   nu?: Date
   /** De reinigingsmiddelen: een desinfectiemiddel zonder geldige toelating. */
   reinigingsmiddelen?: ReinigingsMiddel[]
+  /** De meetmiddelen van het kalibratieregister: afgekeurd, over de datum of nog nooit gecontroleerd. */
+  meetmiddelen?: Meetmiddel[]
   batchTakenItems: any[]
   batchTakenGroepen: any[]
   schoonmaakTaken: any[]
@@ -384,6 +387,22 @@ const middelPost = (bron: AttentieBron): AttentiePost => {
   }
 }
 
+// Een meetmiddel dat gecontroleerd moet worden (utils/kalibratie.ts): per
+// instrument een regel, naar HACCP › Registers › Meetmiddelen. Oranje: het
+// gaat om het bewijs achter de meting, niet om iets dat op de fles fout is.
+const kalibratiePost = (bron: AttentieBron): AttentiePost => {
+  const lijst = meetmiddelenMetAandacht(bron.meetmiddelen, bron.vandaagIso)
+  const details: AttentieDetail[] = lijst.map(({ meetmiddel, status }) => ({
+    sleutel: `attentie_kalibratie_${status.stand}`, kortSleutel: 'attentie_kalibratie_kort',
+    params: { naam: meetmiddel.naam, datum: status.volgende ? fmtD(status.volgende) : '' },
+    doel: { pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen' },
+  }))
+  return {
+    id: 'kalibratie', sleutel: 'attentie_kalibratie', pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen',
+    aantal: details.length, details,
+  }
+}
+
 const batchTakenPost = (bron: AttentieBron, producten: any[]): AttentiePost => {
   const recepten = bron.etiket?.recepten || []
   const details: AttentieDetail[] = openstaandeBatchTaken(bron.batches, bron.batchTakenItems, bron.batchTakenGroepen)
@@ -489,6 +508,7 @@ export function attentiePosten(bron: AttentieBron): Record<WerkruimteId, Attenti
       batchTakenPost(bron, producten),
       // Een desinfectiemiddel zonder geldige toelating (HACCP › Reiniging › Middelen).
       middelPost(bron),
+      kalibratiePost(bron),
       {
         // HACCP → tabblad Reiniging (schoonmaakschema, achterstallig = rood).
         id: 'schoonmaak', sleutel: 'attentie_schoonmaak', pagina: 'haccp', tab: 'reiniging',

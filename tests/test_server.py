@@ -231,6 +231,11 @@ class TestAppendOnly:
         assert 'reinigingsmiddelen' not in srv._APPEND_ONLY
         assert srv._rol_mag_key('productie', 'reinigingsmiddelen')
         assert not srv._rol_mag_key('alleen_lezen', 'reinigingsmiddelen')
+        # Het kalibratieregister (1.13.69): een lijst, door wie meet bij te werken.
+        assert srv._KEY_TYPES['haccp_meetmiddelen'] == 'array'
+        assert 'haccp_meetmiddelen' not in srv._APPEND_ONLY
+        assert srv._rol_mag_key('productie', 'haccp_meetmiddelen')
+        assert not srv._rol_mag_key('alleen_lezen', 'haccp_meetmiddelen')
 
 
 class TestSecretsMaskering:

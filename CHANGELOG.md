@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.69] — 2026-12-02
+
+### Kalibratieregister voor meetmiddelen
+
+- HACCP › Registers › *Meetmiddelen*: per thermometer, pH-meter, hydrometer,
+  refractometer, drukmeter of weegschaal hoe vaak hij gecontroleerd moet
+  worden, wanneer dat is gedaan en wat eruit kwam. De grenzen van het handboek
+  (SG voor de vrijgave, pH van het naspoelwater, retourtemperatuur, druk op de
+  afvuldag) zijn zo goed als het instrument waarmee je ze meet.
+- *Controle vastleggen*: de referentie (ijswater 0 °C, buffer pH 7,00, water
+  SG 1,000) en wat het instrument aanwees. De app toont de afwijking, zegt of
+  die binnen de toegestane afwijking valt en stelt het oordeel voor: goed,
+  bijgesteld of afgekeurd. Een bijstelling of afkeuring vraagt een toelichting.
+  Wie en wanneer worden vastgelegd; afwijking en tolerantie bevriezen bij het
+  vastleggen.
+- Een meetmiddel dat is afgekeurd, over de datum is, nog nooit is gecontroleerd
+  of binnen twee weken aan de beurt is, staat bij *Vraagt om aandacht* in
+  Productie en opent met één tik het register.
+- De lijst is van de brouwerij zelf (geen merken of typen in de app) en gaat
+  mee in de Excel-backup (`HACCPMeetmiddelen`).
+
+---
+
 ## [1.13.68] — 2026-12-02
 
 ### Inkoop incl. BTW op de cent, e-factuur door de controle

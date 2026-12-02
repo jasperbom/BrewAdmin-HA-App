@@ -2155,6 +2155,7 @@ _KEY_TYPES = {
         'haccp_vrijgaven', 'afvul_sessies', 'haccp_sluitcontroles',
         'haccp_etiketcontroles', 'haccp_afwijkingen', 'haccp_trace_oefeningen',
         'haccp_verkoopvrijgaven', 'haccp_incidenten', 'reinigingsmiddelen',
+        'haccp_meetmiddelen',
         'locaties', 'verplaatsingen', 'btw_tarieven', 'tank_alarmen',
         'tank_setpoints',
         'ing_types', 'kosten_soorten', 'gn_codes',

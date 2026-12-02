@@ -339,6 +339,12 @@ BrewAdmin-HA-App/
 │   │   │                   # veiligheid ook de NVWA-melding), `sluitIncident`; onterecht = `deblokkeerIncident`
 │   │   │                   # (alleen wat dít incident blokkeerde). `nvwaNogMelden` = de chip in "Nu actief".
 │   │   │                   # UI: components/batch/Incident.tsx (`IncidentBlad`, `IncidentKaart`, `IncidentLijst`)
+│   │   ├── kalibratie.ts   # Kalibratieregister (1.13.69, HACCP › Registers › Meetmiddelen): `haccp_meetmiddelen`
+│   │   │                   # met de controles op het meetmiddel zelf; `kalibratieStatus` (nooit/afgekeurd/verlopen/
+│   │   │                   # binnenkort/in_orde — afgekeurd blijft tot een nieuwe controle goed is), `beoordeelMeting`
+│   │   │                   # (afwijking tegen de referentie, binnen de tolerantie), `voorgesteldOordeel`,
+│   │   │                   # `controleFout`, `bouwControle` (bevriest afwijking + tolerantie), `meetmiddelenMetAandacht`
+│   │   │                   # (attentiepost `kalibratie`). UI: components/haccp/MeetmiddelenLijst.tsx
 │   │   ├── kratkaart.ts    # De kratkaart: lotcode, bier, verpakking, aantal, afvuldag, THT, quarantaine tot
 │   │   │                   # en "etiket volgt" — zolang het bier in quarantaine staat of nog geen etiket heeft
 │   │   ├── agp.ts          # Verplaatsen/uitslaan uit de AGP (verplaatsing + accijns), uitslag op
@@ -973,6 +979,10 @@ factuur- en etiketscan (schema's binnen de grenzen van gestructureerde
 uitvoer, opschonen, toepassen zonder invoer van de gebruiker te overschrijven),
 het scangeheugen, de totaal- en dubbelecontrole, de foto-omzetting
 (`afbeelding.ts`) en de regel-zoeker in de PDF (`pdfZoek.ts`).
+Het kalibratieregister (`kalibratie.test.ts`): interval per soort, de laatste controle, de stand op de dag
+nauwkeurig (ook over een jaargrens en een schrikkeldag), afgekeurd blijft afgekeurd, afwijking en tolerantie,
+wat er nodig is om een controle vast te leggen, wat aandacht vraagt en een meetmiddel opslaan; de attentiepost in
+`attentie.test.ts`.
 Reinigen (`reinigingsmiddelen.test.ts`): de Ctgb-stand en wat bruikbaar is, dosering,
 concentratie, pH van het naspoelwater, de retourtemperatuur uit de sensorgeschiedenis (gat
 breekt de periode), de stappen (vorige keer, pH van het leidingwater, oordelen, bewijs van
@@ -1764,6 +1774,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `haccp_waterkwaliteit` | array | Watermonsters tappunt brouwerij |
 | `haccp_ongedierte` | array | Ongediertecontroles en -waarnemingen |
 | `haccp_opleidingen` | array | Opleidings- en instructieregister |
+| `haccp_meetmiddelen` | array | **Kalibratieregister** (1.13.69, `utils/kalibratie.ts`): `{id, naam, soort: thermometer\|ph\|hydrometer\|refractometer\|druk\|weegschaal\|overig, waarvoor?, eenheid?, interval_dagen, tolerantie?, gearchiveerd?, controles: [{datum, referentie?, gemeten?, afwijking?, tolerantie?, oordeel: goed\|bijgesteld\|afgekeurd, opmerking?, door?}]}`. Gedeelde key (wie meet mag hem bijwerken); in de Excel-backup (`HACCPMeetmiddelen`) |
 | `haccp_vrijgaven` | array | **CCP 1** — vrijgave vóór koelen per batch (sinds 1.13.50 aan het eind van Vergisten, `renderCcp1` in BatchFlowPage; nog open in Conditioneren = bovenaan die fase, `volgendeStap` geeft dan eerst `vrijgave`; afvullen blijft geblokkeerd zonder). Vanaf 1.13.49 `methode: 'ff_paar'`: forceertest (`ff_dichtheid_ff`) tegen de laatste tankmeting, en de twee bevroren tankmetingen (`tank_sg_1`/`_op`, `tank_sg_2`/`_op`, `stabiel_uren`, `stabiel_verschil`) met de grenzen van dat moment; alleen `vrijgegeven` wordt nog vastgelegd (`oordeel_voorgesteld` = wat de regel zei, rood alleen met een afwijking). Oudere records (risicoklasse, dagen stabiel, drukproef, smaakoordeel) blijven geldig en leesbaar. Server-side append-only; correctie via een nieuwe registratie met `vervangt_id`. Zonder vrijgegeven registratie kan er niet afgevuld worden |
 | `afvul_sessies` | array | Afvulsessie met lotcode `L<batchnr>` (bijv. `L2431`; een tweede afvulmoment van dezelfde batch `L2431-B2`; sessies van vóór 1.13.49 heten `L2431-B1` en veranderen nooit) en berekende THT; anker voor CCP 2 en CCP 3. `ccp2` = de soort CCP 2 (`lege_flessen`/`sluitcontrole`/`geen`, bevroren bij het starten; ontbreekt = sluitcontrole). De afvuldag (1.13.51): `co2_druk_bar`/`co2_temp_c`/`co2_volumes`/`co2_max`/`co2_bron` (`sensor`/`handmatig`) + `co2_afwijking_id` boven de grens, `sg_afvullen`, `flessenlot`/`kroonkurkenlot`, `klapflessen: {aantal, vernietigd, gereinigd}`. Quarantaine (1.13.52): `houdtest_dagen`, `houdtest_flessen` (twee warm, twee koel; één sessie per batch) en `etiketteren` (`na_vrijgave` = de sessie sluit zonder CCP 3). Bewust **niet** append-only: een sessie wordt afgesloten |
 | `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd |
@@ -1841,7 +1852,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **Export:** `doExport()` in `App.tsx` → `excelExport(data)` → downloadt `brewadmin_backup_YYYY-MM-DD.xlsx`
 - **Import:** `doImport(e)` in `App.tsx` → `excelImport(file, cb, onError)` → stelt alle state in
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
-- **Bestandsstructuur:** 82 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
+- **Bestandsstructuur:** 83 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf

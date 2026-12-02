@@ -593,3 +593,27 @@ describe('middel_ctgb — desinfectiemiddel zonder geldige toelating', () => {
     expect(attentiePosten(bron).productie.find(p => p.id === 'middel_ctgb')).toBeUndefined()
   })
 })
+
+describe('kalibratie — een meetmiddel dat gecontroleerd moet worden', () => {
+  it('per meetmiddel een regel naar HACCP › Registers › Meetmiddelen; in orde of gearchiveerd telt niet', () => {
+    const bron: any = { batches: [], producten: [], batchTakenItems: [], batchTakenGroepen: [], schoonmaakTaken: [], schoonmaakLog: [],
+      lots: [], vandaag: new Date('2026-12-02T12:00:00Z'), vandaagIso: '2026-12-02' }
+    bron.meetmiddelen = [
+      { id: 1, naam: 'pH-meter', soort: 'ph', interval_dagen: 30, controles: [{ datum: '2026-10-01', oordeel: 'goed' }] },
+      { id: 2, naam: 'Thermometer', soort: 'thermometer', interval_dagen: 365, controles: [{ datum: '2026-11-01', oordeel: 'goed' }] },
+      { id: 3, naam: 'Hydrometer', soort: 'hydrometer', interval_dagen: 365, controles: [] },
+      { id: 4, naam: 'Oude weegschaal', soort: 'weegschaal', interval_dagen: 365, gearchiveerd: true },
+    ]
+    const post = attentiePosten(bron).productie.find(p => p.id === 'kalibratie')!
+    expect(post).toMatchObject({ aantal: 2, pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen' })
+    expect(post.kleur).toBeUndefined()
+    expect(post.details?.map(d => [d.sleutel, d.params.naam])).toEqual([
+      ['attentie_kalibratie_verlopen', 'pH-meter'], ['attentie_kalibratie_nooit', 'Hydrometer'],
+    ])
+    expect(post.details?.[0].params.datum).toBe('31-10-2026')
+    bron.meetmiddelen = [bron.meetmiddelen[1]]
+    expect(attentiePosten(bron).productie.find(p => p.id === 'kalibratie')).toBeUndefined()
+    delete bron.meetmiddelen
+    expect(attentiePosten(bron).productie.find(p => p.id === 'kalibratie')).toBeUndefined()
+  })
+})

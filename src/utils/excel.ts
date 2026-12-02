@@ -225,6 +225,7 @@ export const bouwBackupWerkboek = (data: any): XLSX.WorkBook => {
     addSheet('HACCPVerkoopVrijgaven', data.haccp_verkoopvrijgaven)
     addSheet('HACCPIncidenten',      data.haccp_incidenten)
     addSheet('Reinigingsmiddelen',   data.reinigingsmiddelen)
+    addSheet('HACCPMeetmiddelen',    data.haccp_meetmiddelen)
     addSheet('Locaties',             data.locaties)
     addSheet('Verplaatsingen',       data.verplaatsingen)
 
@@ -430,6 +431,7 @@ export const parseBackupWerkboek = (wb: XLSX.WorkBook): any => {
         haccp_verkoopvrijgaven:       parse('HACCPVerkoopVrijgaven'),
         haccp_incidenten:             parse('HACCPIncidenten'),
         reinigingsmiddelen:           parse('Reinigingsmiddelen'),
+        haccp_meetmiddelen:           parse('HACCPMeetmiddelen'),
         locaties:                     parse('Locaties'),
         verplaatsingen:               parse('Verplaatsingen'),
 
