@@ -221,7 +221,7 @@ function SchoonmaakLijst({sub, schoonmaakTaken, setSchoonmaakTaken, schoonmaakLo
             <Inp label={t('haccp_schoonmaak_omschrijving')} value={edit.omschrijving || ''} onChange={v => setEdit({...edit, omschrijving: v})} />
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_schoonmaak_frequentie')}</label>
-              <select value={edit.frequentie || 'wekelijks'} onChange={e => setEdit({...edit, frequentie: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_schoonmaak_frequentie')} value={edit.frequentie || 'wekelijks'} onChange={e => setEdit({...edit, frequentie: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 {SCHOONMAAK_FREQUENTIES.map(f => <option key={f.key} value={f.key}>{t(f.label)}</option>)}
               </select>
             </div>
@@ -229,7 +229,7 @@ function SchoonmaakLijst({sub, schoonmaakTaken, setSchoonmaakTaken, schoonmaakLo
             <Inp label={t('haccp_schoonmaak_verantwoordelijke')} value={edit.verantwoordelijke || ''} onChange={v => setEdit({...edit, verantwoordelijke: v})} />
             {(tanks || []).length > 0 && <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_schoonmaak_tank')}</label>
-              <select value={edit.tank_id || ''} onChange={e => setEdit({...edit, tank_id: e.target.value || undefined})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_schoonmaak_tank')} value={edit.tank_id || ''} onChange={e => setEdit({...edit, tank_id: e.target.value || undefined})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 <option value="">-</option>
                 {(tanks || []).map((tk: any) => <option key={tk.id} value={tk.id}>{tk.naam || tk.id}</option>)}
               </select>
@@ -247,7 +247,7 @@ function SchoonmaakLijst({sub, schoonmaakTaken, setSchoonmaakTaken, schoonmaakLo
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_schoonmaak_taak')}</label>
-              <select value={edit.taak_id || ''} onChange={e => { setEdit({...edit, taak_id: Number(e.target.value)}); vulStappen(Number(e.target.value)) }} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_schoonmaak_taak')} value={edit.taak_id || ''} onChange={e => { setEdit({...edit, taak_id: Number(e.target.value)}); vulStappen(Number(e.target.value)) }} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 {zichtbareTaken.map((tk: any) => <option key={tk.id} value={tk.id}>{tk.naam}</option>)}
               </select>
             </div>

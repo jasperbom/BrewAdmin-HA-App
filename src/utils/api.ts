@@ -140,15 +140,28 @@ const _retryAfterMs = (r: Response): number => {
   return Math.min(30_000, Math.max(1000, (isFinite(n) ? n : 2) * 1000))
 }
 
+// Eén verzoek dat blijft hangen (telefoon wisselt van wifi naar 4G) hield de hele
+// verzendketen tegen: niets werd meer opgeslagen tot je de pagina herlaadde.
+// Na deze tijd telt het als mislukt en volgt de gewone herkansing. Kwam het toch
+// aan, dan geeft die een 409 en wordt er samengevoegd.
+export const VERZOEK_TIMEOUT_MS = 60_000
+
+const _metTimeout = (init?: RequestInit): RequestInit | undefined =>
+  typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' && !init?.signal
+    ? {...init, signal: AbortSignal.timeout(VERZOEK_TIMEOUT_MS)} : init
+
+// 502/503/504 komt van de proxy van Home Assistant: de app zelf draait (nog) niet.
+const _serverWeg = (r: Response): boolean => r.status === 502 || r.status === 503 || r.status === 504
+
 // Wrapper om fetch met automatische retry bij 429. Geeft de laatste Response terug.
 export const _fetchWithRetry = async (input: RequestInfo, init?: RequestInit, retries: number = 1): Promise<Response> => {
-  let r = await fetch(input, init)
+  let r = await fetch(input, _metTimeout(init))
   let attempts = retries
   while (r.status === 429 && attempts > 0) {
     const wait = _retryAfterMs(r)
     _rateLimitedUntil = Math.max(_rateLimitedUntil, Date.now() + wait)
     await new Promise(res => setTimeout(res, wait))
-    r = await fetch(input, init)
+    r = await fetch(input, _metTimeout(init))
     attempts--
   }
   if (r.status === 429) {
@@ -283,7 +296,7 @@ const _doFullPost = (key: string, data: any): Promise<SaveResult> => {
   }, 2)
   .then(async r => {
     _syncPending = Math.max(0, _syncPending - 1)
-    _serverReachable = true
+    _serverReachable = !_serverWeg(r)
     if (r.ok) {
       _syncErrors = 0
       try {
@@ -326,7 +339,7 @@ const _doDelta = (key: string, data: any, delta: {upsert: any[], verwijder: stri
   }, 2)
   .then(async r => {
     _syncPending = Math.max(0, _syncPending - 1)
-    _serverReachable = true
+    _serverReachable = !_serverWeg(r)
     if (r.ok) {
       _syncErrors = 0
       try {
@@ -627,6 +640,56 @@ export const _wachtOpVerzending = async (): Promise<void> => {
   await _sendChain
 }
 
+/** Staat er een wijziging klaar die de server niet bereikte? Sluiten gooit die weg. */
+export const heeftOnverzondenSaves = (): boolean => _pendingSaves.size > 0
+
+/** Zoveel mag een `keepalive`-verzoek van de browser hooguit meenemen. */
+const _KEEPALIVE_MAX = 60_000
+
+/**
+ * De pagina gaat weg (tab dicht, of in Home Assistant een ander menu-item: dan
+ * verdwijnt het hele frame) terwijl er nog een handeling in de buffer staat. De
+ * gewone verzending komt niet meer aan de beurt, dus gaat die hier in één
+ * atomaire commit met `keepalive` de deur uit — met alleen de gewijzigde records,
+ * want zo'n verzoek mag niet groot zijn. De buffer blijft staan: komt de pagina
+ * toch terug, dan volgt de gewone verzending en die voegt samen.
+ */
+export const verzendBijSluiten = (): void => {
+  if (!_commitBuffer.size) return
+  const data: Record<string, any> = {}
+  const deltas: Record<string, {upsert: any[], delete: string[]}> = {}
+  const versions: Record<string, string> = {}
+  for (const [k, e] of _commitBuffer) {
+    versions[k] = _versions.get(k) ?? VERSIE_ONBEKEND
+    const basis = _lastSynced.get(k)
+    const delta = basis && _versions.has(k) && Array.isArray(e.data) ? berekenDelta(basis, e.data) : null
+    if (delta) deltas[k] = {upsert: delta.upsert, delete: delta.verwijder}
+    else data[k] = e.data
+  }
+  const body = JSON.stringify({data, deltas, versions})
+  try {
+    void fetch(ADDON_BASE + 'api/commit', {method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+      keepalive: utf8Lengte(body) <= _KEEPALIVE_MAX}).catch(() => {})
+  } catch (e) { /* de pagina is al weg */ }
+}
+
+/**
+ * Een bijlage van de server halen nádat de wijziging die hem loslaat is
+ * weggeschreven. De server weigert (409) zolang een record er nog naar verwijst;
+ * vertrok dit verzoek tegelijk met de save, dan won het vaak en bleef het
+ * bestand voorgoed staan. Mislukt de save, dan blijft het bestand terecht staan:
+ * dezelfde 409.
+ */
+export const verwijderBijlage = (bestand: string | null | undefined): void => {
+  if (!bestand) return
+  void (async () => {
+    // De wijziging gaat pas bij de volgende render de verzendketen in.
+    await new Promise(r => setTimeout(r, 1500))
+    await _wachtOpVerzending()
+    await fetch(`${ADDON_BASE}api/delete_upload/${bestand}`, {method: 'POST', body: '{}'})
+  })().catch(() => { /* het bestand blijft staan; niets kapot */ })
+}
+
 const _doCommit = async (
   entries: Array<[string, _BufEntry]>,
 ): Promise<CommitResultaat> => {
@@ -646,7 +709,7 @@ const _doCommit = async (
       body: JSON.stringify({data, versions}),
     }, 2)
     _syncPending = Math.max(0, _syncPending - 1)
-    _serverReachable = true
+    _serverReachable = !_serverWeg(r)
     if (r.ok) {
       _syncErrors = 0
       try {
@@ -696,25 +759,66 @@ const _doCommit = async (
 // gegarandeerd op een conflict liep. Na `_BULK_VERS_MS` gaat zo'n key gewoon
 // langs de losse GET.
 const _BULK_VERS_MS = 15_000
-let _bulkPromise: Promise<{data: any, versions: Record<string, string>} | null> | null = null
+type _Bulk = {data: any, versions: Record<string, string>}
+// 'weg' = server niet bereikt (netwerk, proxyfout, rate limit): straks opnieuw.
+// null = wel een antwoord, maar geen bulk (oude server): per key ophalen.
+let _bulkPromise: Promise<_Bulk | 'weg' | null> | null = null
 let _bulkTijd = 0
 
-const _bulkLoad = (): Promise<{data: any, versions: Record<string, string>} | null> => {
+const _bulkLoad = (): Promise<_Bulk | 'weg' | null> => {
   if (!_bulkPromise) {
     _bulkPromise = _fetchWithRetry(ADDON_BASE + 'api/bulk', {headers: {'Cache-Control': 'no-cache'}}, 1)
       .then(async r => {
+        if (_serverWeg(r) || r.status === 429) { _serverReachable = false; return 'weg' as const }
         if (!r.ok) return null
         const d = await r.json()
         if (!d || typeof d.data !== 'object' || typeof d.versions !== 'object') return null
         _serverReachable = true
         _syncErrors = 0
         _bulkTijd = Date.now()
-        return d
+        return d as _Bulk
       })
-      .catch(() => null)
+      .catch((e: any) => {
+        // Een onleesbaar antwoord (oude server gaf hier de app zelf) is geen storing.
+        if (e instanceof SyntaxError) return null
+        _serverReachable = false
+        return 'weg' as const
+      })
   }
   return _bulkPromise
 }
+
+// ── Eerste lading mislukt: vanzelf opnieuw ──────────────────────────────────
+// Een key telt pas als geladen (`_fetchedKeys`) als de server er echt iets over
+// zei. Vroeger telde ook een mislukt verzoek: de app toonde dan een lege
+// administratie met een groene stip, de migraties draaiden op niets, en een
+// wijziging op die key verdween bij het eerste conflict (geen ijkpunt).
+const _HERLAAD_MS = [3_000, 6_000, 12_000, 24_000, 30_000]
+const _teHerladen = new Set<() => void>()
+let _herlaadPoging = 0
+let _herlaadTimer: ReturnType<typeof setTimeout> | null = null
+
+const _herlaadNu = (): void => {
+  if (_herlaadTimer) { clearTimeout(_herlaadTimer); _herlaadTimer = null }
+  if (!_teHerladen.size) return
+  const lijst = [..._teHerladen]
+  _teHerladen.clear()
+  _herlaadPoging++
+  _bulkPromise = null
+  lijst.forEach(f => f())
+}
+
+const _planHerladen = (laad: () => void): void => {
+  _teHerladen.add(laad)
+  if (_herlaadTimer) return
+  _herlaadTimer = setTimeout(_herlaadNu, _HERLAAD_MS[Math.min(_herlaadPoging, _HERLAAD_MS.length - 1)])
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('online', _herlaadNu)
+}
+
+const MISLUKT = Symbol('mislukt')
 
 export const useStore = (key: string, initial: any = [], opts: {secure?: boolean} = {}): [any, (val: any) => void, () => Promise<any>] => {
   const { secure = false } = opts
@@ -727,9 +831,14 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
     // de oorspronkelijke per-key-GET met 404-initial-sync.
     const perKeyFetch = () => {
       const stempel = _versieStempel(key)
+      const seq0 = _saveSeq.get(key) || 0
+      // Is er sinds het vertrek opgeslagen (ook al bevestigd), dan is dit antwoord
+      // ouder dan wat er staat: zie `verouderd` in refresh.
+      const vers = () => !modified.current && (_saveSeq.get(key) || 0) === seq0
       _fetchWithRetry(API_BASE + key, { headers: { 'Cache-Control': 'no-cache' } }, 2)
         .then(async r => {
-          _serverReachable = true
+          _serverReachable = !_serverWeg(r)
+          if (!r.ok && r.status !== 404) { _planHerladen(laad); return MISLUKT }
           // De versie hoort bij de ínhoud van dit antwoord. Nemen we die
           // inhoud niet over (er is intussen lokaal geschreven), dan mogen we
           // de versie ook niet overnemen — anders zegt de app "ik ben bij" bij
@@ -741,10 +850,10 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
             _syncErrors = 0
             if (secure) localStorage.removeItem('craftery_' + key)
             const d = await r.json()
-            if (!modified.current) _updateVersion(key, r, stempel)
+            if (vers()) _updateVersion(key, r, stempel)
             return d
           }
-          if (!modified.current) _updateVersion(key, r, stempel)
+          if (vers()) _updateVersion(key, r, stempel)
           if (r.status === 404) {
             const localRaw = localStorage.getItem('craftery_' + key)
             const toSync = localRaw !== null ? JSON.parse(localRaw) : initial
@@ -757,20 +866,28 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
           return null
         })
         .then(d => {
+          if (d === MISLUKT) return
           _fetchedKeys.add(key)
-          if (d !== null && d !== undefined && !modified.current) {
+          if (d !== null && d !== undefined && vers()) {
             _rememberSynced(key, d)
             setData(d)
             if (!secure) lsSet(key, d)
           }
         })
         .catch(() => {
-          _fetchedKeys.add(key)
           _serverReachable = false
+          _planHerladen(laad)
         })
     }
 
-    _bulkLoad().then(bulk => {
+    const laad = () => _bulkLoad().then(bulk => {
+      if (bulk === 'weg') {
+        // Lukt de bulk twee keer niet, dan ook los proberen: een verbinding die
+        // één groot antwoord afbreekt levert de kleine soms wel.
+        if (_herlaadPoging >= 2) perKeyFetch()
+        else _planHerladen(laad)
+        return
+      }
       // Geen bulk, of een momentopname die te oud is voor deze laat
       // aankoppelende key → verse losse GET.
       if (!bulk || Date.now() - _bulkTijd > _BULK_VERS_MS) { perKeyFetch(); return }
@@ -809,6 +926,7 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
         _fetchedKeys.add(key)
       }
     })
+    void laad()
   }, [key])
 
   // Serverdata terugladen + gebruiker melden. Gebruikt bij een conflict
@@ -820,11 +938,18 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
   const herstelVanServer = (meldingKey: string, stil = false) => {
     modified.current = false
     const stempel = _versieStempel(key)
+    // Voegt de gebruiker iets toe terwijl dit onderweg is, dan is het antwoord
+    // ouder dan het scherm. Overnemen wiste die toevoeging, en de save erna haalde
+    // haar ook van de server af (geldige versie, dus geen conflict).
+    const seq0 = _saveSeq.get(key) || 0
+    const verouderd = () => modified.current || (_saveSeq.get(key) || 0) !== seq0 || _versieStempel(key) !== stempel
     _fetchWithRetry(API_BASE + key, { headers: { 'Cache-Control': 'no-cache' } }, 2)
       .then(async r => {
+        if (verouderd()) return null
         if (!r.ok) { _updateVersion(key, r, stempel); return null }
         // Versie pas na een leesbare inhoud (zie perKeyFetch).
         const d = await r.json()
+        if (verouderd()) return null
         _updateVersion(key, r, stempel)
         return d
       })
@@ -891,7 +1016,7 @@ export const useStore = (key: string, initial: any = [], opts: {secure?: boolean
       || (_saveSeq.get(key) || 0) !== seq0 || _versieStempel(key) !== stempel
     return _fetchWithRetry(API_BASE + key, { headers: { 'Cache-Control': 'no-cache' } }, 2)
       .then(async r => {
-        _serverReachable = true
+        _serverReachable = !_serverWeg(r)
         if (verouderd()) return null
         if (!r.ok) { _updateVersion(key, r, stempel); return null }
         const d = await r.json()

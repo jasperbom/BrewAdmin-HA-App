@@ -677,7 +677,7 @@ const KlantenPage: React.FC<KlantenPageProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('klanten_type')}</label>
-                <select value={form.klant_type}
+                <select aria-label={t('klanten_type')} value={form.klant_type}
                   onChange={(e: any) => update({klant_type: e.target.value})}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none">
                   <option value="prive">{t('lbl_prive')}</option>
@@ -687,7 +687,7 @@ const KlantenPage: React.FC<KlantenPageProps> = ({
               <Inp label={t('klanten_bedrijf')} value={form.bedrijf} onChange={v => update({bedrijf: v})} />
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_email')}</label>
-                <input type="email" value={form.email} onChange={(e: any) => update({email: e.target.value})}
+                <input aria-label={t('lbl_email')} type="email" value={form.email} onChange={(e: any) => update({email: e.target.value})}
                   placeholder={t('klanten_email_placeholder')}
                   className={`w-full border rounded-lg px-3 py-2 text-sm bg-white t-input outline-none transition-all ${
                     form.email && !emailValid ? 'border-red-300 bg-red-50' : 'border-gray-200'
@@ -720,7 +720,7 @@ const KlantenPage: React.FC<KlantenPageProps> = ({
             </div>
             <div className="mt-3">
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('klanten_notities')}</label>
-              <textarea value={form.notities} onChange={(e: any) => update({notities: e.target.value})} rows={3}
+              <textarea aria-label={t('klanten_notities')} value={form.notities} onChange={(e: any) => update({notities: e.target.value})} rows={3}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none" />
             </div>
           </div>

@@ -84,7 +84,7 @@ export default function RuimteklimaatInstellingen({
     <div>
       <label className="block text-xs font-medium text-gray-500 mb-0.5">{t(label)}</label>
       <div className="flex items-center gap-1">
-        <input type="number" step={0.5} min={5} max={35} value={cfg[veld]}
+        <input aria-label={t(label)} type="number" step={0.5} min={5} max={35} value={cfg[veld]}
           onChange={e => zetGetal(veld, e.target.value)}
           className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
         <span className="text-xs text-gray-400">°C</span>
@@ -127,7 +127,7 @@ export default function RuimteklimaatInstellingen({
         <div className="flex items-end gap-3 flex-wrap">
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_rk_richting')}</label>
-            <select value={cfg.richting} onChange={e => zet({richting: e.target.value as KlimaatRichting})}
+            <select aria-label={t('settings_rk_richting')} value={cfg.richting} onChange={e => zet({richting: e.target.value as KlimaatRichting})}
               className="border border-gray-300 rounded px-2 py-1.5 text-sm t-input bg-white">
               {KLIMAAT_RICHTINGEN.map(r => <option key={r} value={r}>{t(`settings_rk_richting_${r}`)}</option>)}
             </select>
@@ -169,7 +169,7 @@ export default function RuimteklimaatInstellingen({
             <div key={veld.sleutel}>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t(veld.label)}</label>
               <div className="flex items-center gap-2">
-                <input type="number" step={veld.stap} min={0}
+                <input aria-label={t(veld.label)} type="number" step={veld.stap} min={0}
                   value={(inst as any)[veld.sleutel] ?? RUIMTEKLIMAAT_DEFAULTS[veld.sleutel]}
                   onChange={e => zetGetal(veld.sleutel, e.target.value)}
                   className="border border-gray-300 rounded px-2 py-1.5 text-sm w-24 t-input" />

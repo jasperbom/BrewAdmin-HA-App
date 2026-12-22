@@ -26,7 +26,7 @@ import { useAllergenenOpzoeken } from '../AllergenenOpzoeken'
 
 const Kaart: React.FC<{ titel: string; children: React.ReactNode; cls?: string }> = ({ titel, children, cls = '' }) => (
   <section className={`rounded-xl border border-gray-200 bg-white p-4 min-w-0 ${cls}`}>
-    <h4 className="text-sm font-semibold text-gray-800 mb-2">{titel}</h4>
+    <h3 className="text-sm font-semibold text-gray-800 mb-2">{titel}</h3>
     {children}
   </section>
 )

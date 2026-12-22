@@ -165,7 +165,7 @@ const HoudtestSectie: React.FC<Props> = (p) => {
       </div>
       {b.voorgesteld === 'rood' && (
         <button onClick={() => setAfwijkingOpen(true)}
-          className="text-xs font-medium text-red-700 underline underline-offset-2 hover:text-red-900">
+          className="text-sm font-medium text-red-700 underline underline-offset-2 hover:text-red-900 min-h-tap sm:min-h-0 text-left">
           {t('haccp_houdtest_toch')}
         </button>
       )}

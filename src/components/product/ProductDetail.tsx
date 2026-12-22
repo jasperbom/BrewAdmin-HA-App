@@ -112,7 +112,7 @@ const ProductDetail: React.FC<ProductDetailProps> = (p) => {
               <VoorraadKaart {...p.voorraad} telefoon id={ID.voorraad} />
               {p.tegels.length > 0 && (
                 <section className="bg-white rounded-xl shadow-card px-4 py-3 space-y-2">
-                  <h4 className="text-[15px] font-semibold text-gray-900">{t('product_komt_eraan')}</h4>
+                  <h3 className="text-[15px] font-semibold text-gray-900">{t('product_komt_eraan')}</h3>
                   {p.tegels.map(tg => (
                     <TankTegel key={tg.k.batchId} tegel={tg} vandaag={p.vandaag} verpakkingen={p.verpakkingen} onOpen={p.onOpenBatch} zonderLabel />
                   ))}

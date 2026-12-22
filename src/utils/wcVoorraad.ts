@@ -59,6 +59,7 @@ export interface WcVoorraadArtikel {
   verpakking_type?: string | null
   biernaam?: string | null
   _product_id?: number | null
+  verpakking_id?: number | string | null
 }
 
 /**
@@ -80,10 +81,22 @@ export function wcVoorraadVoorArtikel(art: WcVoorraadArtikel, ctx: WcVoorraadCtx
     return (ctx.verpakkingen || []).some((v: any) =>
       String(v?.type || '').toLowerCase() === artVt && String(v?.naam || '').toLowerCase() === avVt)
   }
+  // Een SKU die geen enkel artikel meer heeft (het artikelnummer is gewijzigd)
+  // zegt niets over waar het bier nu bij hoort: dan tellen product en verpakking.
+  // Anders stond dat bier na een nieuw nummer in de winkel op nul.
+  const paLijst = ctx.skuData?.productArtikelen || []
+  const bekend = ctx.skuData
+    ? new Set([...paLijst, ...(ctx.skuData.artikelen || [])].map((x: any) => String(x?.artikelnummer || '')).filter(Boolean))
+    : null
+  // Hoort deze verpakking bij een ánder artikel van dit bier, dan niet hier
+  // meetellen: 33 cl en 75 cl zijn allebei een fles.
+  const vanAnder = (a: any): boolean => a.verpakking_id != null && Number(a.verpakking_id) !== Number(art.verpakking_id)
+    && paLijst.some((x: any) => x && x.product_id === art._product_id && x.artikelnummer !== art.artikelnummer
+      && x.verpakking_id != null && Number(x.verpakking_id) === Number(a.verpakking_id))
   const fysiek = (ctx.afvullingen || []).filter((a: any) => {
     if (!afvullingVerkoopbaar(a)) return false
-    if (a.artikel_sku) return a.artikel_sku === art.artikelnummer
-    if (art._product_id && a.product_id === art._product_id) return vpMatch(a)
+    if (a.artikel_sku && (!bekend || bekend.has(String(a.artikel_sku)))) return a.artikel_sku === art.artikelnummer
+    if (art._product_id && a.product_id === art._product_id) return vpMatch(a) && !vanAnder(a)
     const b = (ctx.batches || []).find((x: any) => x && x.id === a.batch_id)
     if (!b) return false
     const bierMatch = (art._product_id && b.product_id === art._product_id)
@@ -154,6 +167,26 @@ export function wcVoorraadLijst(
 /** Wat de automatische push moet sturen: alles wat afwijkt van de vorige push. */
 export const gewijzigdeVoorraad = (lijst: WcVoorraadRegel[]): WcVoorraadRegel[] =>
   (lijst || []).filter(r => r.gepusht !== Math.max(0, Math.round(r.voorraad)))
+
+/**
+ * De winkel paste zijn voorraad zelf aan (een webshoporder werd daar geannuleerd
+ * of terugbetaald): wat wij het laatst stuurden is dan niet meer wat er staat.
+ * Zonder dat getal gaat de volgende push weer mee. Geeft dezelfde lijst terug als
+ * er niets verandert.
+ */
+export function vergeetGepushteVoorraad<A extends {artikelnummer?: string | null, sku?: string | null, wc?: any}>(
+  artikelen: A[], skus: ReadonlySet<string>,
+): A[] {
+  let anders = false
+  const uit = (artikelen || []).map(a => {
+    const sku = String(a?.artikelnummer || a?.sku || '')
+    if (!sku || !skus.has(sku) || a?.wc?.voorraad_gepusht == null) return a
+    anders = true
+    const {voorraad_gepusht: _v, voorraad_gepusht_op: _o, ...wc} = a.wc
+    return {...a, wc}
+  })
+  return anders ? uit : artikelen
+}
 
 export interface WcVoorraadPushUitkomst {
   gelukt: WcVoorraadRegel[]

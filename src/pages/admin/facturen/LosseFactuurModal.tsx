@@ -57,7 +57,7 @@ const LosseFactuurModal: React.FC<LosseFactuurModalProps> = ({
           </div>
           <div>
             <label className={LABEL}>{t('lbl_date')}</label>
-            <input type="date" value={form.datum} onChange={e => zet('datum', e.target.value)} className={VELD} />
+            <input aria-label={t('lbl_date')} type="date" value={form.datum} onChange={e => zet('datum', e.target.value)} className={VELD} />
             {ri && (
               <p className="mt-1 text-xs text-orange-700">
                 ↪ {t('msg_btw_rollover_verkoop').replace('{from}', ri.vanafPeriode).replace('{to}', ri.rolloverNaar)}
@@ -76,21 +76,21 @@ const LosseFactuurModal: React.FC<LosseFactuurModalProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div className="sm:col-span-2">
             <label className={LABEL}>{t('lbl_klant_straat')}</label>
-            <input type="text" value={form.klant_straat} onChange={e => zet('klant_straat', e.target.value)} className={VELD} />
+            <input aria-label={t('lbl_klant_straat')} type="text" value={form.klant_straat} onChange={e => zet('klant_straat', e.target.value)} className={VELD} />
           </div>
           <div>
             <label className={LABEL}>{t('lbl_klant_postcode')}</label>
-            <input type="text" value={form.klant_postcode} onChange={e => zet('klant_postcode', e.target.value)} className={VELD} />
+            <input aria-label={t('lbl_klant_postcode')} type="text" value={form.klant_postcode} onChange={e => zet('klant_postcode', e.target.value)} className={VELD} />
           </div>
           <div>
             <label className={LABEL}>{t('lbl_klant_stad')}</label>
-            <input type="text" value={form.klant_stad} onChange={e => zet('klant_stad', e.target.value)} className={VELD} />
+            <input aria-label={t('lbl_klant_stad')} type="text" value={form.klant_stad} onChange={e => zet('klant_stad', e.target.value)} className={VELD} />
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={LABEL}>{t('lbl_klant_btw_nummer')}</label>
-            <input type="text" value={form.klant_btw_nummer} onChange={e => zet('klant_btw_nummer', e.target.value)}
+            <input aria-label={t('lbl_klant_btw_nummer')} type="text" value={form.klant_btw_nummer} onChange={e => zet('klant_btw_nummer', e.target.value)}
               placeholder="NL000000000B01" className={VELD} />
           </div>
         </div>
@@ -128,7 +128,7 @@ const LosseFactuurModal: React.FC<LosseFactuurModalProps> = ({
                   <div className="col-span-5 sm:col-span-2 text-right text-sm font-medium text-gray-700 tabular-nums">{fmt(bruto)}</div>
                   <button type="button" onClick={() => setForm((f: any) => ({ ...f, regels: f.regels.filter((_: any, j: number) => j !== i) }))}
                     aria-label={t('btn_delete')} title={t('btn_delete')}
-                    className="col-span-1 min-h-tap sm:min-h-0 text-gray-300 hover:text-red-500 transition-colors text-base font-bold leading-none">✕</button>
+                    className="col-span-1 min-h-tap sm:min-h-0 text-gray-400 hover:text-red-500 transition-colors text-base font-bold leading-none">✕</button>
                 </div>
               )
             })}

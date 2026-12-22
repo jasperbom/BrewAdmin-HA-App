@@ -145,6 +145,31 @@ export const blokkeerVoorIncident = <T extends Afvulling>(
     : a)
 }
 
+/** De veiligheidsincidenten die bier nog tegenhouden: alles behalve wat onterecht bleek. */
+const houdtTegen = (i: HaccpIncident | null | undefined): i is HaccpIncident =>
+  !!i && i.soort === 'veiligheid' && !i.onterecht
+
+/** Een nieuwe afvulling op een batch of lotcode waar een veiligheidsincident
+ *  op rust: meteen geblokkeerd, net als wat er al stond. Zonder dit was bier dat
+ *  ná het vastleggen werd afgevuld gewoon te koop. Een afgesloten incident telt
+ *  alleen nog voor de lotcodes die het noemt; een open incident zonder lotcode
+ *  geldt voor de hele batch. */
+export const blokkeerNieuweAfvulling = <T extends Afvulling>(
+  afvulling: T, incidenten: readonly HaccpIncident[] | null | undefined,
+): T => (incidenten || [])
+  .filter(i => houdtTegen(i) && (i.status === 'open' || (i.sessie_ids || []).length > 0))
+  .reduce<T>((a, i) => blokkeerVoorIncident([a], i)[0], afvulling)
+
+/** Na het opheffen van één incident: wat ook onder een ander veiligheidsincident
+ *  valt blijft dicht, nu op naam van dat incident. Het tweede incident laat bij
+ *  het vastleggen geen spoor na op een afvulling die al geblokkeerd was. */
+export const herblokkeer = <T extends Afvulling>(
+  afvullingen: readonly T[] | null | undefined,
+  incidenten: readonly HaccpIncident[] | null | undefined, behalveId: number,
+): T[] => (incidenten || [])
+  .filter(i => houdtTegen(i) && Number(i.id) !== Number(behalveId))
+  .reduce<T[]>((lijst, i) => blokkeerVoorIncident(lijst, i), [...(afvullingen || [])])
+
 /** Het vermoeden bleek onterecht: alleen wat dít incident blokkeerde komt vrij. */
 export const deblokkeerIncident = <T extends Afvulling>(
   afvullingen: readonly T[] | null | undefined,

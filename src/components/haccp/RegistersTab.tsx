@@ -110,7 +110,7 @@ function WaterLijst({waterkwaliteit, setWaterkwaliteit, auditLog, setAuditLog, m
             <Inp label={t('lbl_datum')} type="date" value={edit.datum || ''} onChange={v => setEdit({...edit, datum: v})} req />
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_water_bron')}</label>
-              <select value={edit.bron || 'leidingwater'} onChange={e => setEdit({...edit, bron: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_water_bron')} value={edit.bron || 'leidingwater'} onChange={e => setEdit({...edit, bron: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 <option value="leidingwater">{t('haccp_water_bron_leiding')}</option>
                 <option value="bron">{t('haccp_water_bron_bron')}</option>
                 <option value="osmose">{t('haccp_water_bron_osmose')}</option>
@@ -123,7 +123,7 @@ function WaterLijst({waterkwaliteit, setWaterkwaliteit, auditLog, setAuditLog, m
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_water_resultaat')}</label>
-              <select value={edit.resultaat || 'goed'} onChange={e => setEdit({...edit, resultaat: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_water_resultaat')} value={edit.resultaat || 'goed'} onChange={e => setEdit({...edit, resultaat: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 <option value="goed">{t('haccp_water_goed')}</option>
                 <option value="afwijkend">{t('haccp_water_afwijkend')}</option>
               </select>
@@ -190,7 +190,7 @@ function OngedierteLijst({ongedierte, setOngedierte, auditLog, setAuditLog, moda
             <Inp label={t('lbl_datum')} type="date" value={edit.datum || ''} onChange={v => setEdit({...edit, datum: v})} req />
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_ongd_type')}</label>
-              <select value={edit.type || 'controle'} onChange={e => setEdit({...edit, type: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_ongd_type')} value={edit.type || 'controle'} onChange={e => setEdit({...edit, type: e.target.value})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 <option value="controle">{t('haccp_ongd_controle')}</option>
                 <option value="waarneming">{t('haccp_ongd_waarneming')}</option>
               </select>

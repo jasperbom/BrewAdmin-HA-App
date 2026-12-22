@@ -74,6 +74,8 @@ const veldCls = (fout?: boolean) =>
 const RegelEditor: React.FC<RegelEditorProps> = ({ regel: r, onWijzig, onSoort, incl, verlegd, ctx, fouten, smal, etiket, bewerken, onKiesSoort }) => {
   const id = React.useId()
   const [eigenschappenOpen, setEigenschappenOpen] = React.useState(false)
+  /** Het bedrag zoals het nu getypt wordt (zie totaalVeld). */
+  const [getypt, setGetypt] = React.useState<{ regel: number, tekst: string } | null>(null)
   const scan = new Set(r.uitScan || [])
   const etiketVelden = new Set(r.uitEtiket || [])
   const bron = (veld: string): 'scan' | 'etiket' | null => etiketVelden.has(veld) ? 'etiket' : scan.has(veld) ? 'scan' : null
@@ -138,8 +140,12 @@ const RegelEditor: React.FC<RegelEditorProps> = ({ regel: r, onWijzig, onSoort, 
       <div className="flex items-baseline justify-between gap-1.5 mb-1">
         <label htmlFor={`${id}-tot`} className="text-sm font-medium text-gray-700 truncate">{incl ? t('inkoop_bedrag_incl') : t('inkoop_bedrag_excl')}</label>
       </div>
-      <input id={`${id}-tot`} type="number" inputMode="decimal" step="0.01" value={totaalWeergave(r, incl)}
-        onChange={e => zet(['totaal', 'prijs'], zetTotaal(r, e.target.value, incl))}
+      {/* Tijdens het typen de tekst zoals hij getypt is: inclusief BTW wordt het
+          bedrag uit het netto teruggerekend en op twee decimalen gezet, en dan
+          werd de "1" van "121" meteen "1.00". */}
+      <input id={`${id}-tot`} type="number" inputMode="decimal" step="0.01" value={getypt?.regel === r._id ? getypt.tekst : totaalWeergave(r, incl)}
+        onChange={e => { setGetypt({ regel: r._id, tekst: e.target.value }); zet(['totaal', 'prijs'], zetTotaal(r, e.target.value, incl)) }}
+        onBlur={() => setGetypt(null)}
         aria-invalid={fout('totaal') ? true : undefined}
         className={veldCls(!!fout('totaal'))} />
       {fout('totaal') && <p className="mt-1 text-xs text-red-600">{fout('totaal')}</p>}

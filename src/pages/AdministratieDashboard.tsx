@@ -137,7 +137,7 @@ function AdministratieDashboard({
 
       {/* ── Deze maand ───────────────────────────────────────────────────── */}
       <div className="mb-6">
-        <h3 className="text-sm font-semibold text-gray-800 mb-2">{t('besl_maand_titel')}</h3>
+        <h2 className="text-sm font-semibold text-gray-800 mb-2">{t('besl_maand_titel')}</h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <StatCard label={t('besl_stat_omzet')} value={fmt(centNaarEuro(cijfers.omzetCent))} sub={vorigeMaand(cijfers.omzetVorigeCent, t('besl_stat_omzet_sub'))}
             onClick={() => naarMaand('verkoop')} />

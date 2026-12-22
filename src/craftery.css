@@ -77,6 +77,10 @@ html[data-thema="craftery"] {
   --oranje-800: 126 43 22;   /* #7e2b16 */
   --oranje-900: 102 37 21;   /* #662515 */
   --oranje-950: 56 16 8;     /* #381008 */
+  /* Als tekst: deze schaal is al leesbaar. */
+  --tekst-grijs-400: var(--grijs-400);
+  --tekst-grijs-500: var(--grijs-500);
+  --tekst-oranje: var(--oranje-600);
 }
 
 html[data-thema="craftery"] body,

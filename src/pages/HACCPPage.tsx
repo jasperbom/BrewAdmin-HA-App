@@ -9,6 +9,7 @@ import { telAchterstalligeSchoonmaakTaken } from '../utils/taken'
 import Btn from '../components/ui/Btn'
 import Modal from '../components/ui/Modal'
 import Inp from '../components/ui/Inp'
+import StatusChips from '../components/ui/StatusChips'
 import SectionHeader from '../components/ui/SectionHeader'
 import TraceTab from '../components/haccp/TraceTab'
 import ReinigingTab from '../components/haccp/ReinigingTab'
@@ -59,14 +60,7 @@ function HACCPPage(props: any) {
   return (
     <div>
       <h2 className="text-2xl font-bold text-gray-900 mb-4">{t('haccp_dash_title')}</h2>
-      <div className="flex flex-wrap gap-1 mb-4">
-        {tabs.map(tb=>(
-          <button key={tb.id} onClick={()=>wissel(tb.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${tab===tb.id?'tbtn text-white':'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-            {tb.l}
-          </button>
-        ))}
-      </div>
+      <StatusChips label={t('haccp_dash_title')} chips={tabs.map(tb=>({id:tb.id, label:tb.l}))} waarde={tab} onKies={wissel} cls="mb-4" />
       {tab==='dashboard' && <DashTab {...props} setTab={setTab} />}
       {tab==='kritisch' && <KritischTab {...props} modal={modal} setModal={setModal} edit={edit} setEdit={setEdit} />}
       {tab==='reiniging' && <ReinigingTab {...props} modal={modal} setModal={setModal} edit={edit} setEdit={setEdit} />}
@@ -188,7 +182,7 @@ function DashTab({schoonmaakTaken, schoonmaakLog, capa, ing, waterkwaliteit, ong
           <div className="flex flex-wrap gap-2">
             {inOrde.map(p=>(
               <button key={p.key} onClick={()=>setTab(p.tab)}
-                className="bg-white border border-green-200 rounded-lg px-2.5 py-1.5 text-xs text-gray-600 hover:shadow-sm transition-shadow">
+                className="bg-white border border-green-200 rounded-lg px-2.5 py-1.5 min-h-tap sm:min-h-0 text-xs text-gray-600 hover:bg-gray-50 transition-colors">
                 <span className="text-green-600 mr-1">✓</span>{p.label}
                 {p.waarde != null && <span className="text-gray-500 ml-1.5">{p.waarde}</span>}
               </button>
@@ -409,7 +403,7 @@ function AllergenenTab({ing, bat, setBat, bi, lots, setIng, producten, auditLog,
               {selBatchObj && (
                 <div className="mt-3">
                   <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_allergen_notities')}</label>
-                  <textarea value={selBatchObj.allergeen_notities||''} onChange={e=>{
+                  <textarea aria-label={t('haccp_allergen_notities')} value={selBatchObj.allergeen_notities||''} onChange={e=>{
                     const v = e.target.value
                     setBat((prev:any[])=>(prev||[]).map((b:any)=>b.id===selBatch?{...b,allergeen_notities:v}:b))
                   }} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border" rows={2} placeholder={t('haccp_allergen_notities')} />
@@ -830,7 +824,7 @@ function CAPALijst({capa, setCapa, auditLog, setAuditLog, modal, setModal, edit,
             <Inp label={t('haccp_capa_verantwoordelijke')} value={edit.verantwoordelijke||''} onChange={v=>setEdit({...edit,verantwoordelijke:v})} />
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('haccp_capa_status')}</label>
-              <select value={edit.status||'open'} onChange={e=>setEdit({...edit,status:e.target.value,afgerond_datum:e.target.value==='afgerond'?tod():edit.afgerond_datum})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
+              <select aria-label={t('haccp_capa_status')} value={edit.status||'open'} onChange={e=>setEdit({...edit,status:e.target.value,afgerond_datum:e.target.value==='afgerond'?tod():edit.afgerond_datum})} className="t-input w-full text-sm px-3 py-1.5 rounded-lg border">
                 <option value="open">{t('haccp_capa_status_open')}</option>
                 <option value="in_behandeling">{t('haccp_capa_status_in_behandeling')}</option>
                 <option value="afgerond">{t('haccp_capa_status_afgerond')}</option>

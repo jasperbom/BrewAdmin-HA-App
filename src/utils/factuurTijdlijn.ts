@@ -103,10 +103,12 @@ export type VerkoopActie =
  * in het detail): te laat → de volgende herinnering (per mail als de
  * mailserver aan staat, anders als PDF); open → markeer betaald; betaald of
  * creditnota → de PDF. Al aangemaand en nog steeds te laat: markeer betaald.
+ * Hangt er al een bijschrijving aan (`gekoppeld`), dan nooit een herinnering: de
+ * klant heeft betaald, alleen de status staat nog open.
  */
-export function verkoopPrimaireActie(stand: VerkoopStand, smtpAan: boolean): VerkoopActie {
+export function verkoopPrimaireActie(stand: VerkoopStand, smtpAan: boolean, gekoppeld = false): VerkoopActie {
   if (stand.fase === 'betaald' || stand.fase === 'credit') return { soort: 'pdf' }
-  if (stand.teLaat && stand.volgende) {
+  if (stand.teLaat && stand.volgende && !gekoppeld) {
     return { soort: smtpAan ? 'herinnering_mail' : 'herinnering_pdf', niveau: stand.volgende }
   }
   return { soort: 'betaald' }

@@ -58,3 +58,15 @@ describe('Standaard (andere thema\'s): exact het grijs en oranje van Tailwind', 
     expect(schaal(standaard, 'oranje')['800']).toBe('#9a3412')
   })
 })
+
+describe('Grijs en oranje als tekst (tailwind.config.js → textColor)', () => {
+  const waarde = (naam: string): string => {
+    const m = new RegExp(`--${naam}: (\\d+) (\\d+) (\\d+);`).exec(standaard)
+    return '#' + m!.slice(1).map(x => Number(x).toString(16).padStart(2, '0')).join('')
+  }
+  it('is leesbaar op wit, grijs-50/100 en oranje-50/100', () => {
+    for (const naam of ['tekst-grijs-400', 'tekst-grijs-500', 'tekst-oranje'])
+      for (const vlak of ['#ffffff', '#f9fafb', '#f3f4f6', '#fff7ed', '#ffedd5'])
+        expect(contrast(waarde(naam), vlak), `${naam} op ${vlak}`).toBeGreaterThanOrEqual(4.5)
+  })
+})

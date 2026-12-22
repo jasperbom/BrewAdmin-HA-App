@@ -73,7 +73,7 @@ import TankReinigingForm from '../components/TankReinigingForm'
 import BlokkadeKaart, { blokkadeSamenvatting } from '../components/haccp/BlokkadeKaart'
 import { magAfvullen, isLegacyBatch, actueleVrijgave, maakParaaf } from '../utils/haccp'
 import { IncidentBlad, IncidentKaart, IncidentLijst } from '../components/batch/Incident'
-import { nieuwIncident, sluitIncident, blokkeerVoorIncident, deblokkeerIncident, type IncidentInvoer } from '../utils/incident'
+import { nieuwIncident, sluitIncident, blokkeerVoorIncident, blokkeerNieuweAfvulling, herblokkeer, deblokkeerIncident, type IncidentInvoer } from '../utils/incident'
 import { traceBatch } from '../utils/trace'
 import { retourSensorVoorTank } from '../utils/reinigingsmiddelen'
 import type { HaccpIncident } from '../types'
@@ -268,7 +268,7 @@ const FlowVeld: React.FC<{
   return (
     <div>
       <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
-      <input
+      <input aria-label={label}
         type="number"
         value={v}
         step={step}
@@ -1188,7 +1188,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
       return items.filter(Boolean) as ChecklistItem[]
     }
     if (fase === 'Afgevuld') {
-      const houdtestStand = houdtestVoorBatch(selB.id, afvulSessies, verkoopVrijgaven)
+      const houdtestStand = houdtestVoorBatch(selB.id, afvulSessies, verkoopVrijgaven, av)
       const rest = tankRestVolume(selB, mijnAv as any, mijnVerlies as any)
       const afgevuldL = mijnAv.reduce((s: number, a: any) =>
         s + (Number(a.inhoud_per_eenheid ?? a.inhoud_liter) || 0) * (Number(a.hoeveelheid) || 0), 0)
@@ -1295,7 +1295,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
   // stappen staan in de fase Afvullen.
   const gereedPoort = (): string | null => {
     if (!selB) return null
-    const h = houdtestVoorBatch(selB.id, afvulSessies, verkoopVrijgaven)
+    const h = houdtestVoorBatch(selB.id, afvulSessies, verkoopVrijgaven, av)
     if (h?.stand === 'quarantaine') return t('flow_poort_houdtest').replace('{datum}', fmtD(h.klaar_op))
     if (h?.stand !== 'afgekeurd') {
       const te = teEtiketteren(selB.id, afvulSessies, av)
@@ -1674,7 +1674,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-0.5">{t('nav_producten')}</label>
               <div className="flex gap-1">
-                <select value={selB.product_id || ''} onChange={e => {
+                <select aria-label={t('nav_producten')} value={selB.product_id || ''} onChange={e => {
                   const pid = e.target.value ? Number(e.target.value) : ''
                   const prod = (producten || []).find((p: any) => p.id === pid)
                   updateBatch({ product_id: pid || '', biernaam: prod?.naam || selB.biernaam, stijl: prod?.stijl || selB.stijl })
@@ -1697,7 +1697,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
               <Inp label={t('lbl_liters_fermented')} type="number" value={selB.liter_vergist ?? ''} onChange={commitNum('liter_vergist')} placeholder="0" />
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-0.5">{t('lbl_gn_code')}</label>
-                <select value={selB.gn_code || ''} onChange={e => updateBatch({ gn_code: e.target.value })}
+                <select aria-label={t('lbl_gn_code')} value={selB.gn_code || ''} onChange={e => updateBatch({ gn_code: e.target.value })}
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm bg-white t-input">
                   <option value="">—</option>
                   {GN_OPTIES.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
@@ -1872,8 +1872,11 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     const vrij = selB && actueleVrijgave(haccpVrijgaven || [], selB.id)?.oordeel === 'vrijgegeven'
     return vrij ? vraag : `${t('haccp_ccp1_koelen_eerst')} ${vraag}`
   }
+  // Alleen met bier in de tank: elke fasekaart is te openen, en koelen zette ook
+  // een geplande of afgevulde batch in Conditioneren.
+  const magKoelen = selB?.status === 'Vergisten' || selB?.status === 'Conditioneren'
   const startColdCrash = async () => {
-    if (!selB) return
+    if (!selB || !magKoelen) return
     const target = Number(coldcrashInst?.target_temp ?? 2)
     const ramp = Number(coldcrashInst?.ramp_per_uur ?? 1)
     const nowIso = new Date().toISOString()
@@ -1939,6 +1942,17 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     }
     return null
   }
+  // Tot de stap naar Vergisten is de tank alleen gereserveerd en vrij om te
+  // wisselen. Daarna zit er bier in: dan loopt het via Tank verplaatsen (ontsmet?
+  // oude tank vuil, historie), ook als je een eerdere fasekaart openklapt.
+  const tankVrijTeKiezen = selB?.status === 'Gepland' || selB?.status === 'Brouwen'
+  const tankVast = (
+    <div>
+      <p className="text-xs font-semibold text-gray-500 mb-1">{t('flow_chk_tank')}</p>
+      <p className="text-sm text-gray-800">{selB?.tank || '—'}</p>
+      <p className="text-xs text-gray-500 mt-0.5">{t('tank_wissel_via_verplaatsen')}</p>
+    </div>
+  )
   const verplaatsTank = () => {
     if (!selB || !moveTankTarget) return
     const doelTank = (tanks || []).find((tk: any) => tk.id === moveTankTarget)
@@ -1992,7 +2006,15 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
 
   // ── Carbonatie (compacte variant van de Batches-sessie-flow) ──────────────
   const co2SensorOn = !!(haInst?.co2_enabled && haInst?.co2_entity)
+  // Tussen de controle hieronder en het opslaan zit een uitlezing van de weegschaal:
+  // een tweede tik in die tijd gaf twee actieve sessies.
+  const carbBezig = React.useRef(false)
   const startCarbSessie = async () => {
+    if (carbBezig.current) return
+    carbBezig.current = true
+    try { await startCarbSessieEcht() } finally { carbBezig.current = false }
+  }
+  const startCarbSessieEcht = async () => {
     if (!selB) return
     const batchLiter = Number(selB.liter_vergist || 0)
     // Waarom er geen sessie start, staat onder de knop (carbFout).
@@ -2033,7 +2055,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
         if (!isNaN(raw)) nieuw.start_cilinder_gram = (haInst.co2_unit || 'kg') === 'g' ? raw : raw * 1000
       } catch {}
     }
-    setCarbSessies((prev: any[]) => [...(prev || []), nieuw])
+    setCarbSessies((prev: any[]) => (prev || []).some((s: any) => s.batch_id === nieuw.batch_id && s.status === 'actief') ? prev : [...(prev || []), nieuw])
     logAudit(auditLog, setAuditLog, {entiteit: 'Carbonatiesessie', entiteit_id: nieuw.id, actie: 'aangemaakt', omschrijving: `Batch ${selB.naam || ''}: ${vols} vols @ ${temp}°C (${carbForm.methode})`})
     setCarbForm(emptyCarb)
   }
@@ -2102,7 +2124,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     }
     const avId = newId(av || [])
     const prodId = Number(velden.product_id)
-    const pArt = prodId ? (productArtikelen || []).find((a: any) => a.product_id === prodId && a.verpakking_id === Number(velden.verpakking_id)) : null
+    const pArt = prodId ? (productArtikelen || []).find((a: any) => a.product_id === prodId && Number(a.verpakking_id) === Number(velden.verpakking_id)) : null
     const avArtKey = `${selB?.biernaam || selB?.naam || ''}|||${vp.naam || velden.verpakking_type || ''}`.toLowerCase()
     const avArt = pArt || (artikelen || []).find((a: any) => a.key?.toLowerCase() === avArtKey)
     const voorcalc = berekenVoorcalcVoorAfvulling(
@@ -2111,7 +2133,9 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
       accijnsInst,
       velden.datum || tod()
     )
-    setAv((prev: any[]) => [...(prev || []), {
+    // Rust er een veiligheidsincident op deze batch of lotcode, dan komt dit bier
+    // geblokkeerd binnen (utils/incident.ts).
+    setAv((prev: any[]) => [...(prev || []), blokkeerNieuweAfvulling({
       id: avId,
       batch_id: selB.id,
       ...velden,
@@ -2133,7 +2157,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
       // Quarantaine tot de houdtest, en een etiket dat er pas na de vrijgave
       // op gaat: niet te koop tot het zover is (utils/houdtest.ts).
       ...afvulVlaggen(sessie, {verkoopvrijgaven: verkoopVrijgaven, etiketcontroles: haccpEtiketcontroles, productId: prodId}),
-    }])
+    }, haccpIncidenten)])
     const prod = (producten || []).find((p: any) => p.id === prodId)
     addLog({type: 'afvullen', batch_id: selB.id, batch_naam: selB?.naam || '', afvulling_id: avId,
       verpakking_type: vp.naam || velden.verpakking_type, hoeveelheid: n, eenheid: 'stuks',
@@ -2999,7 +3023,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
                 <span className="text-xs whitespace-nowrap">{s.temp !== '' && s.temp != null ? `${s.temp}°C` : '—'}</span>
                 <span className="text-xs text-gray-400 whitespace-nowrap text-right">
                   <span>{s.tijd ? t('duur_dagen_kort').replace('{n}', String(s.tijd)) : ''}{s.ramp ? ` · ${t('duur_uren_kort').replace('{n}', String(s.ramp))}` : ''}</span>
-                  {eindMs != null && <span className="block text-xs text-gray-300">→ {fmtMs(eindMs)}</span>}
+                  {eindMs != null && <span className="block text-xs text-gray-400">→ {fmtMs(eindMs)}</span>}
                 </span>
               </div>
             )
@@ -3271,7 +3295,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
               <div>
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('carb_co2_used_gram')}</label>
                 <div className="flex items-center gap-2">
-                  <input type="number" value={carbComplete.verbruikt_co2_gram} onChange={e => setCarbComplete((f: any) => ({...f, verbruikt_co2_gram: e.target.value}))} placeholder={Number(actief.doel_co2_gram_verbruik).toFixed(0)} className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none shadow-sm placeholder-gray-300" />
+                  <input aria-label={t('carb_co2_used_gram')} type="number" value={carbComplete.verbruikt_co2_gram} onChange={e => setCarbComplete((f: any) => ({...f, verbruikt_co2_gram: e.target.value}))} placeholder={Number(actief.doel_co2_gram_verbruik).toFixed(0)} className="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none shadow-sm placeholder-gray-300" />
                   {actieveIndicator && <span className={`text-xs px-2 py-1 rounded ${actieveIndicator.cls} whitespace-nowrap`}>{actieveIndicator.label}</span>}
                 </div>
               </div>
@@ -3280,7 +3304,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('carb_remark')}</label>
-              <input type="text" value={carbComplete.opmerking} onChange={e => setCarbComplete((f: any) => ({...f, opmerking: e.target.value}))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none shadow-sm" />
+              <input aria-label={t('carb_remark')} type="text" value={carbComplete.opmerking} onChange={e => setCarbComplete((f: any) => ({...f, opmerking: e.target.value}))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none shadow-sm" />
             </div>
             <div className="flex gap-2 pt-1">
               <Btn v="green" s="sm" onClick={() => voltooiCarbSessie(actief)}>{t('carb_complete_btn')}</Btn>
@@ -3343,8 +3367,8 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
                     <select
                       value={carbStyleOverride}
                       onChange={e => setCarbStyleOverride(e.target.value)}
-                      className="mt-1 w-full border border-gray-200 rounded-lg px-2 py-1 text-xs bg-white t-input outline-none shadow-sm"
-                      title={t('carb_style_pick_tooltip')}
+                      className="mt-1 w-full border border-gray-200 rounded-lg px-2 py-1 min-h-tap sm:min-h-0 text-xs bg-white t-input outline-none shadow-sm"
+                      title={t('carb_style_pick_tooltip')} aria-label={t('carb_style_pick_tooltip')}
                     >
                       <option value="">{t('carb_style_pick_placeholder')}</option>
                       {groupOrder.map(grpKey => (
@@ -3422,7 +3446,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
                       <th className="px-3 py-1.5 text-right">{t('carb_measured_co2')}</th>
                       <th className="px-3 py-1.5 text-left">{t('carb_duration')}</th>
                       <th className="px-3 py-1.5 text-center">{t('lbl_status') || 'Status'}</th>
-                      <th className="px-3 py-1.5"></th>
+                      <th className="px-3 py-1.5"><span className="sr-only">{t('lbl_acties')}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3608,14 +3632,14 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-0.5">{t('lbl_gn_code')}</label>
-            <select value={avF.gn_code || ''} onChange={e => setAvF((f: any) => ({...f, gn_code: e.target.value}))}
+            <select aria-label={t('lbl_gn_code')} value={avF.gn_code || ''} onChange={e => setAvF((f: any) => ({...f, gn_code: e.target.value}))}
               className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm bg-white t-input">
               <option value="">—</option>
               {GN_OPTIES.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
             </select>
           </div>
           {avF.product_id && avF.verpakking_id && (() => {
-            const matchedArt = (productArtikelen || []).find((a: any) => a.product_id === Number(avF.product_id) && a.verpakking_id === Number(avF.verpakking_id))
+            const matchedArt = (productArtikelen || []).find((a: any) => a.product_id === Number(avF.product_id) && Number(a.verpakking_id) === Number(avF.verpakking_id))
             if (matchedArt?.artikelnummer) {
               return (
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-green-50 border border-green-200 rounded text-sm">
@@ -3753,7 +3777,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
                     </span>
                   )}
                   <button type="button" onClick={() => delAv(a.id)} title={t('btn_delete')} aria-label={t('btn_delete')}
-                    className="ml-auto text-gray-300 hover:text-red-500 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0">✕</button>
+                    className="ml-auto text-gray-400 hover:text-red-500 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0">✕</button>
                 </div>
               )
             })}
@@ -3789,7 +3813,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     let opbrengst = 0
     let zonderPrijs = 0
     for (const a of mijnAv) {
-      const pArt = (productArtikelen || []).find((x: any) => x.product_id === a.product_id && x.verpakking_id === a.verpakking_id)
+      const pArt = (productArtikelen || []).find((x: any) => x.product_id === a.product_id && Number(x.verpakking_id) === Number(a.verpakking_id))
       const art = pArt || (a.artikel_sku ? (artikelen || []).find((x: any) => x.artikelnummer === a.artikel_sku) : null)
       const prijs = Number(art?.verkoopprijs || 0)
       if (prijs > 0) opbrengst += prijs * Number(a.hoeveelheid || 0)
@@ -4067,18 +4091,20 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
               </FlowStap>
               <FlowStap title={t('flow_stap_planning')} done={planningDone} detail={planningDetail || undefined} {...so('planning', planningDone)}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Sel label={t('flow_chk_tank')} value={selB.tank || ''} onChange={v => updateBatch({ tank: v })}
-                    opts={tankOptiesOpDatum(selB)} />
+                  {tankVrijTeKiezen
+                    ? <Sel label={t('flow_chk_tank')} value={selB.tank || ''} onChange={v => updateBatch({ tank: v })}
+                        opts={tankOptiesOpDatum(selB)} />
+                    : tankVast}
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_datum')}</label>
-                    <input type="date" value={selB.datum || ''} onChange={e => updateBatch({ datum: e.target.value })}
+                    <input aria-label={t('lbl_datum')} type="date" value={selB.datum || ''} onChange={e => updateBatch({ datum: e.target.value })}
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white t-input outline-none transition-all duration-150 shadow-sm" />
                   </div>
                   {/* Tanktijd + auto-bereken (overgenomen van de Batches-pagina) */}
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">{t('plan_tank_tijd')}</label>
                     <div className="flex items-center gap-1">
-                      <input type="number" value={String(selB.tank_dagen ?? '')}
+                      <input aria-label={t('plan_tank_tijd')} type="number" value={String(selB.tank_dagen ?? '')}
                         onChange={e => updateBatch({ tank_dagen: e.target.value === '' ? '' : Number(e.target.value) })}
                         placeholder={String(berekenTanktijd(selB.vergistingsprofiel, Number(planningInst?.conditioneren_dagen ?? 14)) || 14)}
                         className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-24 bg-white t-input outline-none shadow-sm" />
@@ -4139,8 +4165,10 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
               <FlowStap title={t('flow_stap_gisttank')} done={tankDone} detail={clMap.tank?.detail} {...so('gisttank', tankDone)}>
                 <p className="text-xs text-gray-500">{t('flow_gisttank_uitleg')}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Sel label={t('flow_chk_tank')} value={selB.tank || ''} onChange={v => updateBatch({ tank: v })}
-                    opts={tankOptiesVoor(selB.id)} />
+                  {tankVrijTeKiezen
+                    ? <Sel label={t('flow_chk_tank')} value={selB.tank || ''} onChange={v => updateBatch({ tank: v })}
+                        opts={tankOptiesVoor(selB.id)} />
+                    : tankVast}
                   {selB.tank && (
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_status')}</label>
@@ -4280,7 +4308,7 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
                     <span className="text-gray-600">· {t('lbl_gestart')}: {fmtD(selB.cold_crash_datum)}</span>
                     <BevestigKnop v="secondary" s="sm" vraag={t('dashboard_coldcrash_stop_confirm')} onBevestig={stopColdCrash}>{t('dashboard_coldcrash_stop_btn')}</BevestigKnop>
                   </div>
-                ) : (
+                ) : !magKoelen ? null : (
                   <div className="flex items-center gap-2 flex-wrap">
                     <BevestigKnop v="primary" s="sm" vraag={coldCrashVraag()} onBevestig={() => { void startColdCrash() }}><Icon n="snowflake" /> {t('dashboard_coldcrash_btn')}</BevestigKnop>
                     {coldcrashInst?.enabled && (
@@ -4547,8 +4575,9 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     const paraaf = maakParaaf(whoami)
     const dicht = sluitIncident(inc, invoer, paraaf)
     setHaccpIncidenten((prev: HaccpIncident[]) => (prev || []).map(i => i.id === inc.id ? dicht : i))
-    // Onterecht vermoeden: alleen wat dít incident blokkeerde komt weer vrij.
-    if (invoer.onterecht) setAv((prev: any[]) => deblokkeerIncident(prev || [], inc.id, paraaf.tijdstip))
+    // Onterecht vermoeden: alleen wat dít incident blokkeerde komt weer vrij —
+    // en niet wat ook onder een ander veiligheidsincident valt.
+    if (invoer.onterecht) setAv((prev: any[]) => herblokkeer(deblokkeerIncident(prev || [], inc.id, paraaf.tijdstip), haccpIncidenten, inc.id))
     logAudit(auditLog, setAuditLog, {
       entiteit: 'Incident', entiteit_id: inc.id, actie: 'gewijzigd',
       omschrijving: `${kopTitel.titel}: ${invoer.onterecht ? 'afgesloten, vermoeden onterecht' : 'afgesloten'} — ${dicht.oorzaak}`,

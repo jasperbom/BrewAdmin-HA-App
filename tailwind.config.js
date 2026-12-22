@@ -34,6 +34,13 @@ export default {
           950: '#411508',
         },
       },
+      // Alleen als tekst: grijs-400 (2,5:1) en oranje-600 (3,6:1) zijn op wit te
+      // licht om te lezen. Randen, vlakken en iconen met `bg-`/`border-`
+      // houden de gewone schaal (`--tekst-*` in index.css).
+      textColor: {
+        gray: { 400: 'rgb(var(--tekst-grijs-400) / <alpha-value>)', 500: 'rgb(var(--tekst-grijs-500) / <alpha-value>)' },
+        orange: { 500: 'rgb(var(--tekst-oranje) / <alpha-value>)', 600: 'rgb(var(--tekst-oranje) / <alpha-value>)' },
+      },
       // Tapdoelen als token: `min-h-tap` (44 px, ondergrens voor alles wat je
       // met een vinger raakt), `min-h-tapLg` (48 px, de primaire actie).
       spacing: {

@@ -39,8 +39,8 @@ export const findLiveKlant = (snapshot: any, klanten: any[] = []): any | null =>
 
 /** Zoek de klantkaart die bij een (nog ongekoppelde) bestelling hoort.
  * Matcht eerst op e-mail (getrimd, case-insensitief); valt terug op exact
- * dezelfde klantnaam, maar alléén als precies één klant die naam heeft —
- * bij naamgenoten is automatisch koppelen niet veilig en blijft de order
+ * dezelfde klantnaam, maar alléén als precies één klant die naam heeft en
+ * diens kaart geen ander e-mailadres draagt — bij naamgenoten is automatisch koppelen niet veilig en blijft de order
  * ongekoppeld (handmatig te koppelen via de klantkaart). */
 export const findKlantVoorOrder = (order: any, klanten: any[] = []): any | null => {
   if (!order) return null
@@ -52,7 +52,10 @@ export const findKlantVoorOrder = (order: any, klanten: any[] = []): any | null 
   const naam = (order.klant_naam || '').toString().trim().toLowerCase()
   if (naam) {
     const matches = (klanten || []).filter((k: any) => (k.naam || '').toString().trim().toLowerCase() === naam)
-    if (matches.length === 1) return matches[0]
+    // Heeft de kaart een ander e-mailadres, dan is het waarschijnlijk een
+    // naamgenoot: koppelen zou diens gegevens op deze order zetten.
+    const kaartMail = (matches[0]?.email || '').toString().trim().toLowerCase()
+    if (matches.length === 1 && (!email || !kaartMail)) return matches[0]
   }
   return null
 }
@@ -135,11 +138,20 @@ export function koppelOrderAanKlant<T extends Record<string, any>>(
     : {...b, klant_id: klantId}
 }
 
+const ADRES_VELDEN: readonly string[] = ['klant_postcode', 'klant_stad', 'klant_land']
+/** Van een webshoporder geldt wat de klant bij die bestelling opgaf. */
+const VAN_DE_ORDER: readonly string[] = [...ADRES_VELDEN, 'klant_email']
+
 /** Geeft een nieuwe snapshot waarin alle `klant_*`-velden zijn overschreven
  * met de actuele waarden van de gekoppelde klantkaart (gevonden via
  * `findLiveKlant`). Alleen niet-lege live waarden winnen; ontbrekende
  * waarden vallen terug op het bestaande snapshot. Reeds gegenereerde PDF's
  * blijven dus geldig — alleen nieuwe rendering volgt de actuele klantkaart.
+ *
+ * Bij een webshoporder (`wc_order_id`) geldt voor adres en e-mail het omgekeerde:
+ * wat de klant bij díe bestelling opgaf wint, de kaart vult alleen aan. Anders ging het pakket
+ * van een verhuisde klant naar het oude adres. Een correctie op de kaart
+ * bereikt open orders via het opslaan van de kaart (`koppelOrderAanKlant`).
  *
  * Gebruik dit overal waar klantgegevens uit een snapshot (order, factuur,
  * verkoopfactuur, herinnering, …) gerenderd of gemaild worden. */
@@ -158,10 +170,17 @@ export const resolveKlantSnapshot = (snapshot: any, klanten: any[] = []): any =>
     ['telefoon',   'klant_telefoon'],
   ]
   const overlay: any = {}
+  const vanWinkel = snapshot.wc_order_id != null
+  const heeft = (veld: string) => !!(snapshot[veld] ?? '').toString().trim()
+  const eigenAdres = vanWinkel && heeft('klant_straat')
   for (const [klantKey, snapKey] of map) {
     const v = (live[klantKey] ?? '').toString().trim()
-    if (v) overlay[snapKey] = v
+    if (!v || (vanWinkel && VAN_DE_ORDER.includes(snapKey) && heeft(snapKey))) continue
+    // Postcode, plaats en land horen bij de straat: nooit half van de kaart.
+    if (eigenAdres && ADRES_VELDEN.includes(snapKey)) continue
+    overlay[snapKey] = v
   }
+  if (eigenAdres) return { ...snapshot, ...overlay, ...(live.id != null ? { klant_id: live.id } : {}) }
   // Straat en huisnummer horen bij elkaar. Een klantkaart van vóór de
   // adressplitsing heeft vaak "Dorp 1" als straat en geen huisnummer; los
   // over een order met "Dorp" + "1" gelegd gaf dat "Dorp 1 1". Staat het

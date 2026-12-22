@@ -64,7 +64,7 @@ const BestellijstModal: React.FC<BestellijstModalProps> = ({ shortages, lots = [
                     <table className="w-full text-sm">
                       <thead className="bg-gray-50">
                         <tr className="text-gray-500 text-xs">
-                          <th className="text-left px-3 py-2 font-medium w-8"></th>
+                          <th className="text-left px-3 py-2 font-medium w-8"><span className="sr-only">{t('lbl_acties')}</span></th>
                           <th className="text-left px-3 py-2 font-medium">{t('lbl_name')}</th>
                           <th className="text-right px-3 py-2 font-medium">{t('plan_tekort')}</th>
                           <th className="text-left px-3 py-2 font-medium">{t('lbl_supplier')}</th>

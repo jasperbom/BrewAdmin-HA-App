@@ -14,6 +14,8 @@ import SectionHeader from '../components/ui/SectionHeader'
 import Sel from '../components/ui/Sel'
 import BevestigKnop from '../components/ui/BevestigKnop'
 import { useUndo } from '../components/ui/UndoBar'
+import NaamVeld from '../components/ui/NaamVeld'
+import { hernoemIngType, hernoemSleutel, isVastIngType } from '../utils/ingTypes'
 import PaginaMelding from '../components/bestelling/PaginaMelding'
 import { APP_NAAR_BF_STATUS } from '../utils/bfTerugschrijven'
 import { BF_NAAR_APP_STATUS } from '../utils/bfStatus'
@@ -190,7 +192,7 @@ const ServerStatusCard = () => {
         <span>{t('settings_stores_loaded')}: <strong className="text-gray-600">{info.fetched}/{info.total}</strong></span>
         <span>{t('settings_stores_pending')}: <strong className="text-gray-600">{info.pending}</strong></span>
         {info.errors > 0 && <span className="text-red-500">{t('settings_stores_errors')}: <strong>{info.errors}</strong></span>}
-        <span className="w-full text-gray-300 font-mono break-all text-xs mt-0.5">{API_BASE}</span>
+        <span className="w-full text-gray-400 font-mono break-all text-xs mt-0.5">{API_BASE}</span>
       </div>
 
       {/* Uitleg alle statussen */}
@@ -277,7 +279,7 @@ const RollenCard = ({rollen, setRollen}: {rollen: any, setRollen: (v: any) => vo
               <tr key={n} className="border-b border-gray-100">
                 <td className="py-1.5 pr-3 font-medium text-gray-700">{n}</td>
                 <td className="py-1.5 pr-3">
-                  <select value={gebruikers[n]} className={selectCls}
+                  <select aria-label={`${t('settings_rollen_title')}, ${n}`} value={gebruikers[n]} className={selectCls}
                     onChange={(e: any) => opslaan({...conf, gebruikers: {...gebruikers, [n]: e.target.value}})}>
                     {rolOpties.map(r => <option key={r} value={r}>{t('rol_' + r)}</option>)}
                   </select>
@@ -294,7 +296,7 @@ const RollenCard = ({rollen, setRollen}: {rollen: any, setRollen: (v: any) => vo
         </table>
       )}
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <input value={naam} onChange={(e: any) => setNaam(e.target.value)}
+        <input aria-label={t('settings_rollen_gebruiker_ph')} value={naam} onChange={(e: any) => setNaam(e.target.value)}
           placeholder={t('settings_rollen_gebruiker_ph')} list="ha-gebruikers-lijst"
           className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-48 focus:outline-none t-input shadow-sm" />
         <datalist id="ha-gebruikers-lijst">
@@ -307,7 +309,7 @@ const RollenCard = ({rollen, setRollen}: {rollen: any, setRollen: (v: any) => vo
               </option>
             ))}
         </datalist>
-        <select value={rol} onChange={(e: any) => setRol(e.target.value)} className={selectCls}>
+        <select aria-label={t('settings_rollen_title')} value={rol} onChange={(e: any) => setRol(e.target.value)} className={selectCls}>
           {rolOpties.map(r => <option key={r} value={r}>{t('rol_' + r)}</option>)}
         </select>
         <Btn disabled={!naam.trim()} onClick={() => {
@@ -318,7 +320,7 @@ const RollenCard = ({rollen, setRollen}: {rollen: any, setRollen: (v: any) => vo
       <PaginaMelding tekst={fout} onSluit={() => setFout('')} cls="mb-4" />
       <div className="flex flex-wrap items-center gap-3">
         <label className="text-xs font-semibold text-gray-500">{t('settings_rollen_standaard')}</label>
-        <select value={conf.standaard_rol || 'beheer'} className={selectCls}
+        <select aria-label={t('settings_rollen_standaard')} value={conf.standaard_rol || 'beheer'} className={selectCls}
           onChange={(e: any) => opslaan({...conf, standaard_rol: e.target.value})}>
           {rolOpties.map(r => <option key={r} value={r}>{t('rol_' + r)}</option>)}
         </select>
@@ -366,24 +368,24 @@ const LoginStyleCard = ({inst, setInst}: {inst: any, setInst: (v: any) => void})
       <div className="space-y-3">
         <div>
           <label className={lbl}>{t('lbl_login_titel')}</label>
-          <input value={draft.titel} onChange={(e: any) => setDraft({...draft, titel: e.target.value})}
+          <input aria-label={t('lbl_login_titel')} value={draft.titel} onChange={(e: any) => setDraft({...draft, titel: e.target.value})}
             maxLength={60} placeholder="BrewAdmin" className={veld} />
         </div>
         <div>
           <label className={lbl}>{t('lbl_login_ondertitel')}</label>
-          <input value={draft.ondertitel} onChange={(e: any) => setDraft({...draft, ondertitel: e.target.value})}
+          <input aria-label={t('lbl_login_ondertitel')} value={draft.ondertitel} onChange={(e: any) => setDraft({...draft, ondertitel: e.target.value})}
             maxLength={120} placeholder={t('login_ph_ha_account')} className={veld} />
         </div>
         <div>
           <label className={lbl}>{t('lbl_login_knop')}</label>
-          <input value={draft.knop_tekst} onChange={(e: any) => setDraft({...draft, knop_tekst: e.target.value})}
+          <input aria-label={t('lbl_login_knop')} value={draft.knop_tekst} onChange={(e: any) => setDraft({...draft, knop_tekst: e.target.value})}
             maxLength={40} placeholder="Inloggen" className={veld} />
         </div>
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <label className={lbl}>{t('lbl_login_accent')}</label>
             <div className="flex items-center gap-2">
-              <input type="color" value={draft.accent}
+              <input aria-label={t('lbl_login_accent')} type="color" value={draft.accent}
                 onChange={(e: any) => setDraft({...draft, accent: e.target.value})}
                 className="h-8 w-12 border border-gray-200 rounded cursor-pointer" />
               <Btn v="secondary" s="sm" onClick={() => setDraft({...draft, accent: themaKleur()})}>
@@ -393,7 +395,7 @@ const LoginStyleCard = ({inst, setInst}: {inst: any, setInst: (v: any) => void})
           </div>
           <div>
             <label className={lbl}>{t('lbl_login_achtergrond')}</label>
-            <input type="color" value={draft.achtergrond}
+            <input aria-label={t('lbl_login_achtergrond')} type="color" value={draft.achtergrond}
               onChange={(e: any) => setDraft({...draft, achtergrond: e.target.value})}
               className="h-8 w-12 border border-gray-200 rounded cursor-pointer" />
           </div>
@@ -597,7 +599,7 @@ const BackupCard = () => {
   );
 };
 
-function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, doImport, importRef, logo, setLogo, appName, setAppName, bfCreds, setBfCreds, tanks, setTanks, batchTakenItems=[], setBatchTakenItems=()=>{}, batchTakenGroepen=[], setBatchTakenGroepen=()=>{}, haccpSchoonmaakTaken=[], wcCreds, setWcCreds, wcSyncLog, setWcSyncLog, wcImportStatus={}, lang, setLang, navTheme, setNavTheme, btwInst, setBtwInst, btwTarieven=[0,9,21], setBtwTarieven=()=>{}, inkoopFacturen=[], verkoopFacturen=[], claudeCreds={apiKey:'',enabled:false}, setClaudeCreds=()=>{}, smtpCreds={host:'',port:587,username:'',password:'',fromEmail:'',fromName:'',security:'starttls',enabled:false}, setSmtpCreds=()=>{}, mollieCreds={apiKey:'',enabled:false,redirectUrl:''}, setMollieCreds=()=>{}, ingTypes=BUILTIN_ING_TYPES, setIngTypes=()=>{}, ingTypeBtw={}, setIngTypeBtw=()=>{}, ing=[], bat=[], acc=[], accijnsAangiftes=[], breweryDetails={}, setBreweryDetails=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, bankKoppelingen={}, factuurLogo=null, setFactuurLogo=()=>{}, haInst={enabled:false, sensors:[]}, setHaInst=()=>{}, notificatieInst={enabled:false, notify_service:'', on_screen:true}, setNotificatieInst=()=>{}, coldcrashInst={enabled:false, target_temp:2, ramp_per_uur:1}, setColdcrashInst=()=>{}, planningInst={conditioneren_dagen:14}, setPlanningInst=()=>{}, websiteTelemetrie={}, setWebsiteTelemetrie=()=>{}, websiteBrouwlog={}, setWebsiteBrouwlog=()=>{}, brouwprocesInst={hop_storage:'vacuum_koel'}, setBrouwprocesInst=()=>{}, haccpInst={}, setHaccpInst=()=>{}, auditLog=[], setAuditLog=()=>{}, kostenSoorten=['Grondstoffen','Verpakkingsmateriaal','Energie','Huur','Transport','Onderhoud','Marketing','Administratie','Overig'], setKostenSoorten=()=>{}, gnCodes=[], setGnCodes=()=>{}, mailTemplates={pakbon:{subject:'',body:''},factuur:{subject:'',body:''},bestelling:{subject:'',body:''}}, setMailTemplates=()=>{}, gebruikersRollen={}, setGebruikersRollen=()=>{}, loginInst={}, setLoginInst=()=>{}, resetApp=()=>{}, integriteitData=null, integriteitSetters={}, imapCreds=null, setImapCreds=()=>{}, navDoel=null, onNavDoelConsumed=()=>{}, naAankoop=null, recepten=[], afvullingen=[]}: any) {
+function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, doImport, importRef, logo, setLogo, appName, setAppName, bfCreds, setBfCreds, tanks, setTanks, batchTakenItems=[], setBatchTakenItems=()=>{}, batchTakenGroepen=[], setBatchTakenGroepen=()=>{}, haccpSchoonmaakTaken=[], wcCreds, setWcCreds, wcSyncLog, setWcSyncLog, wcImportStatus={}, lang, setLang, navTheme, setNavTheme, btwInst, setBtwInst, btwTarieven=[0,9,21], setBtwTarieven=()=>{}, inkoopFacturen=[], verkoopFacturen=[], claudeCreds={apiKey:'',enabled:false}, setClaudeCreds=()=>{}, smtpCreds={host:'',port:587,username:'',password:'',fromEmail:'',fromName:'',security:'starttls',enabled:false}, setSmtpCreds=()=>{}, mollieCreds={apiKey:'',enabled:false,redirectUrl:''}, setMollieCreds=()=>{}, setIng=()=>{}, ingTypes=BUILTIN_ING_TYPES, setIngTypes=()=>{}, ingTypeBtw={}, setIngTypeBtw=()=>{}, ing=[], bat=[], acc=[], accijnsAangiftes=[], breweryDetails={}, setBreweryDetails=()=>{}, altRekeningen=[], setAltRekeningen=()=>{}, bankKoppelingen={}, factuurLogo=null, setFactuurLogo=()=>{}, haInst={enabled:false, sensors:[]}, setHaInst=()=>{}, notificatieInst={enabled:false, notify_service:'', on_screen:true}, setNotificatieInst=()=>{}, coldcrashInst={enabled:false, target_temp:2, ramp_per_uur:1}, setColdcrashInst=()=>{}, planningInst={conditioneren_dagen:14}, setPlanningInst=()=>{}, websiteTelemetrie={}, setWebsiteTelemetrie=()=>{}, websiteBrouwlog={}, setWebsiteBrouwlog=()=>{}, brouwprocesInst={hop_storage:'vacuum_koel'}, setBrouwprocesInst=()=>{}, haccpInst={}, setHaccpInst=()=>{}, auditLog=[], setAuditLog=()=>{}, kostenSoorten=['Grondstoffen','Verpakkingsmateriaal','Energie','Huur','Transport','Onderhoud','Marketing','Administratie','Overig'], setKostenSoorten=()=>{}, gnCodes=[], setGnCodes=()=>{}, mailTemplates={pakbon:{subject:'',body:''},factuur:{subject:'',body:''},bestelling:{subject:'',body:''}}, setMailTemplates=()=>{}, gebruikersRollen={}, setGebruikersRollen=()=>{}, loginInst={}, setLoginInst=()=>{}, resetApp=()=>{}, integriteitData=null, integriteitSetters={}, imapCreds=null, setImapCreds=()=>{}, navDoel=null, onNavDoelConsumed=()=>{}, naAankoop=null, recepten=[], afvullingen=[]}: any) {
   const [newIngType, setNewIngType] = React.useState('');
   const [newKostenSoort, setNewKostenSoort] = React.useState('');
   const [newGnCode, setNewGnCode] = React.useState('');
@@ -1160,7 +1162,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
     const opts = filteredEntities(domain, pickerKey, value)
     return (
       <div className="flex flex-col gap-1">
-        <input type="text" value={haSearch[pickerKey] || ''}
+        <input aria-label={t('settings_ha_search_ph')} type="text" value={haSearch[pickerKey] || ''}
           onChange={e => setHaSearch((s: any) => ({...s, [pickerKey]: e.target.value}))}
           placeholder={t('settings_ha_search_ph')}
           className="border border-gray-300 rounded px-2 py-1 text-xs w-full t-input" />
@@ -1493,7 +1495,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
 
         <div className="mb-4">
           <label className="block text-sm font-medium text-gray-600 mb-1">{t('settings_app_name_label')}</label>
-          <input type="text" value={appName} onChange={(e: any)=>setAppName(e.target.value)}
+          <input aria-label={t('settings_app_name_label')} type="text" value={appName} onChange={(e: any)=>setAppName(e.target.value)}
             placeholder={t('settings_app_name_placeholder')}
             className="w-full max-w-xs border border-gray-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2" />
         </div>
@@ -1537,18 +1539,22 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             return (
             <div key={tnk.id} className="flex items-center gap-1.5 bg-gray-100 border border-gray-200 rounded-lg px-3 py-1.5">
               <span className="text-sm font-medium text-gray-700 flex items-center gap-1"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA0AAAAUCAYAAABWMrcvAAADFUlEQVR42nVTS2wTVxQ97409nhmPP5AYO24bkyYNMGkRMiKqilpThJpFxdJLll2AkAptJSQWmYzIpgu2kbrspgtX3dCgRpEAW/0kaa2ShFQJqLIIjgN2QuMkY2c8n/dYRAlESe/u6J6je++5OsABlcvl5O9zuc4dfOdOUXmzT/eQb9+WKYB0Oh2iHr3EOfffHRu7Ovfk1wsAoOs6BQCyDTg1DMJGR0dPFWfmTwt+X8RznYtBVb3n2LZw85trw7quc8MwOAAuACDnzoHk83ny089jt1Kpzhufnc983pGIpwj4WcfxjvefzbSMwZtTuq7TQqHAhWw2K4yMjDAH/i8YMPjxRx+6H2jHnb/+eugFZZklk4nQxFTxwpXLlye/vv5lKZvLCbs3HYqGMoejEe66jghAqdc35NW1ugJwIsmizAj5FAC0WIz4dkTMYy0AoJQIM48emY2mWQswOWrbThSccwrS3Oeexz0hIEpkq2k9vDs2Xv7t94n19fX6hmW1apRQwsm2aQCwO4n6BHth8Z8Xi0uVJUJJvP9Mv+9Yb/dm6Wl5wy/644yx13/SNI3Pzc2JUTVMH88vTHcdfefkwPlPOo+m3hZmZmd5pD3Gw+GoZ1mWf896lUrFv7q2Geg40h1sNhtqz7upeKXy7ITdamrz00Xl5erKJhWELQBAHqB9fX1kYGCgcey9npGerrcSkxMTyrPyEmk1TbdWrfrK5cWOnu6u5VXT+nF7Tp7RbDbLAKAzGXssBgJVNaT+96Ramxal4BPHcZjjEhIKqU+Nr66UAMAwDLbrXqm0rLQdOlyWJKV278F9WZLl59WVNa+t/cisIklrmUzGt89yV2Su49htLcu6HwmrdWvLZI1GczKoyA8s2w4XCgVvnygVi7m26ypBVTUDovSn47inRUX5JRRSVc91D45GIpEAcz2STMaDZ9LpBUEI/Hvq/ZOLLdtu4xx+zvlr0c6bx8fHhVptJX/j+rVbpml+RyiGvx0e/GFyqqhXni//MTQ0JOxLq6ZpYkdvbzsAgHPyZugiqVR0J3v/V3sEB5FfAeeRVsZFp5mTAAAAAElFTkSuQmCC" style={{height:'16px',width:'auto',display:'inline'}} alt="tank" />{tnk.id}</span>
-              <select value={soort} onChange={(e: any)=>setTankSoort(tnk.id, e.target.value)}
-                className="text-xs border border-gray-300 rounded px-1 py-0.5 bg-white text-gray-600 t-input ml-1">
+              <select aria-label={`${t('lbl_type')}, ${tnk.id}`} value={soort} onChange={(e: any)=>setTankSoort(tnk.id, e.target.value)}
+                className="text-xs border border-gray-300 rounded px-1 py-0.5 min-h-tap sm:min-h-0 bg-white text-gray-600 t-input ml-1">
                 <option value="fermentatie">{t('tank_soort_fermentatie')}</option>
                 <option value="bright">{t('tank_soort_bright')}</option>
                 <option value="barrel">{t('tank_soort_barrel')}</option>
               </select>
               <button type="button" onClick={() => setProfielTank(tnk.id)}
-                className="text-xs t-accent-text hover:underline ml-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
+                className="text-xs t-accent-text hover:underline ml-1 min-h-tap sm:min-h-6 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
                 {tankLiters(tnk) != null ? t('tank_installatie_liters').replace('{n}', String(tankLiters(tnk))) : t('tank_installatie_knop')}
               </button>
-              <button onClick={()=>{logAudit(auditLog, setAuditLog, {entiteit:'Tank', entiteit_id:0, actie:'verwijderd', omschrijving:`Tank ${tnk.id} verwijderd`});setTanks((prev: any)=>prev.filter((x: any)=>x.id!==tnk.id))}}
-                className="text-gray-400 hover:text-red-500 text-xs ml-1 leading-none">✕</button>
+              <button type="button" aria-label={`${t('btn_delete')}, ${tnk.id}`} title={t('btn_delete')}
+                onClick={() => undo.plan(`tank-verwijder-${tnk.id}`, t('undo_tank_verwijderd').replace('{tank}', tnk.id), () => {
+                  logAudit(auditLog, setAuditLog, {entiteit:'Tank', entiteit_id:0, actie:'verwijderd', omschrijving:`Tank ${tnk.id} verwijderd`});
+                  setTanks((prev: any)=>prev.filter((x: any)=>x.id!==tnk.id));
+                })}
+                className="text-gray-400 hover:text-red-500 text-xs min-w-tap min-h-tap sm:min-w-6 sm:min-h-6 -mr-2">✕</button>
             </div>
             );
           })}
@@ -1556,9 +1562,9 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <div className="flex items-center gap-2 flex-wrap">
           <input type="text" value={tankInput} onChange={(e: any)=>setTankInput(e.target.value)}
             onKeyDown={(e: any)=>e.key==='Enter'&&addTank()}
-            placeholder={t('settings_tank_add_label')}
+            placeholder={t('settings_tank_add_label')} aria-label={t('settings_tank_add_label')}
             className="border border-gray-300 rounded px-3 py-1.5 text-sm w-40 t-input" />
-          <select value={tankSoortInput} onChange={(e: any)=>setTankSoortInput(e.target.value as any)}
+          <select aria-label={t('lbl_type')} value={tankSoortInput} onChange={(e: any)=>setTankSoortInput(e.target.value as any)}
             className="border border-gray-300 rounded px-2 py-1.5 text-sm bg-white t-input">
             <option value="fermentatie">{t('tank_soort_fermentatie')}</option>
             <option value="bright">{t('tank_soort_bright')}</option>
@@ -1586,7 +1592,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_planning_conditioneren')}</label>
           <div className="flex items-center gap-2">
-            <input type="number" min="0" max="365" step="1"
+            <input aria-label={t('settings_planning_conditioneren')} type="number" min="0" max="365" step="1"
               value={planningInst?.conditioneren_dagen ?? ''}
               onChange={(e: any) => {
                 const v = e.target.value
@@ -1608,7 +1614,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <p className="text-sm text-gray-500 mb-4">{t('settings_brouwproces_desc')}</p>
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_hop_storage')}</label>
-          <select
+          <select aria-label={t('settings_hop_storage')}
             value={brouwprocesInst?.hop_storage || 'vacuum_koel'}
             onChange={(e: any) => {
               const v = e.target.value
@@ -1664,7 +1670,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           ] as const).map(([veld, labelKey, stap, standaard]) => (
             <div key={veld}>
               <label className="block text-xs font-medium text-gray-500 mb-0.5">{t(labelKey)}</label>
-              <input type="number" step={stap} min={0}
+              <input aria-label={t(labelKey)} type="number" step={stap} min={0}
                 value={(haccpInst as any)?.[veld] ?? standaard}
                 onChange={(e: any) => {
                   const v = e.target.value === '' ? standaard : Number(e.target.value)
@@ -1678,7 +1684,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               sluitcontrole met omkeerproef elk half uur, zoals bij blik. */}
           <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('haccp_inst_ccp2_fles')}</label>
-            <select value={haccpInst?.ccp2_fles === 'sluitcontrole' ? 'sluitcontrole' : 'lege_flessen'}
+            <select aria-label={t('haccp_inst_ccp2_fles')} value={haccpInst?.ccp2_fles === 'sluitcontrole' ? 'sluitcontrole' : 'lege_flessen'}
               onChange={(e: any) => {
                 const v = e.target.value
                 setHaccpInst((prev: any) => ({...DEFAULT_HACCP_INST, ...(prev || {}), ccp2_fles: v}))
@@ -1695,7 +1701,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               afgekeurde houdtest geen etiketten weg. */}
           <div className="sm:col-span-2">
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('haccp_inst_etiketteren')}</label>
-            <select value={haccpInst?.etiketteren === 'na_vrijgave' ? 'na_vrijgave' : 'afvullen'}
+            <select aria-label={t('haccp_inst_etiketteren')} value={haccpInst?.etiketteren === 'na_vrijgave' ? 'na_vrijgave' : 'afvullen'}
               onChange={(e: any) => {
                 const v = e.target.value
                 setHaccpInst((prev: any) => ({...DEFAULT_HACCP_INST, ...(prev || {}), etiketteren: v}))
@@ -1712,11 +1718,11 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             worden op de HACCP-allergenenpagina. */}
         <div className="mt-4 pt-4 border-t">
           <label className="block text-xs font-medium text-gray-500 mb-1">{t('haccp_inst_toevoeging_type')}</label>
-          <div className="grid sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-2">
             {(ingTypes || []).map((typ: string) => (
-              <div key={typ} className="flex items-center gap-2">
-                <span className="text-sm text-gray-600 w-32 truncate">{typ}</span>
-                <select
+              <div key={typ} className="flex items-center gap-2 min-w-0">
+                <span className="text-sm text-gray-600 w-20 sm:w-32 flex-shrink-0 truncate" title={typ}>{typ}</span>
+                <select aria-label={`${t('haccp_inst_toevoeging_type')}, ${typ}`}
                   value={(haccpInst?.toevoeging_per_ing_type || {})[typ] || ''}
                   onChange={(e: any) => {
                     const v = e.target.value
@@ -1755,7 +1761,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_coldcrash_target')}</label>
             <div className="flex items-center gap-1">
-              <input type="number" step="0.5" min="-5" max="20"
+              <input aria-label={t('settings_coldcrash_target')} type="number" step="0.5" min="-5" max="20"
                 value={coldcrashInst?.target_temp ?? ''}
                 onChange={e => setColdcrashInst((p: any) => ({...p, target_temp: e.target.value === '' ? '' : Number(e.target.value)}))}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
@@ -1765,7 +1771,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_coldcrash_ramp')}</label>
             <div className="flex items-center gap-1">
-              <input type="number" step="0.1" min="0.1" max="10"
+              <input aria-label={t('settings_coldcrash_ramp')} type="number" step="0.1" min="0.1" max="10"
                 value={coldcrashInst?.ramp_per_uur ?? ''}
                 onChange={e => setColdcrashInst((p: any) => ({...p, ramp_per_uur: e.target.value === '' ? '' : Number(e.target.value)}))}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
@@ -1787,31 +1793,31 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('lbl_name')}</label>
-              <input type="text" value={breweryDetails?.naam||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,naam:e.target.value}))}
+              <input aria-label={t('lbl_name')} type="text" value={breweryDetails?.naam||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,naam:e.target.value}))}
                 placeholder={appName||t('settings_app_name_placeholder')}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_street')}</label>
-              <input type="text" value={breweryDetails?.straat||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,straat:e.target.value}))}
+              <input aria-label={t('settings_street')} type="text" value={breweryDetails?.straat||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,straat:e.target.value}))}
                 placeholder="Brouwerijstraat"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_housenumber')}</label>
-              <input type="text" value={breweryDetails?.huisnummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,huisnummer:e.target.value}))}
+              <input aria-label={t('settings_housenumber')} type="text" value={breweryDetails?.huisnummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,huisnummer:e.target.value}))}
                 placeholder="1A"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-40 t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_postcode')}</label>
-              <input type="text" value={breweryDetails?.postcode||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,postcode:e.target.value}))}
+              <input aria-label={t('settings_postcode')} type="text" value={breweryDetails?.postcode||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,postcode:e.target.value}))}
                 placeholder="1234 AB"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-40 t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_city')}</label>
-              <input type="text" value={breweryDetails?.stad||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,stad:e.target.value}))}
+              <input aria-label={t('settings_city')} type="text" value={breweryDetails?.stad||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,stad:e.target.value}))}
                 placeholder="Amsterdam"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
@@ -1819,7 +1825,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               {/* Eigen landcode: referentiepunt voor de BTW-categorie op de
                   e-factuur (binnenland vs. intracommunautair vs. export). */}
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_land')}</label>
-              <select value={breweryDetails?.land||'NL'} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,land:e.target.value}))}
+              <select aria-label={t('settings_land')} value={breweryDetails?.land||'NL'} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,land:e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input">
                 {landOpties(getLang()).map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
               </select>
@@ -1828,14 +1834,14 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="border-t pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_btw_number')}</label>
-              <input type="text" value={breweryDetails?.btw_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,btw_nummer:e.target.value}))}
+              <input aria-label={t('settings_btw_number')} type="text" value={breweryDetails?.btw_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,btw_nummer:e.target.value}))}
                 placeholder="NL000000000B01"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono t-input" />
               <p className="text-xs text-gray-400 mt-0.5">{t('settings_btw_number_hint')}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_kvk')}</label>
-              <input type="text" value={breweryDetails?.kvk_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,kvk_nummer:e.target.value}))}
+              <input aria-label={t('settings_kvk')} type="text" value={breweryDetails?.kvk_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,kvk_nummer:e.target.value}))}
                 placeholder="12345678"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono t-input" />
             </div>
@@ -1844,21 +1850,21 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   PEPPOL-netwerk bekend is. Meestal het KvK- of BTW-nummer;
                   het schema wordt uit de vorm afgeleid als het leeg blijft. */}
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_peppol_id')}</label>
-              <input type="text" value={breweryDetails?.peppol_id||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,peppol_id:e.target.value}))}
+              <input aria-label={t('settings_peppol_id')} type="text" value={breweryDetails?.peppol_id||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,peppol_id:e.target.value}))}
                 placeholder="12345678"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono t-input" />
               <p className="text-xs text-gray-400 mt-0.5">{t('settings_peppol_id_hint')}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_peppol_schema')}</label>
-              <input type="text" value={breweryDetails?.peppol_schema||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,peppol_schema:e.target.value}))}
+              <input aria-label={t('settings_peppol_schema')} type="text" value={breweryDetails?.peppol_schema||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,peppol_schema:e.target.value}))}
                 placeholder={peppolSchemaVoor(breweryDetails?.peppol_id) || '0106'}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono t-input" />
               <p className="text-xs text-gray-400 mt-0.5">{t('settings_peppol_schema_hint')}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_iban')}</label>
-              <input type="text" value={breweryDetails?.iban||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,iban:e.target.value.toUpperCase()}))}
+              <input aria-label={t('settings_iban')} type="text" value={breweryDetails?.iban||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,iban:e.target.value.toUpperCase()}))}
                 placeholder="NL00 BANK 0000 0000 00"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono t-input" />
             </div>
@@ -1875,38 +1881,38 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_email')}</label>
-              <input type="email" value={breweryDetails?.email||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,email:e.target.value}))}
+              <input aria-label={t('settings_email')} type="email" value={breweryDetails?.email||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,email:e.target.value}))}
                 placeholder="info@brouwerij.nl"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_telefoon')}</label>
-              <input type="tel" value={breweryDetails?.telefoon||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,telefoon:e.target.value}))}
+              <input aria-label={t('settings_telefoon')} type="tel" value={breweryDetails?.telefoon||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,telefoon:e.target.value}))}
                 placeholder="+31 6 00000000"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_website')}</label>
-              <input type="url" value={breweryDetails?.website||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,website:e.target.value}))}
+              <input aria-label={t('settings_website')} type="url" value={breweryDetails?.website||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,website:e.target.value}))}
                 placeholder="https://brouwerij.nl"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
               <p className="text-xs text-gray-400 mt-0.5">{t('settings_website_hint')}</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_agp_nummer')}</label>
-              <input type="text" value={breweryDetails?.agp_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,agp_nummer:e.target.value}))}
+              <input aria-label={t('settings_agp_nummer')} type="text" value={breweryDetails?.agp_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,agp_nummer:e.target.value}))}
                 placeholder="NL00000000000"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_douane_nummer')}</label>
-              <input type="text" value={breweryDetails?.douane_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,douane_nummer:e.target.value}))}
+              <input aria-label={t('settings_douane_nummer')} type="text" value={breweryDetails?.douane_nummer||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,douane_nummer:e.target.value}))}
                 placeholder="NL000000"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_accijns_verantwoordelijke')}</label>
-              <input type="text" value={breweryDetails?.accijns_verantwoordelijke||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,accijns_verantwoordelijke:e.target.value}))}
+              <input aria-label={t('settings_accijns_verantwoordelijke')} type="text" value={breweryDetails?.accijns_verantwoordelijke||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,accijns_verantwoordelijke:e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
           </div>
@@ -2083,14 +2089,14 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_verzendkosten_naam')}</label>
-            <input type="text" value={breweryDetails?.verzendkosten_naam||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,verzendkosten_naam:e.target.value}))}
+            <input aria-label={t('settings_verzendkosten_naam')} type="text" value={breweryDetails?.verzendkosten_naam||''} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,verzendkosten_naam:e.target.value}))}
               placeholder={t('ph_verzendkosten_naam')}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_verzendkosten_btw')}</label>
             <div className="flex items-center gap-2">
-              <input type="number" min="0" max="100" value={breweryDetails?.verzendkosten_btw??21} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,verzendkosten_btw:Number(e.target.value)}))}
+              <input aria-label={t('settings_verzendkosten_btw')} type="number" min="0" max="100" value={breweryDetails?.verzendkosten_btw??21} onChange={(e: any)=>setBreweryDetails((p: any)=>({...p,verzendkosten_btw:Number(e.target.value)}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-24 t-input" />
               <span className="text-sm text-gray-500">%</span>
             </div>
@@ -2180,7 +2186,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex flex-col gap-2">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1">{t('settings_mail_subject')}</label>
-                    <input
+                    <input aria-label={t('settings_mail_subject')}
                       type="text"
                       value={tpl.subject || ''}
                       onChange={(e: any) => updateTpl('subject', e.target.value)}
@@ -2190,7 +2196,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1">{t('settings_mail_body')}</label>
-                    <textarea
+                    <textarea aria-label={t('settings_mail_body')}
                       value={tpl.body || ''}
                       onChange={(e: any) => updateTpl('body', e.target.value)}
                       placeholder={defaultBody}
@@ -2235,26 +2241,26 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             <div className="flex flex-col gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mail_uitnodiging_url')}</label>
-                <input type="url" value={inst.url || ''} onChange={(e: any) => zet('url', e.target.value)}
+                <input aria-label={t('settings_mail_uitnodiging_url')} type="url" value={inst.url || ''} onChange={(e: any) => zet('url', e.target.value)}
                   placeholder="https://chat.whatsapp.com/…"
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
                 {urlFout && <p className="text-xs text-red-600 mt-0.5">{t('settings_mail_uitnodiging_url_fout')}</p>}
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mail_uitnodiging_kop')}</label>
-                <input type="text" value={inst.kop || ''} onChange={(e: any) => zet('kop', e.target.value)}
+                <input aria-label={t('settings_mail_uitnodiging_kop')} type="text" value={inst.kop || ''} onChange={(e: any) => zet('kop', e.target.value)}
                   placeholder={std.kop}
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mail_uitnodiging_tekst')}</label>
-                <textarea value={inst.tekst || ''} onChange={(e: any) => zet('tekst', e.target.value)}
+                <textarea aria-label={t('settings_mail_uitnodiging_tekst')} value={inst.tekst || ''} onChange={(e: any) => zet('tekst', e.target.value)}
                   placeholder={std.tekst} rows={3}
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mail_uitnodiging_knop')}</label>
-                <input type="text" value={inst.knop || ''} onChange={(e: any) => zet('knop', e.target.value)}
+                <input aria-label={t('settings_mail_uitnodiging_knop')} type="text" value={inst.knop || ''} onChange={(e: any) => zet('knop', e.target.value)}
                   placeholder={std.knop}
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
               </div>
@@ -2284,7 +2290,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   <th className="py-2 pr-3 text-left font-medium">IBAN</th>
                   <th className="py-2 pr-3 text-left font-medium">{t('lbl_eigenaar')}</th>
                   <th className="py-2 pr-3 text-right font-medium">{t('lbl_schuld_openstaand')}</th>
-                  <th className="py-2 text-right font-medium"></th>
+                  <th className="py-2 text-right font-medium"><span className="sr-only">{t('lbl_acties')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -2302,7 +2308,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                         <button onClick={()=>openAltRekModal(r)}
                           className="text-xs text-gray-400 hover:text-blue-600 px-2 py-0.5 transition-colors">{t('btn_edit')}</button>
                         <button onClick={()=>deleteAltRek(r.id)}
-                          className="text-xs text-gray-300 hover:text-red-500 px-1 transition-colors">✕</button>
+                          className="text-xs text-gray-400 hover:text-red-500 px-1 transition-colors">✕</button>
                       </td>
                     </tr>
                   )
@@ -2319,27 +2325,27 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">{t('lbl_alt_rekening_naam')}</label>
-              <input type="text" value={altRekForm.naam}
+              <input aria-label={t('lbl_alt_rekening_naam')} type="text" value={altRekForm.naam}
                 onChange={(e: any)=>setAltRekForm((f: any)=>({...f, naam:e.target.value}))}
                 placeholder={t('ph_alt_rekening_naam')}
                 className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm t-input focus:outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">IBAN <span className="text-gray-400 font-normal">({t('lbl_optioneel')})</span></label>
-              <input type="text" value={altRekForm.iban}
+              <input aria-label="IBAN" type="text" value={altRekForm.iban}
                 onChange={(e: any)=>setAltRekForm((f: any)=>({...f, iban:e.target.value.toUpperCase()}))}
                 className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm t-input focus:outline-none font-mono" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">{t('lbl_eigenaar')} <span className="text-gray-400 font-normal">({t('lbl_optioneel')})</span></label>
-              <input type="text" value={altRekForm.eigenaar}
+              <input aria-label={t('lbl_eigenaar')} type="text" value={altRekForm.eigenaar}
                 onChange={(e: any)=>setAltRekForm((f: any)=>({...f, eigenaar:e.target.value}))}
                 placeholder={t('ph_eigenaar_naam')}
                 className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm t-input focus:outline-none" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">{t('lbl_alt_rekening_notitie')}</label>
-              <textarea value={altRekForm.notitie}
+              <textarea aria-label={t('lbl_alt_rekening_notitie')} value={altRekForm.notitie}
                 onChange={(e: any)=>setAltRekForm((f: any)=>({...f, notitie:e.target.value}))}
                 placeholder={t('ph_alt_rekening_notitie')} rows={2}
                 className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm t-input focus:outline-none" />
@@ -2375,13 +2381,13 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_brewfather_user_id')}</label>
-              <input type="text" value={bfForm.userId} onChange={(e: any)=>setBfForm((f: any)=>({...f,userId:e.target.value}))}
+              <input aria-label={t('settings_brewfather_user_id')} type="text" value={bfForm.userId} onChange={(e: any)=>setBfForm((f: any)=>({...f,userId:e.target.value}))}
                 placeholder={t('ph_bf_user_id')}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_brewfather_api_key')}</label>
-              <input type="password" value={bfForm.apiKey} onChange={(e: any)=>setBfForm((f: any)=>({...f,apiKey:e.target.value}))}
+              <input aria-label={t('settings_brewfather_api_key')} type="password" value={bfForm.apiKey} onChange={(e: any)=>setBfForm((f: any)=>({...f,apiKey:e.target.value}))}
                 placeholder="••••••••••••••••"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
@@ -2454,20 +2460,20 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           </label>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_woocommerce_url')}</label>
-            <input type="url" value={wcForm.storeUrl} onChange={(e: any)=>setWcForm((f: any)=>({...f,storeUrl:e.target.value}))}
+            <input aria-label={t('settings_woocommerce_url')} type="url" value={wcForm.storeUrl} onChange={(e: any)=>setWcForm((f: any)=>({...f,storeUrl:e.target.value}))}
               placeholder={t('ph_shop_url')}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full max-w-sm focus:outline-none focus:border-purple-500" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_woocommerce_key')}</label>
-              <input type="password" value={wcForm.consumerKey} onChange={(e: any)=>setWcForm((f: any)=>({...f,consumerKey:e.target.value}))}
+              <input aria-label={t('settings_woocommerce_key')} type="password" value={wcForm.consumerKey} onChange={(e: any)=>setWcForm((f: any)=>({...f,consumerKey:e.target.value}))}
                 placeholder="ck_••••••••••••••••"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full focus:outline-none focus:border-purple-500" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_woocommerce_secret')}</label>
-              <input type="password" value={wcForm.consumerSecret} onChange={(e: any)=>setWcForm((f: any)=>({...f,consumerSecret:e.target.value}))}
+              <input aria-label={t('settings_woocommerce_secret')} type="password" value={wcForm.consumerSecret} onChange={(e: any)=>setWcForm((f: any)=>({...f,consumerSecret:e.target.value}))}
                 placeholder="cs_••••••••••••••••"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full focus:outline-none focus:border-purple-500" />
             </div>
@@ -2494,7 +2500,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               ))}
             </div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_wc_import_vanaf')}</label>
-            <input type="date" value={wcForm.importVanaf || ''} onChange={(e: any)=>setWcForm((f: any)=>({...f, importVanaf: e.target.value}))}
+            <input aria-label={t('settings_wc_import_vanaf')} type="date" value={wcForm.importVanaf || ''} onChange={(e: any)=>setWcForm((f: any)=>({...f, importVanaf: e.target.value}))}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-purple-500" />
             <p className="text-xs text-gray-400 mt-1">{t('settings_wc_import_vanaf_hint')}</p>
             {/* Automatisch ophalen: de app importeert elke N minuten zolang
@@ -2502,7 +2508,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 nieuwe orders en stuurt een HA-melding (utils/wcOrderImport.ts,
                 server.py _wc_orders_tick). 0 = uit. */}
             <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">{t('settings_wc_import_interval')}</label>
-            <input type="number" min={0} step={1} value={wcForm.importInterval ?? 15}
+            <input aria-label={t('settings_wc_import_interval')} type="number" min={0} step={1} value={wcForm.importInterval ?? 15}
               onChange={(e: any)=>setWcForm((f: any)=>({...f, importInterval: e.target.value}))}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-32 focus:outline-none focus:border-purple-500" />
             <p className="text-xs text-gray-400 mt-1">{t('settings_wc_import_interval_hint')}</p>
@@ -2510,7 +2516,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 bestelbevestiging. Leeg = de WooCommerce-bedankpagina
                 (utils/levering → bestelLink). */}
             <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">{t('settings_wc_bestel_url')}</label>
-            <input type="text" value={wcForm.bestelUrl || ''} placeholder={BESTEL_URL_STANDAARD}
+            <input aria-label={t('settings_wc_bestel_url')} type="text" value={wcForm.bestelUrl || ''} placeholder={BESTEL_URL_STANDAARD}
               onChange={(e: any)=>setWcForm((f: any)=>({...f, bestelUrl: e.target.value}))}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full font-mono focus:outline-none focus:border-purple-500" />
             <p className="text-xs text-gray-400 mt-1">{t('settings_wc_bestel_url_hint')}</p>
@@ -2649,7 +2655,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           </label>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_claude_key_label')}</label>
-            <input type="password" value={claudeForm.apiKey} onChange={(e: any)=>setClaudeForm((f: any)=>({...f,apiKey:e.target.value}))}
+            <input aria-label={t('settings_claude_key_label')} type="password" value={claudeForm.apiKey} onChange={(e: any)=>setClaudeForm((f: any)=>({...f,apiKey:e.target.value}))}
               placeholder="sk-ant-api03-••••••••••••••••"
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full max-w-sm t-input" />
           </div>
@@ -2683,20 +2689,20 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_host')}</label>
-              <input type="text" value={smtpForm.host}
+              <input aria-label={t('settings_smtp_host')} type="text" value={smtpForm.host}
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, host: e.target.value}))}
                 placeholder="smtp.example.com"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_port')}</label>
-              <input type="number" min="1" max="65535" value={smtpForm.port}
+              <input aria-label={t('settings_smtp_port')} type="number" min="1" max="65535" value={smtpForm.port}
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, port: e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_security')}</label>
-              <select value={smtpForm.security}
+              <select aria-label={t('settings_smtp_security')} value={smtpForm.security}
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, security: e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input bg-white">
                 <option value="starttls">{t('settings_smtp_security_starttls')}</option>
@@ -2706,26 +2712,26 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_user')}</label>
-              <input type="text" value={smtpForm.username} autoComplete="off"
+              <input aria-label={t('settings_smtp_user')} type="text" value={smtpForm.username} autoComplete="off"
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, username: e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_pass')}</label>
-              <input type="password" value={smtpForm.password} autoComplete="new-password"
+              <input aria-label={t('settings_smtp_pass')} type="password" value={smtpForm.password} autoComplete="new-password"
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, password: e.target.value}))}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_from_name')}</label>
-              <input type="text" value={smtpForm.fromName}
+              <input aria-label={t('settings_smtp_from_name')} type="text" value={smtpForm.fromName}
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, fromName: e.target.value}))}
                 placeholder={appName || ''}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_from_email')}</label>
-              <input type="email" value={smtpForm.fromEmail}
+              <input aria-label={t('settings_smtp_from_email')} type="email" value={smtpForm.fromEmail}
                 onChange={(e: any) => setSmtpForm((f: any) => ({...f, fromEmail: e.target.value}))}
                 placeholder="info@brouwerij.nl"
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input" />
@@ -2742,7 +2748,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="border-t pt-3">
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_smtp_send_testmail')}</label>
             <div className="flex flex-wrap items-center gap-2">
-              <input type="email" value={smtpSendTo} placeholder="ontvanger@example.com"
+              <input aria-label={t('settings_smtp_send_testmail')} type="email" value={smtpSendTo} placeholder="ontvanger@example.com"
                 onChange={(e: any) => setSmtpSendTo(e.target.value)}
                 className="border border-gray-300 rounded px-3 py-1.5 text-sm flex-1 min-w-48 t-input" />
               <Btn v="secondary" onClick={sendSmtpTestMail}
@@ -2780,14 +2786,14 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           </label>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mollie_key_label')}</label>
-            <input type="password" value={mollieForm.apiKey} autoComplete="off"
+            <input aria-label={t('settings_mollie_key_label')} type="password" value={mollieForm.apiKey} autoComplete="off"
               onChange={(e: any) => setMollieForm((f: any) => ({...f, apiKey: e.target.value}))}
               placeholder="live_••••••••••••••••  /  test_••••••••••"
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full max-w-sm t-input" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_mollie_redirect_label')}</label>
-            <input type="text" value={mollieForm.redirectUrl}
+            <input aria-label={t('settings_mollie_redirect_label')} type="text" value={mollieForm.redirectUrl}
               onChange={(e: any) => setMollieForm((f: any) => ({...f, redirectUrl: e.target.value}))}
               placeholder={(breweryDetails as any)?.website || 'https://brouwerij.nl'}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full max-w-sm t-input" />
@@ -2907,7 +2913,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_druk_eenheid')}</label>
-                    <select value={ds.eenheid || 'bar'} onChange={e => updateDrukSensor(ds.id, 'eenheid', e.target.value)}
+                    <select aria-label={t('settings_ha_druk_eenheid')} value={ds.eenheid || 'bar'} onChange={e => updateDrukSensor(ds.id, 'eenheid', e.target.value)}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-24 t-input bg-white">
                       <option value="bar">bar</option>
                       <option value="psi">psi</option>
@@ -2932,7 +2938,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex items-end gap-2 flex-wrap">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('lbl_tank')}</label>
-                    <select value={rs.tank || ''} onChange={e => updateRetourSensor(rs.id, 'tank', e.target.value)}
+                    <select aria-label={t('lbl_tank')} value={rs.tank || ''} onChange={e => updateRetourSensor(rs.id, 'tank', e.target.value)}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-40 t-input bg-white">
                       <option value="">{t('settings_ha_retour_alle_tanks')}</option>
                       {(tanks || []).map((tk: any) => (
@@ -2984,7 +2990,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 {t(veld.label)}
               </label>
               <div className="flex items-center gap-2">
-                <input type="number" step={veld.stap} min={0}
+                <input aria-label={t(veld.label)} type="number" step={veld.stap} min={0}
                   value={haInst?.bewaking?.[veld.sleutel] ?? BEWAKING_DEFAULTS[veld.sleutel]}
                   onChange={e => setBewaking(veld.sleutel, e.target.value === '' ? undefined : Number(e.target.value))}
                   className="border border-gray-300 rounded px-2 py-1.5 text-sm w-24 t-input" />
@@ -3027,7 +3033,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_co2_unit')}</label>
-            <select value={haInst?.co2_unit || 'kg'} onChange={e => setHaInst((p: any) => ({...p, co2_unit: e.target.value}))}
+            <select aria-label={t('settings_ha_co2_unit')} value={haInst?.co2_unit || 'kg'} onChange={e => setHaInst((p: any) => ({...p, co2_unit: e.target.value}))}
               className="border border-gray-300 rounded px-2 py-1.5 text-sm w-24 t-input bg-white">
               <option value="kg">{t('settings_ha_co2_unit_kg')}</option>
               <option value="g">{t('settings_ha_co2_unit_g')}</option>
@@ -3078,7 +3084,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex items-center gap-2 flex-wrap">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_label')}</label>
-                    <input type="text" placeholder={t('settings_ha_label_ph_climate')} value={c.label}
+                    <input aria-label={t('settings_ha_label')} type="text" placeholder={t('settings_ha_label_ph_climate')} value={c.label}
                       onChange={e => updateHaEntity('climates', c.id, 'label', e.target.value)}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-36 t-input" />
                   </div>
@@ -3122,7 +3128,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                     )}
                     <div className="flex items-center gap-1">
                       <label className="text-xs text-gray-500">{t('settings_ha_setpoint')}:</label>
-                      <input type="number" step="0.5" min={minT} max={maxT}
+                      <input aria-label={`${t('settings_ha_setpoint')}:`} type="number" step="0.5" min={minT} max={maxT}
                         className="border border-gray-300 rounded px-2 py-1 text-sm w-20 t-input"
                         defaultValue={meta?.temperature ?? ''}
                         onBlur={e => {
@@ -3134,7 +3140,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                     {hvacModes.length > 0 && (
                       <div className="flex items-center gap-1">
                         <label className="text-xs text-gray-500">{t('settings_ha_mode')}:</label>
-                        <select className="border border-gray-300 rounded px-2 py-1 text-sm t-input bg-white"
+                        <select aria-label={`${t('settings_ha_mode')}:`} className="border border-gray-300 rounded px-2 py-1 text-sm t-input bg-white"
                           defaultValue={meta?.state || ''}
                           onChange={e => callService('climate', 'set_hvac_mode', {entity_id: c.entity, hvac_mode: e.target.value})}>
                           {hvacModes.map((m: string) => <option key={m} value={m}>{m}</option>)}
@@ -3208,7 +3214,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex items-center gap-2 flex-wrap">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_label')}</label>
-                    <input type="text" placeholder={t('settings_ha_label_ph_light')} value={lg.label}
+                    <input aria-label={t('settings_ha_label')} type="text" placeholder={t('settings_ha_label_ph_light')} value={lg.label}
                       onChange={e => updateHaEntity('lights', lg.id, 'label', e.target.value)}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-36 t-input" />
                   </div>
@@ -3219,13 +3225,13 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_min_pct')}</label>
-                    <input type="number" min="0" max="100" value={lg.min_pct ?? ''}
+                    <input aria-label={t('settings_ha_min_pct')} type="number" min="0" max="100" value={lg.min_pct ?? ''}
                       onChange={e => updateHaEntity('lights', lg.id, 'min_pct', e.target.value === '' ? undefined : Number(e.target.value))}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-16 t-input" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_max_pct')}</label>
-                    <input type="number" min="0" max="100" value={lg.max_pct ?? ''}
+                    <input aria-label={t('settings_ha_max_pct')} type="number" min="0" max="100" value={lg.max_pct ?? ''}
                       onChange={e => updateHaEntity('lights', lg.id, 'max_pct', e.target.value === '' ? undefined : Number(e.target.value))}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-16 t-input" />
                   </div>
@@ -3243,7 +3249,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                     </Btn>
                     <div className="flex items-center gap-2 flex-1 min-w-48">
                       <label className="text-xs text-gray-500 whitespace-nowrap">{t('settings_ha_brightness_pwm')}:</label>
-                      <input type="range" min={minPct} max={maxPct} step="1"
+                      <input aria-label={`${t('settings_ha_brightness_pwm')}:`} type="range" min={minPct} max={maxPct} step="1"
                         defaultValue={brightness ?? minPct}
                         className="flex-1"
                         onMouseUp={e => callService('light', 'turn_on', {entity_id: lg.entity, brightness_pct: Number((e.target as HTMLInputElement).value)})}
@@ -3300,7 +3306,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex items-center gap-2 flex-wrap">
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-0.5">{t('settings_ha_label')}</label>
-                    <input type="text" placeholder={t('settings_ha_label_ph_switch')} value={sw.label}
+                    <input aria-label={t('settings_ha_label')} type="text" placeholder={t('settings_ha_label_ph_switch')} value={sw.label}
                       onChange={e => updateHaEntity('switches', sw.id, 'label', e.target.value)}
                       className="border border-gray-300 rounded px-2 py-1.5 text-sm w-36 t-input" />
                   </div>
@@ -3423,7 +3429,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500">€</span>
-              <input type="number" step="0.01" min="0" value={tarieven.tarief_per_hl_abv}
+              <input aria-label={t('settings_excise_tariff_1')} type="number" step="0.01" min="0" value={tarieven.tarief_per_hl_abv}
                 onChange={(e: any)=>setTarieven((tv: any)=>({...tv,tarief_per_hl_abv:e.target.value}))}
                 className={inp} />
               <span className="text-xs text-gray-400">{t('settings_excise_tariff_1_default')}</span>
@@ -3435,7 +3441,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </label>
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500">€</span>
-              <input type="number" step="0.01" min="0" value={tarieven.tarief_per_hl}
+              <input aria-label={t('settings_excise_tariff_2')} type="number" step="0.01" min="0" value={tarieven.tarief_per_hl}
                 onChange={(e: any)=>setTarieven((tv: any)=>({...tv,tarief_per_hl:e.target.value}))}
                 className={inp} />
               <span className="text-xs text-gray-400">{t('settings_excise_tariff_2_default')}</span>
@@ -3451,7 +3457,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             {customFormulaEnabled && (
               <div className="space-y-2">
                 <label className="block text-xs font-medium text-gray-600">{t('settings_excise_custom_formula_label')}</label>
-                <input type="text" value={customFormula}
+                <input aria-label={t('settings_excise_custom_formula_label')} type="text" value={customFormula}
                   onChange={(e: any)=>{setCustomFormula(e.target.value); if(formulaError) testFormula(e.target.value);}}
                   placeholder={t('settings_excise_custom_formula_placeholder')}
                   className="w-full border border-gray-300 rounded px-3 py-1.5 text-sm font-mono t-input" />
@@ -3492,7 +3498,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   <th className="px-2 py-2">€/hL {t('settings_excise_base')}</th>
                   <th className="px-2 py-2">€/hL × Plato</th>
                   <th className="px-2 py-2">{t('lbl_notitie')}</th>
-                  <th className="px-2 py-2"></th>
+                  <th className="px-2 py-2"><span className="sr-only">{t('lbl_acties')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -3519,34 +3525,34 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="flex flex-wrap items-end gap-2">
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">{t('lbl_jaar')}</label>
-              <input type="number" min="2000" max="2100" value={jaarForm.jaar}
+              <input aria-label={t('lbl_jaar')} type="number" min="2000" max="2100" value={jaarForm.jaar}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, jaar: e.target.value}))}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">€/hL×ABV%</label>
-              <input type="number" step="0.01" value={jaarForm.tarief_per_hl_abv}
+              <input aria-label={`€/hL×ABV%`} type="number" step="0.01" value={jaarForm.tarief_per_hl_abv}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, tarief_per_hl_abv: e.target.value}))}
                 placeholder="7.51"
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">€/hL</label>
-              <input type="number" step="0.01" value={jaarForm.tarief_per_hl}
+              <input aria-label={`€/hL`} type="number" step="0.01" value={jaarForm.tarief_per_hl}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, tarief_per_hl: e.target.value}))}
                 placeholder="24.17"
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">€/hL×Plato</label>
-              <input type="number" step="0.01" value={jaarForm.tarief_per_hl_plato}
+              <input aria-label={`€/hL×Plato`} type="number" step="0.01" value={jaarForm.tarief_per_hl_plato}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, tarief_per_hl_plato: e.target.value}))}
                 placeholder={t('lbl_optioneel')}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div className="flex-1 min-w-[180px]">
               <label className="block text-xs text-gray-500 mb-0.5">{t('lbl_notitie')}</label>
-              <input type="text" value={jaarForm.notitie}
+              <input aria-label={t('lbl_notitie')} type="text" value={jaarForm.notitie}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, notitie: e.target.value}))}
                 placeholder={t('settings_excise_historie_note_ph')}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-full t-input" />
@@ -3859,11 +3865,18 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="space-y-2 mb-4">
             {ingTypes.map((typ: any, idx: number) => wachtId === `ingtype-verwijder-${typ}` ? null : (
               <div key={idx} className="flex items-center gap-2">
-                <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input"
-                  value={typ}
-                  onBlur={(e: any)=>{const val=e.target.value.trim();if(val&&val!==typ){setIngTypes((prev: any)=>prev.map((tp: any,i: number)=>i===idx?val:tp));setIngTypeBtw((prev: any)=>{const next={...prev};if(prev[typ]!=null){next[val]=prev[typ];delete next[typ];}return next;})}}}
-                  onChange={(e: any)=>setIngTypes((prev: any)=>prev.map((tp: any,i: number)=>i===idx?e.target.value:tp))} />
-                <select value={ingTypeBtw[typ]??''} onChange={(e: any)=>{const v=e.target.value;setIngTypeBtw((prev: any)=>v===''?{...prev,[typ]:undefined}:{...prev,[typ]:Number(v)});}}
+                <NaamVeld waarde={typ} label={t('settings_ingredient_types_title')} vast={isVastIngType(typ)}
+                  title={isVastIngType(typ) ? t('settings_ingredient_type_vast') : undefined}
+                  onBewaar={nieuw => {
+                    setIngTypeFout('');
+                    if (!hernoemIngType(ingTypes, typ, nieuw)) { setIngTypeFout(t('err_type_exists')); return false; }
+                    setIngTypes((prev: any)=>hernoemIngType(prev, typ, nieuw) || prev);
+                    setIngTypeBtw((prev: any)=>hernoemSleutel(prev, typ, nieuw));
+                    setIng((prev: any)=>(prev||[]).map((x: any)=>x.type===typ ? {...x, type: nieuw} : x));
+                    if ((haccpInst?.toevoeging_per_ing_type || {})[typ]) setHaccpInst((prev: any)=>({...prev, toevoeging_per_ing_type: hernoemSleutel(prev?.toevoeging_per_ing_type, typ, nieuw)}));
+                    logAudit(auditLog, setAuditLog, {entiteit:'Ingrediënttype', entiteit_id:idx, actie:'gewijzigd', omschrijving:`Type "${typ}" → "${nieuw}"`});
+                  }} />
+                <select aria-label={`${t('settings_ingredient_btw_label')}, ${typ}`} value={ingTypeBtw[typ]??''} onChange={(e: any)=>{const v=e.target.value;setIngTypeBtw((prev: any)=>v===''?{...prev,[typ]:undefined}:{...prev,[typ]:Number(v)});}}
                   title={t('settings_ingredient_btw_label')}
                   className="border rounded px-2 py-1.5 text-sm t-input w-28">
                   <option value="">{t('settings_ingredient_btw_option')}</option>
@@ -3891,7 +3904,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <PaginaMelding tekst={ingTypeFout} onSluit={() => setIngTypeFout('')} cls="mb-3" />
           <p className="text-xs text-gray-400 mb-3">{t('settings_ingredient_btw_desc')}</p>
           <div className="flex gap-2">
-            <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_new_ingredient_type')} value={newIngType} onChange={(e: any)=>setNewIngType(e.target.value)}
+            <input aria-label={t('ph_new_ingredient_type')} className="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_new_ingredient_type')} value={newIngType} onChange={(e: any)=>setNewIngType(e.target.value)}
               onKeyDown={(e: any)=>{if(e.key==='Enter'){const val=newIngType.trim();setIngTypeFout('');if(!val)return;if(ingTypes.includes(val)){setIngTypeFout(t('err_type_exists'));return;}setIngTypes((prev: any)=>[...prev,val]);logAudit(auditLog, setAuditLog, {entiteit:'Ingrediënttype', entiteit_id:0, actie:'aangemaakt', omschrijving:`Type "${val}" toegevoegd`});setNewIngType('');}}} />
             <Btn onClick={()=>{const val=newIngType.trim();setIngTypeFout('');if(!val)return;if(ingTypes.includes(val)){setIngTypeFout(t('err_type_exists'));return;}setIngTypes((prev: any)=>[...prev,val]);logAudit(auditLog, setAuditLog, {entiteit:'Ingrediënttype', entiteit_id:0, actie:'aangemaakt', omschrijving:`Type "${val}" toegevoegd`});setNewIngType('');}}>{t('btn_add')}</Btn>
           </div>
@@ -3906,10 +3919,13 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="space-y-2 mb-4">
             {kostenSoorten.map((ks: string, idx: number) => wachtId === `kostensoort-verwijder-${ks}` ? null : (
               <div key={idx} className="flex items-center gap-2">
-                <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input"
-                  value={ks}
-                  onBlur={(e: any)=>{const val=e.target.value.trim();if(val&&val!==ks){setKostenSoorten((prev: any)=>prev.map((s: any,i: number)=>i===idx?val:s))}}}
-                  onChange={(e: any)=>setKostenSoorten((prev: any)=>prev.map((s: any,i: number)=>i===idx?e.target.value:s))} />
+                <NaamVeld waarde={ks} label={t('settings_kosten_soorten_title')}
+                  onBewaar={nieuw => {
+                    setKostenSoortFout('');
+                    if (kostenSoorten.includes(nieuw)) { setKostenSoortFout(t('err_type_exists')); return false; }
+                    setKostenSoorten((prev: any)=>prev.map((x: any)=>x===ks?nieuw:x));
+                    logAudit(auditLog, setAuditLog, {entiteit:'Kostensoort', entiteit_id:idx, actie:'gewijzigd', omschrijving:`Kostensoort "${ks}" → "${nieuw}"`});
+                  }} />
                 <button
                   title={t('btn_delete')}
                   onClick={()=>{
@@ -3925,7 +3941,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             ))}
           </div>
           <div className="flex gap-2">
-            <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_kostensoort')} value={newKostenSoort} onChange={(e: any)=>setNewKostenSoort(e.target.value)}
+            <input aria-label={t('ph_kostensoort')} className="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_kostensoort')} value={newKostenSoort} onChange={(e: any)=>setNewKostenSoort(e.target.value)}
               onKeyDown={(e: any)=>{if(e.key==='Enter'){const val=newKostenSoort.trim();setKostenSoortFout('');if(!val)return;if(kostenSoorten.includes(val)){setKostenSoortFout(t('err_type_exists'));return;}setKostenSoorten((prev: any)=>[...prev,val]);logAudit(auditLog, setAuditLog, {entiteit:'Kostensoort', entiteit_id:0, actie:'aangemaakt', omschrijving:`Kostensoort "${val}" toegevoegd`});setNewKostenSoort('');}}} />
             <Btn onClick={()=>{const val=newKostenSoort.trim();setKostenSoortFout('');if(!val)return;if(kostenSoorten.includes(val)){setKostenSoortFout(t('err_type_exists'));return;}setKostenSoorten((prev: any)=>[...prev,val]);logAudit(auditLog, setAuditLog, {entiteit:'Kostensoort', entiteit_id:0, actie:'aangemaakt', omschrijving:`Kostensoort "${val}" toegevoegd`});setNewKostenSoort('');}}>{t('btn_add')}</Btn>
           </div>
@@ -3941,10 +3957,10 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
           <div className="space-y-2 mb-4">
             {(gnCodes||[]).map((gc: any, idx: number) => wachtId === `gncode-verwijder-${gc.code}` ? null : (
               <div key={idx} className="flex items-center gap-2">
-                <input className="w-32 border rounded px-2 py-1.5 text-sm t-input font-mono"
+                <input aria-label={t('ph_gn_code')} className="w-28 sm:w-32 border rounded px-2 py-1.5 text-sm t-input font-mono"
                   value={gc.code}
                   onChange={(e: any)=>setGnCodes((prev: any)=>prev.map((g: any,i: number)=>i===idx?{...g, code:e.target.value}:g))} />
-                <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input"
+                <input aria-label={`${t('lbl_naam')}, ${gc.code}`} className="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm t-input"
                   value={gc.naam}
                   onChange={(e: any)=>setGnCodes((prev: any)=>prev.map((g: any,i: number)=>i===idx?{...g, naam:e.target.value}:g))} />
                 <button
@@ -3962,8 +3978,8 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             ))}
           </div>
           <div className="flex gap-2">
-            <input className="w-32 border rounded px-2 py-1.5 text-sm t-input font-mono" placeholder={t('ph_gn_code')} value={newGnCode} onChange={(e: any)=>setNewGnCode(e.target.value)} />
-            <input className="flex-1 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_gn_naam')} value={newGnNaam} onChange={(e: any)=>setNewGnNaam(e.target.value)}
+            <input aria-label={t('ph_gn_code')} className="w-28 sm:w-32 border rounded px-2 py-1.5 text-sm t-input font-mono" placeholder={t('ph_gn_code')} value={newGnCode} onChange={(e: any)=>setNewGnCode(e.target.value)} />
+            <input aria-label={t('ph_gn_naam')} className="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm t-input" placeholder={t('ph_gn_naam')} value={newGnNaam} onChange={(e: any)=>setNewGnNaam(e.target.value)}
               onKeyDown={(e: any)=>{if(e.key==='Enter'){const code=newGnCode.trim();const naam=newGnNaam.trim();setGnFout('');if(!code||!naam)return;if((gnCodes||[]).some((g: any)=>g.code===code)){setGnFout(t('err_gn_code_exists'));return;}setGnCodes((prev: any)=>[...prev,{code,naam}]);logAudit(auditLog, setAuditLog, {entiteit:'GN-code', entiteit_id:0, actie:'aangemaakt', omschrijving:`GN-code "${code}" toegevoegd`});setNewGnCode('');setNewGnNaam('');}}} />
             <Btn onClick={()=>{const code=newGnCode.trim();const naam=newGnNaam.trim();setGnFout('');if(!code||!naam)return;if((gnCodes||[]).some((g: any)=>g.code===code)){setGnFout(t('err_gn_code_exists'));return;}setGnCodes((prev: any)=>[...prev,{code,naam}]);logAudit(auditLog, setAuditLog, {entiteit:'GN-code', entiteit_id:0, actie:'aangemaakt', omschrijving:`GN-code "${code}" toegevoegd`});setNewGnCode('');setNewGnNaam('');}}>{t('btn_add')}</Btn>
           </div>
@@ -4107,7 +4123,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               <div className="space-y-1 mb-3">
                 {groups.length===0 && <p className="text-sm text-gray-400 italic">{t('settings_hygiene_groups_none')}</p>}
                 {[...groups].filter((g: any)=>wachtId !== `taakgroep-verwijder-${g.id}`).sort((a: any, b: any)=>(a.volgorde||0)-(b.volgorde||0)).map((g: any, idx: number)=>(
-                  <div key={g.id} className="flex items-center gap-2 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
+                  <div key={g.id} className="flex flex-wrap items-center gap-2 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
                     {editGroepId === g.id ? (
                       <input type="text" value={editGroepNaam} onChange={(e: any) => setEditGroepNaam(e.target.value)}
                         onKeyDown={(e: any) => { if (e.key === 'Enter') renameGroep(g.id); if (e.key === 'Escape') setEditGroepId(null); }}
@@ -4115,30 +4131,30 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                         autoFocus
                         className="flex-1 text-sm font-medium text-teal-800 bg-white border border-teal-300 rounded px-2 py-0.5 focus:outline-none focus:border-teal-500" />
                     ) : (
-                      <span className="flex-1 text-sm font-medium text-teal-800 cursor-pointer hover:underline" onClick={() => { setEditGroepId(g.id); setEditGroepNaam(g.naam); }}>{g.naam}</span>
+                      <button type="button" className="w-full sm:w-auto sm:flex-1 text-left text-sm font-medium text-teal-800 hover:underline min-h-6" onClick={() => { setEditGroepId(g.id); setEditGroepNaam(g.naam); }}>{g.naam}</button>
                     )}
-                    <select value={groepFase(g) || ''} onChange={(e: any)=>setGroepFase(g.id, e.target.value)}
+                    <select aria-label={`${t('settings_taken_fase_label')}, ${g.naam}`} value={groepFase(g) || ''} onChange={(e: any)=>setGroepFase(g.id, e.target.value)}
                       title={t('settings_taken_fase_label')}
-                      className="text-xs border border-teal-200 bg-white text-teal-700 rounded px-1.5 py-0.5 focus:outline-none focus:border-teal-500">
+                      className="flex-1 min-w-0 sm:flex-none text-xs border border-teal-200 bg-white text-teal-700 rounded px-1.5 py-0.5 focus:outline-none focus:border-teal-500">
                       <option value="">{t('settings_taken_fase_geen')}</option>
                       {STATUSSEN.map((s: string) => (
                         <option key={s} value={s}>{t(FASE_LABEL_KEYS[s] || '') || s}</option>
                       ))}
                     </select>
-                    <span className="text-xs text-teal-500">{items.filter((i: any)=>i.group_id===g.id).length} items</span>
-                    <button onClick={()=>moveGroep(g.id,-1)} disabled={idx===0} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs px-1">▲</button>
-                    <button onClick={()=>moveGroep(g.id,1)} disabled={idx===groups.length-1} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs px-1">▼</button>
-                    <button onClick={()=>removeGroep(g.id)} className="text-gray-400 hover:text-red-500 text-xs ml-1">✕</button>
+                    <span className="text-xs text-teal-800">{items.filter((i: any)=>i.group_id===g.id).length} {t('lbl_items')}</span>
+                    <button type="button" aria-label={`${t('btn_up')}, ${g.naam}`} onClick={()=>moveGroep(g.id,-1)} disabled={idx===0} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs min-w-6 min-h-6">▲</button>
+                    <button type="button" aria-label={`${t('btn_down')}, ${g.naam}`} onClick={()=>moveGroep(g.id,1)} disabled={idx===groups.length-1} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs min-w-6 min-h-6">▼</button>
+                    <button type="button" aria-label={`${t('btn_delete')}, ${g.naam}`} onClick={()=>removeGroep(g.id)} className="text-gray-400 hover:text-red-500 text-xs min-w-6 min-h-6">✕</button>
                   </div>
                 ))}
               </div>
               <div className="flex items-center gap-2">
-                <input type="text" value={nieuwGroep} onChange={(e: any)=>setNieuwGroep(e.target.value)}
+                <input aria-label={t('settings_hygiene_group_add_placeholder')} type="text" value={nieuwGroep} onChange={(e: any)=>setNieuwGroep(e.target.value)}
                   onKeyDown={(e: any)=>e.key==='Enter'&&addGroep()}
                   placeholder={t('settings_hygiene_group_add_placeholder')}
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-teal-500" />
                 <button onClick={addGroep}
-                  className="px-3 py-1.5 bg-teal-600 text-white rounded text-sm font-medium hover:bg-teal-700 transition-colors">
+                  className="px-3 py-1.5 tbtn rounded text-sm font-medium transition-colors">
                   {t('settings_hygiene_group_add_btn')}
                 </button>
               </div>
@@ -4155,7 +4171,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   const isMeting = item.type === 'meting';
                   return (
                     <div key={item.id} className={`border rounded-lg px-3 py-1.5 ${isMeting ? 'bg-purple-50 border-purple-200' : 'bg-gray-50 border-gray-200'}`}>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className={`text-xs font-semibold tracking-wide px-1.5 py-0.5 rounded ${isMeting ?'bg-purple-200 text-purple-800' : 'bg-teal-200 text-teal-800'}`}>
                           {isMeting ? t('batch_taken_type_meting') : t('batch_taken_type_check')}
                         </span>
@@ -4167,17 +4183,17 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                             autoFocus
                             className="flex-1 text-sm text-gray-700 bg-white border border-gray-300 rounded px-2 py-0.5 focus:outline-none t-input" />
                         ) : (
-                          <span className="flex-1 text-sm text-gray-700 cursor-pointer hover:underline"
-                            onClick={()=>startEdit(item)}>{itemLabel(item)}</span>
+                          <button type="button" className="flex-1 min-w-[8rem] text-left text-sm text-gray-700 hover:underline min-h-6"
+                            onClick={()=>startEdit(item)}>{itemLabel(item)}</button>
                         )}
-                        <select value={item.group_id||''} onChange={(e: any)=>setItemGroep(item.id,e.target.value)}
+                        <select aria-label={`${t('settings_hygiene_groups')}, ${itemLabel(item)}`} value={item.group_id||''} onChange={(e: any)=>setItemGroep(item.id,e.target.value)}
                           className="border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 bg-white focus:outline-none focus:border-teal-400 max-w-[140px]">
                           <option value="">{t('settings_hygiene_item_no_group')}</option>
                           {groups.map((g: any)=><option key={g.id} value={g.id}>{g.naam}</option>)}
                         </select>
-                        <button onClick={()=>moveItem(item.id,-1)} disabled={idx===0} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs px-1">▲</button>
-                        <button onClick={()=>moveItem(item.id,1)} disabled={idx===items.length-1} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs px-1">▼</button>
-                        <button onClick={()=>removeItem(item.id)} className="text-gray-400 hover:text-red-500 text-xs ml-1">✕</button>
+                        <button type="button" aria-label={`${t('btn_up')}, ${itemLabel(item)}`} onClick={()=>moveItem(item.id,-1)} disabled={idx===0} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs min-w-6 min-h-6">▲</button>
+                        <button type="button" aria-label={`${t('btn_down')}, ${itemLabel(item)}`} onClick={()=>moveItem(item.id,1)} disabled={idx===items.length-1} className="text-gray-400 hover:text-gray-600 disabled:opacity-20 text-xs min-w-6 min-h-6">▼</button>
+                        <button type="button" aria-label={`${t('btn_delete')}, ${itemLabel(item)}`} onClick={()=>removeItem(item.id)} className="text-gray-400 hover:text-red-500 text-xs min-w-6 min-h-6">✕</button>
                       </div>
                       {!isMeting && (
                         // Reinigingsregistratie: een vinkje kan de tankstatus +
@@ -4185,7 +4201,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                         // op een HACCP-schoonmaaktaak loggen.
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <span className="text-xs font-semibold text-gray-400">{t('settings_taken_reiniging_label')}</span>
-                          <select value={taakReinigingStatus(item)}
+                          <select aria-label={`${t('settings_taken_reiniging_label')}, ${itemLabel(item)}`} value={taakReinigingStatus(item)}
                             onChange={(e: any)=>setItemField(item.id, 'tank_reiniging', e.target.value)}
                             title={t('settings_taken_reiniging_hint')}
                             className="border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 bg-white t-input">
@@ -4194,7 +4210,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                             <option value="Ontsmet">{t('tank_status_ontsmet')}</option>
                           </select>
                           {(haccpSchoonmaakTaken || []).length > 0 && (
-                            <select value={item.schoonmaak_taak_id || ''}
+                            <select aria-label={`${t('settings_taken_schoonmaak_hint')}, ${itemLabel(item)}`} value={item.schoonmaak_taak_id || ''}
                               onChange={(e: any)=>setItemField(item.id, 'schoonmaak_taak_id', e.target.value ? Number(e.target.value) : undefined)}
                               title={t('settings_taken_schoonmaak_hint')}
                               className="border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 bg-white t-input max-w-[200px]">
@@ -4206,16 +4222,16 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                       )}
                       {isMeting && (
                         <div className="mt-2 grid grid-cols-4 gap-2">
-                          <input type="number" value={item.grens_min ?? ''} onChange={(e: any)=>setItemField(item.id,'grens_min', e.target.value===''?undefined:Number(e.target.value))}
+                          <input aria-label={t('batch_taken_limiet_min')} type="number" value={item.grens_min ?? ''} onChange={(e: any)=>setItemField(item.id,'grens_min', e.target.value===''?undefined:Number(e.target.value))}
                             placeholder={t('batch_taken_limiet_min')}
                             className="border border-gray-300 rounded px-2 py-1 text-xs t-input" />
-                          <input type="number" value={item.grens_max ?? ''} onChange={(e: any)=>setItemField(item.id,'grens_max', e.target.value===''?undefined:Number(e.target.value))}
+                          <input aria-label={t('batch_taken_limiet_max')} type="number" value={item.grens_max ?? ''} onChange={(e: any)=>setItemField(item.id,'grens_max', e.target.value===''?undefined:Number(e.target.value))}
                             placeholder={t('batch_taken_limiet_max')}
                             className="border border-gray-300 rounded px-2 py-1 text-xs t-input" />
-                          <input type="text" value={item.eenheid || ''} onChange={(e: any)=>setItemField(item.id,'eenheid', e.target.value)}
+                          <input aria-label={t('batch_taken_eenheid')} type="text" value={item.eenheid || ''} onChange={(e: any)=>setItemField(item.id,'eenheid', e.target.value)}
                             placeholder={t('batch_taken_eenheid')}
                             className="border border-gray-300 rounded px-2 py-1 text-xs t-input" />
-                          <input type="text" value={item.kritische_grens || ''} onChange={(e: any)=>setItemField(item.id,'kritische_grens', e.target.value)}
+                          <input aria-label={t('batch_taken_kritische_grens')} type="text" value={item.kritische_grens || ''} onChange={(e: any)=>setItemField(item.id,'kritische_grens', e.target.value)}
                             placeholder={t('batch_taken_kritische_grens')}
                             className="border border-gray-300 rounded px-2 py-1 text-xs t-input" />
                         </div>
@@ -4225,11 +4241,11 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 })}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <input type="text" value={nieuwHygieneItem} onChange={(e: any)=>setNieuwHygieneItem(e.target.value)}
+                <input aria-label={t('settings_hygiene_item_add_placeholder')} type="text" value={nieuwHygieneItem} onChange={(e: any)=>setNieuwHygieneItem(e.target.value)}
                   onKeyDown={(e: any)=>e.key==='Enter'&&addItem()}
                   placeholder={t('settings_hygiene_item_add_placeholder')}
                   className="border border-gray-300 rounded px-3 py-1.5 text-sm w-48 t-input" />
-                <select value={nieuwHygieneItemGroep} onChange={(e: any)=>setNieuwHygieneItemGroep(e.target.value)}
+                <select aria-label={t('settings_hygiene_groups')} value={nieuwHygieneItemGroep} onChange={(e: any)=>setNieuwHygieneItemGroep(e.target.value)}
                   className="border border-gray-300 rounded px-2 py-1.5 text-sm bg-white t-input">
                   <option value="">{t('settings_hygiene_item_no_group')}</option>
                   {groups.map((g: any)=><option key={g.id} value={g.id}>{g.naam}</option>)}
@@ -4401,7 +4417,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_jaar')}</label>
-            <select value={bijlagenJaar} onChange={(e: any)=>setBijlagenJaar(Number(e.target.value))}
+            <select aria-label={t('lbl_jaar')} value={bijlagenJaar} onChange={(e: any)=>setBijlagenJaar(Number(e.target.value))}
               className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none t-input shadow-sm">
               {bijlagenJaren.map((y: any)=>(
                 <option key={y} value={y}>{y}{bijlagenPerJaar[y] ? ` (${bijlagenPerJaar[y]} ${bijlagenPerJaar[y]>1 ? t('lbl_bijlagen_plural') : t('lbl_bijlage_single')})` : ` (${t('lbl_geen_bijlagen')})`}</option>
@@ -4468,7 +4484,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 mb-4">
-          <select
+          <select aria-label={t('audit_filter_alles')}
             value={auditFilterEntiteit}
             onChange={e => setAuditFilterEntiteit(e.target.value)}
             className="t-input text-sm border border-gray-300 rounded px-2 py-1.5"
@@ -4478,10 +4494,10 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               <option key={ent} value={ent}>{ent}</option>
             ))}
           </select>
-          <input type="date" value={auditDateFrom} onChange={e => setAuditDateFrom(e.target.value)}
+          <input aria-label={t('periode_eigen_van')} type="date" value={auditDateFrom} onChange={e => setAuditDateFrom(e.target.value)}
             className="t-input text-sm border border-gray-300 rounded px-2 py-1.5" />
           <span className="text-gray-400 self-center">—</span>
-          <input type="date" value={auditDateTo} onChange={e => setAuditDateTo(e.target.value)}
+          <input aria-label={t('periode_eigen_tot')} type="date" value={auditDateTo} onChange={e => setAuditDateTo(e.target.value)}
             className="t-input text-sm border border-gray-300 rounded px-2 py-1.5" />
         </div>
 

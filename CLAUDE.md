@@ -839,6 +839,14 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
 - All HTTP via `/api/` prefix
 - `src/utils/api.ts` — central fetch abstraction (`_postToServer`, `useStore` hook)
 - `useStore(key)` — localStorage-cached, server-synced state per data key
+- Eerste lading: een key telt pas als geladen na een 200 of 404
+  (`_fetchedKeys`); een 502/503/504 of time-out (60 s) is "niet bereikbaar"
+  (`_serverWeg`) en de app laadt vanzelf opnieuw (`_planHerladen`,
+  `herstelVanServer`: per record, een lokale wijziging blijft). Migraties in
+  App.tsx wachten op `_fetchedKeys` — nooit met een time-out toch starten
+- Sluiten van de pagina: `verzendBijSluiten` stuurt wat klaarstaat als één
+  `keepalive`-commit met `deltas` (alleen de gewijzigde records); UndoBar voert
+  een geplande actie eerst uit
 - Delta-sync (ERP 4.3): saves van array-keys gaan waar mogelijk als
   record-delta naar `POST /api/delta/<key>` (pure logica in
   `src/utils/delta.ts`); bij herordening, records zonder id of een oude
@@ -955,6 +963,12 @@ factuur- en etiketscan (schema's binnen de grenzen van gestructureerde
 uitvoer, opschonen, toepassen zonder invoer van de gebruiker te overschrijven),
 het scangeheugen, de totaal- en dubbelecontrole, de foto-omzetting
 (`afbeelding.ts`) en de regel-zoeker in de PDF (`pdfZoek.ts`).
+De eerste lading en het sluiten (`api-eersteLading.test.ts`: 502 = niet geladen,
+vanzelf opnieuw, niets verdwijnt, één kleine commit bij sluiten), MT940 met meer
+rekeningen en de bijschrijving bij een factuur (`bankMeerRekeningen.test.ts`), de
+blokkade bij een open incident (`quarantaineIncident.test.ts`), verzendadres,
+klantkoppeling en winkelvoorraad (`webshopVers.test.ts`); pytest `TestHardening`,
+`TestBackupRuimte`, `TestCommitDelta`.
 Reinigen (`reinigingsmiddelen.test.ts`): de Ctgb-stand en wat bruikbaar is, dosering,
 concentratie, pH van het naspoelwater, de retourtemperatuur uit de sensorgeschiedenis (gat
 breekt de periode), de stappen (vorige keer, pH van het leidingwater, oordelen, bewijs van
@@ -1206,6 +1220,10 @@ Houd de UI consistent door altijd dezelfde patronen te gebruiken:
 | Statuspil (groen/oranje/rood/grijs/blauw/paars uit een util) | `<StatusPil kleur>` of `PIL_KLEUR[kleur]` uit `src/components/ui/StatusPil.tsx` — nooit een eigen `CHIP`-tabel per component |
 | Bierkleur (wélk bier) | `<BierKleur ebc={…} s="sm|md|lg">` uit `src/components/ui/BierKleur.tsx`; EBC via `productEbc`/`batchEbc` — nooit een eigen stip |
 | Accent-kleur inline tekst/link | `t-accent-text` (of `style={{color: 'var(--t-accent-text, var(--t-accent))'}}`) — nooit `text-amber-*` hardcoden en nooit `var(--t-accent)` als tekstkleur: bij een licht accent (Craftery-amber) is dat 2:1. `--t-accent-text` is dezelfde tint, donkerder gemaakt tot 4,5:1 |
+| Tekstkleur grijs/oranje | `text-gray-400/500` en `text-orange-500/600` zijn als tekst donkerder dan Tailwind (`textColor` in tailwind.config.js, `--tekst-*` in index.css; ≥ 4,5:1, een test bewaakt het); randen en vlakken houden de gewone schaal. `text-gray-300` nooit voor tekst of een knop |
+| Tabbladen binnen een pagina | `<StatusChips chips waarde onKies>` (telefoon: één schuivende regel); twee of drie keuzes = `<Segment>` |
+| Naam die ook een sleutel is (type, kostensoort) | `<NaamVeld>`: bewaart pas bij Enter of het verlaten van het veld |
+| Label los van zijn veld (`<label>` ernaast, geen `htmlFor`) | Geef het veld `aria-label` met dezelfde tekst |
 | Kleine tekst | Ondergrens `text-xs` (12 px). `text-[11px]` alleen in een badge met eigen achtergrond (`bg-*` + `rounded`); nooit 9 of 10 px |
 | Typeschaal (vier stappen) | Paginatitel `h1` 24 px bold (`text-2xl font-bold`; bij Craftery Jost); sectiekop 15 px semibold (`text-[15px] font-semibold` of `SectionHeader`); tekst `text-sm`/`text-base`; meta `text-xs`. Geen tussenmaten bedenken per pagina |
 | Kerncijfer (bedrag, meting, teller) | `cijfer` (tabulaire cijfers; bij Craftery IBM Plex Mono) — StatCard, kassa, bon, tankkaart, factuurtotaal |
@@ -1757,7 +1775,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `scan_correcties` | array | Het scangeheugen (`utils/scanGeheugen.ts`): `{tekst, soort, leverancier?, artikelcode?, naam?, kostensoort?, eenheid?}`, de nieuwste 500. Bij elk opslaan van een gescande factuur geleerd (per leverancier + artikelnummer, anders omschrijving); de oude `{tekst, soort}` blijft gelden als algemene correctie. Gaat vóór de indeling van het model |
 | `inkoop_inbox` | array | Facturen per e-mail: de PDF-bijlagen die de server-tick `_inbox_tick` uit het postvak (IMAP) haalde, met `status` `nieuw`/`verwerkt`/`genegeerd`. Item: `{id, ontvangen, mail_datum, van, van_naam, onderwerp, message_id, bijlage: {naam, bestand}, grootte, sha256, status, factuur_id?, afgehandeld?}`. De server voegt alleen nieuwe items toe (bestand `inbox_<sha256[:20]>.pdf` in de bijlagenmap); verwerken, negeren, terugzetten en verwijderen doet de app. Een PDF met een `sha256` die er al in staat (ook genegeerd/verwerkt) komt er nooit nog eens bij. Financiële key: alleen `boekhouding`/`beheer` schrijven. Wel in de Excel-backup |
 | `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id` |
-| `bestellingen` | array | WooCommerce-bestellingen. `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
+| `bestellingen` | array | WooCommerce-bestellingen. `verzend_adres` = het afwijkende bezorgadres uit de winkel (pakbon en detail via `metVerzendadres` in `utils/adres.ts`; ontbreekt = factuuradres). Bij een webshoporder winnen adres en e-mail van de order van die op de klantkaart (`resolveKlantSnapshot`). `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
 | `bestelling_picks` | array | Pickregels per bestelling |
 | `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP |
 | `klanten` | array | Klanten |
@@ -1823,6 +1841,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
 - **Bestandsstructuur:** 82 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
+- **Lezen en schrijven** alleen via `leesWerkboek`/`schrijfWerkboek` (tekst via de gedeelde tabel; oude backups met dubbel gedecodeerde XML-codes worden hersteld)
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf
 
@@ -1954,7 +1973,7 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 | POST | `/api/woocommerce/create/*` | Aanmaken in WooCommerce (product, categorie, tag). Bewust **zonder** herkansing bij een timeout: een POST is niet idempotent |
 | POST | `/api/claude` | Proxy to Anthropic Claude API |
 | POST | `/api/nextnr` | Volgend factuur-/creditnotanummer, atomair per reeks/jaar (`{reeks, jaar}` → `{jaar, nr, nummer}`) |
-| POST | `/api/commit` | Meerdere data-keys atomair opslaan (`{data:{key:waarde}, versions:{key:versie}}`), 409 bij versieconflict |
+| POST | `/api/commit` | Meerdere data-keys atomair opslaan (`{data:{key:waarde}, versions:{key:versie}}`), 409 bij versieconflict. Optioneel `deltas: {key: {upsert, delete}}`: alleen de gewijzigde records van een array-key, versie verplicht, alle controles (rol, schema, append-only) op de nieuwe stand; nooit voor credentials |
 | POST | `/api/delta/<key>` | Delta-sync per record (ERP 4.3): `{upsert:[records], delete:[ids]}` met verplichte `X-Data-Version` (en unieke id's: een dubbele id binnen één upsert, of een id in zowel `upsert` als `delete`, geeft 400 — anders komt hetzelfde record twee keer in de opslag en verliest de key permanent delta-ondersteuning); client valt bij 400/404 automatisch terug op de volledige POST |
 | POST | `/api/website/voorbeeld` | Het telemetriebericht dat er nu verstuurd zou worden (`{instellingen?}` → `{bericht, bytes, max_bytes}`), met dezelfde code als de echte verzending — beheer-only |
 | POST | `/api/website/test` | GET op de plugin-route (`/wp-json/wc-craftery/v1/brouwerij`): versie, laatst ontvangen, vers — verandert niets; beheer-only |
@@ -1991,6 +2010,11 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
   `_herstel_versleutelde_geheimen` een teruggezette envelop; lukt dat niet, dan
   blijft hij staan en toont GET lege credentials. Nooit een tweede, leesbare
   kopie van de credentials in `/data/backups` of `/backup` zetten
+- Backups: een ongewijzigde bijlage of auditmaand is een harde link naar de
+  vorige dagmap (`_kopieer_map` — schrijf dus nooit ín een bestand van een
+  dagmap); offsite staan de bijlagen één keer in `bijlagen/`, niet in de ZIP
+  (de download-ZIP heeft ze wel). `_backup_ronde_alles` ruimt eerst op en laat
+  een mislukte stap de rest niet tegenhouden
 - Backup-retentie heeft een ondergrens: `_MIN_BACKUPS_BEWAREN` /
   `_MIN_AUDIT_BEWAREN` houden de nieuwste backups en auditmaanden altijd
   overeind. Het beleid zelf hangt aan `date.today()`, dus een klok die
@@ -2017,7 +2041,16 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - Append-only keys: `_APPEND_ONLY` (`journaal` + de HACCP-registraties `haccp_vrijgaven`, `haccp_sluitcontroles`, `haccp_etiketcontroles`, `haccp_afwijkingen`, `haccp_trace_oefeningen`, `haccp_verkoopvrijgaven`) — bestaande records mogen nooit gewijzigd of verwijderd worden (422); correcties gaan via storno- resp. vervangende regels. `_append_only_ok` vergelijkt per id als multiset: een dubbele id, een nieuw record zonder id of een extra variant naast een bestaande id wordt ook geweigerd. Nooit omzeilen. Een CCP-registratie is bewijs richting de NVWA (HACCP-handboek bijlage A.1): wie en wanneer worden automatisch vastgelegd en zijn niet handmatig invulbaar
 - Gebruikers & rollen (ERP 4.2): mutaties worden per rol afgedwongen (`_rol_mag_key` + endpoint-gates in do_GET/do_POST, 403 met `reden: rol` + audit). Nieuwe financiële key? Voeg hem toe aan `_FINANCIELE_KEYS`; nieuwe instellingen-key aan `_BEHEER_KEYS`. Nooit omzeilen
 - Optimistic locking + atomaire commit: `X-Data-Version`-conflictdetectie op `/api/data`; multi-key writes via `POST /api/commit` (client bundelt saves per event-tick automatisch)
-- CSP headers: strict `default-src 'none'` policy
+- CSP headers: strict `default-src 'none'` policy; `script-src` noemt het eigen
+  inline script met zijn sha256-hash (`_csp_voor`, bij elke start uit index.html)
+  — geen `'unsafe-inline'` en geen inline `onclick=` in documenten of layouts
+- Proxy's laten alleen door wat de app gebruikt: `_proxy_subpad_ok` (geen `..`,
+  `//`, `%`), `_WC_TOEGESTAAN` per methode, `_bf_patch_toegestaan`, en
+  `HA_ALLOWED_SERVICES` met per service de velden. Een nieuwe aanroep hoort eerst
+  in die lijst. `_VeiligeDoorverwijzing`: nooit met sleutels naar een andere host
+- Verbindingen: `timeout = 60` per socket, `_foutgrens` om elke methode (500 +
+  logregel, nooit een traceback naar buiten). `_sessies_controleer` (elk
+  kwartier) beëindigt sessies van gebruikers die in HA weg of uitgezet zijn
 - CORS: localhost/127.0.0.1/[::1] only
 - Directe-toegangspoort (8098, `config.yaml ports: null` = standaard uit):
   vereist HA-login via de Supervisor-auth-API (`auth_api: true`), geeft een
@@ -2198,6 +2231,8 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
   voorkomen. Lukt de import niet (ander tabblad heeft de lease, winkel
   onbereikbaar), dan opnieuw na `WC_VOORRAAD_HERHAAL_MS`, en na
   `WC_VOORRAAD_POGINGEN` keer een melding (`msg_wc_voorraad_geen_import`).
+  Ook "↑ Push alles" loopt via `verseWinkelvoorraad` (App.tsx: eerst importeren,
+  dan de voorraadkeys verversen; `null` = niet pushen).
   Een afboeking of een nieuwe afvulling pusht (nog) niet vanzelf: daarvoor
   blijft "↑ Push voorraad" op Producten
 - **Terugschrijven** (`utils/wcTerugschrijven.ts`, instelling

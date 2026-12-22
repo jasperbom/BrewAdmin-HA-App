@@ -32,7 +32,8 @@ export interface ResponsiveLijstProps<R> {
   onKies?: (r: R) => void
   /** De rij die nu in het detail open staat (gemarkeerd). */
   gekozenSleutel?: string | number | null
-  /** Toegankelijke naam van de rijknop ("Factuur 2026-0079, Café De Zwaan"). */
+  /** Toelichting bij de rijknop van de tabel ("Factuur 2026-0079, Café De Zwaan").
+   *  De naam is de zichtbare tekst zelf; een kaart leest de hele kaart voor. */
   rijLabel?: (r: R) => string
   /**
    * In welke kolom de rijknop staat (standaard de eerste). Die cel wordt de
@@ -119,8 +120,7 @@ function ResponsiveLijst<R>({
                     type="button"
                     onClick={() => onKies(r)}
                     aria-current={gekozen || undefined}
-                    aria-label={rijLabel?.(r)}
-                    aria-labelledby={rijLabel ? undefined : inhoudId}
+                    aria-labelledby={inhoudId}
                     className="absolute inset-0 w-full h-full rounded-xl active:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]"
                   />
                 )}
@@ -181,7 +181,7 @@ function ResponsiveLijst<R>({
                           type="button"
                           onClick={e => { e.stopPropagation(); onKies(r) }}
                           aria-current={gekozen || undefined}
-                          aria-label={rijLabel?.(r)}
+                          aria-description={rijLabel?.(r)}
                           className={`w-full rounded ${k.rechts ? 'text-right' : 'text-left'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]`}
                         >
                           {k.cel(r)}

@@ -402,7 +402,7 @@ export const volgendeStap = (batch: BatchInvoer, ctx: VolgendeStapCtx = {}): Vol
     }
     // Quarantaine: tot de houdtest is er niets te verkopen, en de stap is de
     // dag van de houdtest (urgent zodra die er is).
-    const houdtest = houdtestVoorBatch(batch.id, ctx.afvulSessies, ctx.verkoopVrijgaven)
+    const houdtest = houdtestVoorBatch(batch.id, ctx.afvulSessies, ctx.verkoopVrijgaven, ctx.afvullingen)
     if (houdtest && houdtest.stand === 'quarantaine') {
       const nog = dagenTussen(vandaag, houdtest.klaar_op)
       return af(stap('houdtest', true, {

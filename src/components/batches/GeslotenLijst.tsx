@@ -109,7 +109,7 @@ const Kaarten: React.FC<GeslotenLijstProps> = ({ jaren, onOpen }) => (
   <div className="space-y-4">
     {jaren.map(j => (
       <section key={j.jaar || 'geen'}>
-        <h3 className="text-[13px] font-medium text-gray-500 mb-2">{j.jaar || t('batches_zonder_jaar')} · {j.rijen.length}</h3>
+        <h2 className="text-[13px] font-medium text-gray-500 mb-2">{j.jaar || t('batches_zonder_jaar')} · {j.rijen.length}</h2>
         <div className="space-y-2">
           {j.rijen.map(r => {
             const nr = batchNummer(r.b)

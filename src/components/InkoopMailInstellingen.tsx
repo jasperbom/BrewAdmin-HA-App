@@ -144,7 +144,7 @@ export default function InkoopMailInstellingen({ creds, setCreds, fmtTs, onAudit
             onChange={v => zet({ port: v })} />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">{t('inkoopmail_beveiliging')}</label>
-            <select value={form.security} className={`${veld} bg-white`}
+            <select aria-label={t('inkoopmail_beveiliging')} value={form.security} className={`${veld} bg-white`}
               onChange={e => {
                 const s = e.target.value as ImapBeveiliging
                 // Staat de poort nog op de standaard van de vorige keuze, dan schuift hij mee.

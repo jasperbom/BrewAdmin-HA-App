@@ -104,7 +104,7 @@ const UitslagModal: React.FC<UitslagModalProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-gray-500 mb-1">{t('excise_packaging')}</label>
-                <select value={actiefType} onChange={e => { setFout(''); setVerpakking(e.target.value) }}
+                <select aria-label={t('excise_packaging')} value={actiefType} onChange={e => { setFout(''); setVerpakking(e.target.value) }}
                   className="t-input w-full px-2.5 py-1.5 rounded text-sm bg-white border border-gray-200">
                   {types.map(vt => (
                     <option key={vt} value={vt}>
@@ -115,7 +115,7 @@ const UitslagModal: React.FC<UitslagModalProps> = ({
               </div>
               <div>
                 <label className="block text-xs text-gray-500 mb-1">{t('agp_naar')}</label>
-                <select value={naarLocatieId} onChange={e => { setFout(''); setNaarLocatieId(Number(e.target.value)) }}
+                <select aria-label={t('agp_naar')} value={naarLocatieId} onChange={e => { setFout(''); setNaarLocatieId(Number(e.target.value)) }}
                   className="t-input w-full px-2.5 py-1.5 rounded text-sm bg-white border border-gray-200">
                   <option value={0}>—</option>
                   {vrijeLocaties.map(l => <option key={l.id} value={l.id}>{l.naam}</option>)}

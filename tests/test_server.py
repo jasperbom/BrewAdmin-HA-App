@@ -22,6 +22,7 @@ import io
 import json
 import os
 import re
+import shutil
 import socket
 import socketserver
 import ssl
@@ -29,6 +30,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 import sys
 from pathlib import Path
 
@@ -7247,3 +7249,454 @@ class TestHaGeschiedenis:
         assert '/history/period/2026-11-24T10%3A00%3A00%2B00%3A00' in gevraagd[0]
         assert 'filter_entity_id=sensor.retour' in gevraagd[0]
         assert 'end_time=2026-11-24T11%3A00%3A00%2B00%3A00' in gevraagd[0]
+
+
+class TestHardening:
+    """Controle van de server op misbruik (audit december 2026): proxypaden,
+    doorverwijzingen, stilgevallen verbindingen, onverwachte fouten, de
+    scriptregel van de pagina en sessies van vertrokken gebruikers."""
+
+    CREDS = {'url': 'https://winkel.example', 'key': 'ck_x', 'secret': 'cs_y'}
+
+    @pytest.fixture()
+    def winkel(self, monkeypatch):
+        gestuurd = []
+
+        def fake(creds, method, subpath, body=None, herkansing=True):
+            gestuurd.append((method, subpath))
+            return 200, b'[]'
+
+        monkeypatch.setattr(srv, '_load_wc_creds', lambda: self.CREDS)
+        monkeypatch.setattr(srv, '_wc_request', fake)
+        return gestuurd
+
+    # ── proxypaden ─────────────────────────────────────────────────────────
+    @pytest.mark.parametrize('subpad', [
+        'products/5?_method=DELETE&force=true',   # WordPress: GET wordt DELETE
+        'products/5?%5Fmethod=DELETE',
+        'products/5?.method=DELETE',              # PHP: punt in een naam wordt _
+        'products/5?+_method=DELETE',
+        'products/5?force=true&_method=DELETE',
+        'products/../../../wp/v2/users',
+        'products/%2e%2e/%2e%2e/wp/v2/users',
+        'products//5',
+        '/products',
+        'products/５',                        # geen gewone cijfers
+    ])
+    def test_leesproxy_weigert_omwegen(self, winkel, subpad):
+        assert not srv._valid_wc_path(subpad)
+
+    def test_alleen_lezen_kan_niets_verwijderen_in_de_winkel(self, app, winkel):
+        status, _, _ = req(app, 'GET', '/api/woocommerce/products/5?_method=DELETE&force=true')
+        assert status == 400 and winkel == []
+
+    @pytest.mark.parametrize('methode,pad', [
+        ('GET', '/api/woocommerce/payment_gateways'),   # bevat de sleutels van de betaaldienst
+        ('GET', '/api/woocommerce/customers'),
+        ('POST', '/api/woocommerce/create/orders/7/refunds'),
+        ('POST', '/api/woocommerce/create/webhooks'),
+        ('POST', '/api/woocommerce/put/settings/general/woocommerce_currency'),
+        ('POST', '/api/woocommerce/create/products/batch'),
+    ])
+    def test_winkelproxy_kent_alleen_wat_de_app_doet(self, app, winkel, methode, pad):
+        status, body, _ = req(app, methode, pad, None if methode == 'GET' else b'{}')
+        assert (status, body) == (403, {'error': 'woocommerce_niet_toegestaan'})
+        assert winkel == []
+
+    def test_paden_van_de_app_blijven_werken(self):
+        lezen = [
+            'products?sku=KAD%2033&per_page=1', "products?sku=A(1)~b!'c*&per_page=1",
+            'products/categories?per_page=100&orderby=name&order=asc&hide_empty=false',
+            'orders?status=processing,on-hold,completed&per_page=100&page=2&after=2026-01-01T00:00:00',
+            'orders?include=1,2,3&status=any&per_page=100',
+            'orders?per_page=100&page=1&status=any&after=2026-01-01T00:00:00&before=2026-12-31T23:59:59&orderby=date&order=desc',
+            'settings/advanced', 'products?per_page=1&_fields=id',
+        ]
+        for pad in lezen:
+            assert srv._valid_wc_path(pad) and srv._wc_toegestaan('GET', pad), pad
+        for methode, pad in [('PUT', 'products/12'), ('PUT', 'orders/12'), ('POST', 'products'),
+                             ('POST', 'products/categories'), ('POST', 'orders/12/notes')]:
+            assert srv._valid_wc_path(pad) and srv._wc_toegestaan(methode, pad), pad
+
+    def test_elke_winkelaanroep_in_de_app_staat_op_de_lijst(self):
+        """Een nieuwe `wcPut`/`wcPost` zonder regel in `_WC_TOEGESTAAN` werkt
+        alleen in de tests van de app, niet bij de gebruiker."""
+        src = Path(__file__).resolve().parent.parent / 'src'
+        gevonden = set()
+        for f in list(src.rglob('*.ts')) + list(src.rglob('*.tsx')):
+            if '__tests__' in f.parts:
+                continue
+            for naam, _q, pad in re.findall(r"\b(wcGet|wcPut|wcPost|wc\.get|wc\.put)\((['`])([^'`]+)\2", f.read_text(encoding='utf-8')):
+                methode = {'get': 'GET', 'put': 'PUT', 'post': 'POST'}[re.sub(r'^wc\.?', '', naam).lower()]
+                gevonden.add((methode, re.sub(r'\$\{[^}]*\}', '1', pad)))
+        assert len(gevonden) >= 6
+        for methode, pad in sorted(gevonden):
+            assert srv._wc_toegestaan(methode, pad), (methode, pad)
+
+    @pytest.mark.parametrize('subpad', [
+        'batches/../recipes', 'inventory/%2e%2e/recipes', 'x/../recipes?limit=50',
+        '/recipes', 'users/me', 'recipes//abc', '',
+    ])
+    def test_brewfather_omwegen_langs_de_richting(self, subpad):
+        assert not srv._valid_bf_path(subpad)
+
+    @pytest.mark.parametrize('subpad', [
+        'recipes?complete=true&limit=50&start_after=abc_-1', 'recipes/abc/versions?complete=true',
+        'batches?status=Planning&complete=true&limit=50', 'inventory/hops?complete=true&limit=50',
+        'batches/abc-1', 'inventory/yeasts/A_b-9',
+    ])
+    def test_brewfather_paden_van_de_app(self, subpad):
+        assert srv._valid_bf_path(subpad)
+
+    # ── doorverwijzingen ───────────────────────────────────────────────────
+    def _doorverwijzing(self, methode, van, naar, code=301):
+        h = srv._VeiligeDoorverwijzing()
+        r = urllib.request.Request(van, method=methode, data=b'{}' if methode != 'GET' else None,
+                                   headers={'Authorization': 'Basic x'})
+        return h.redirect_request(r, None, code, 'Moved', {}, naar)
+
+    def test_sleutel_gaat_nooit_naar_een_ander_domein(self):
+        assert self._doorverwijzing('GET', 'https://winkel.nl/a', 'https://kwaad.nl/a') is None
+        assert self._doorverwijzing('GET', 'https://winkel.nl/a', 'https://winkel.nl.kwaad.nl/a') is None
+        assert self._doorverwijzing('GET', 'https://winkel.nl/a', 'http://winkel.nl/a') is None
+
+    def test_zelfde_winkel_met_www_mag_bij_lezen(self):
+        nieuw = self._doorverwijzing('GET', 'https://winkel.nl/a', 'https://www.winkel.nl/a')
+        assert nieuw is not None and nieuw.full_url == 'https://www.winkel.nl/a'
+
+    @pytest.mark.parametrize('code', [301, 302, 303, 307, 308])
+    def test_schrijven_volgt_nooit_een_doorverwijzing(self, code):
+        # urllib maakte van POST + 301 een GET zonder inhoud: "aangemaakt",
+        # terwijl er niets gebeurd was.
+        assert self._doorverwijzing('POST', 'https://winkel.nl/a', 'https://www.winkel.nl/a', code) is None
+
+    def test_doorverwijzing_wordt_een_leesbare_oorzaak(self, monkeypatch):
+        def fake(r, timeout=None):
+            raise urllib.error.HTTPError(r.full_url, 301, 'Moved', {}, io.BytesIO(b''))
+        monkeypatch.setattr(srv.urllib.request, 'urlopen', fake)
+        status, data = srv._wc_request(self.CREDS, 'POST', 'products', b'{}', herkansing=False)
+        assert status == 502 and json.loads(data)['oorzaak'] == 'doorverwijzing'
+
+    def test_urlopen_gebruikt_de_veilige_doorverwijzing(self):
+        """Van begin tot eind: de tweede server mag het verzoek nooit zien."""
+        gezien = []
+
+        class Doel(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                gezien.append(self.headers.get('Authorization'))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        doel = http.server.HTTPServer(('127.0.0.1', 0), Doel)
+
+        class Bron(Doel):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header('Location', f'http://localhost:{doel.server_address[1]}/x')
+                self.end_headers()
+
+        bron = http.server.HTTPServer(('127.0.0.1', 0), Bron)
+        for h in (doel, bron):
+            threading.Thread(target=h.serve_forever, daemon=True).start()
+        try:
+            r = urllib.request.Request(f'http://127.0.0.1:{bron.server_address[1]}/',
+                                       headers={'Authorization': 'Basic geheim'})
+            with pytest.raises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(r, timeout=5)
+            assert e.value.code == 302 and gezien == []
+        finally:
+            doel.shutdown()
+            bron.shutdown()
+
+    # ── Home Assistant ─────────────────────────────────────────────────────
+    @pytest.mark.parametrize('extra', [
+        {'area_id': 'keuken'}, {'device_id': 'abc'}, {'label_id': 'x'}, {'floor_id': 'bg'},
+        {'brightness_pct': {'a': 1}}, {'brightness_pct': True}, {'temperature': 20},
+    ])
+    def test_ha_dienst_alleen_eigen_velden(self, app, monkeypatch, extra):
+        gestuurd = []
+        monkeypatch.setattr(srv.urllib.request, 'urlopen', self._ha_nep(gestuurd))
+        monkeypatch.setenv('SUPERVISOR_TOKEN', 't')
+        status = self._post_kaal(app, '/api/homeassistant/_service/light/turn_on',
+                                 {'entity_id': 'light.tank1', **extra})
+        assert status == 400 and gestuurd == []
+
+    @pytest.mark.parametrize('pad,body', [
+        ('light/turn_on', {'entity_id': 'light.tank1', 'brightness_pct': 40}),
+        ('light/turn_off', {'entity_id': 'light.tank1'}),
+        ('climate/set_temperature', {'entity_id': 'climate.t1', 'temperature': 18.5}),
+        ('climate/set_hvac_mode', {'entity_id': 'climate.t1', 'hvac_mode': 'cool'}),
+        ('switch/toggle', {'entity_id': 'switch.p1'}),
+    ])
+    def test_ha_diensten_van_de_app_blijven_werken(self, app, monkeypatch, pad, body):
+        gestuurd = []
+        monkeypatch.setattr(srv.urllib.request, 'urlopen', self._ha_nep(gestuurd))
+        monkeypatch.setenv('SUPERVISOR_TOKEN', 't')
+        assert self._post_kaal(app, f'/api/homeassistant/_service/{pad}', body) == 200
+        assert gestuurd == [body]
+
+    @staticmethod
+    def _ha_nep(gestuurd):
+        def fake(r, timeout=None):
+            gestuurd.append(json.loads(r.data))
+            return _NepAntwoord(b'[]')
+        return fake
+
+    @staticmethod
+    def _post_kaal(base, pad, body):
+        """Zonder urllib: dat is in deze tests vervangen."""
+        host, poort = base[len('http://'):].split(':')
+        c = http.client.HTTPConnection(host, int(poort), timeout=10)
+        c.request('POST', pad, json.dumps(body), {'Content-Type': 'application/json'})
+        status = c.getresponse().status
+        c.close()
+        return status
+
+    # ── verbindingen en onverwachte fouten ─────────────────────────────────
+    def test_stilgevallen_verbinding_wordt_gesloten(self, app, monkeypatch):
+        monkeypatch.setattr(srv.BrouwerijHandler, 'timeout', 0.3)
+        host, poort = app[len('http://'):].split(':')
+        with socket.create_connection((host, int(poort)), timeout=5) as s:
+            s.sendall(b'GET /api/health HTTP/1.1\r\nHost: x\r\n')   # nooit afgemaakt
+            assert s.recv(10) == b''
+
+    def test_verbinding_heeft_een_grens(self):
+        assert 0 < srv.BrouwerijHandler.timeout <= 120
+
+    def test_groot_antwoord_over_een_trage_verbinding_komt_heel_aan(self, app, monkeypatch):
+        """De timeout geldt per brok, niet voor het hele antwoord."""
+        monkeypatch.setattr(srv.BrouwerijHandler, 'timeout', 0.6)
+        waarde = 'x' * 6_000_000
+        monkeypatch.setattr(srv, '_lees_key_bytes', lambda key: (json.dumps(waarde).encode(), 'v'))
+        host, poort = app[len('http://'):].split(':')
+        s = socket.socket()
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+        s.settimeout(10)
+        s.connect((host, int(poort)))
+        s.sendall(b'GET /api/data/app_name HTTP/1.0\r\n\r\n')
+        ontvangen, start = 0, time.monotonic()
+        while True:
+            deel = s.recv(200_000)
+            if not deel:
+                break
+            ontvangen += len(deel)
+            time.sleep(0.015)
+        s.close()
+        assert ontvangen > 6_000_000
+        assert time.monotonic() - start > 0.6   # langer dan één timeout
+
+    def test_onverwachte_fout_geeft_een_antwoord(self, app, monkeypatch):
+        def stuk(self):
+            raise RuntimeError('onverwacht')
+        monkeypatch.setattr(srv.BrouwerijHandler, '_handle_health', stuk)
+        status, body, _ = req(app, 'GET', '/api/health')
+        assert (status, body) == (500, {'error': 'internal error'})
+
+    def test_diep_geneste_json_geeft_een_antwoord(self, app):
+        diep = b'[' * 200_000 + b']' * 200_000
+        status, _, _ = req(app, 'POST', '/api/data/batches', diep)
+        assert status in (400, 500)
+
+    # ── de pagina ──────────────────────────────────────────────────────────
+    def test_csp_noemt_het_script_met_zijn_hash(self):
+        html = b'<html><head><script type="module" crossorigin>let a = 1\r\nlet b</script></head></html>'
+        csp = srv._csp_voor(html)
+        verwacht = base64.b64encode(hashlib.sha256(b'let a = 1\nlet b').digest()).decode()
+        script = next(d for d in csp.split('; ') if d.startswith('script-src'))
+        assert script == f"script-src 'sha256-{verwacht}'"
+
+    def test_csp_zonder_script_valt_terug(self):
+        assert "script-src 'unsafe-inline'" in srv._csp_voor(b'<html></html>')
+
+    def test_loginpagina_draait_onder_haar_eigen_csp(self, app_direct):
+        with urllib.request.urlopen(app_direct + '/') as r:
+            html, csp = r.read(), r.headers['Content-Security-Policy']
+        assert csp == srv._csp_voor(html)
+        assert 'unsafe-inline' not in csp.split('script-src', 1)[1].split(';', 1)[0]
+        # Geen handlers in de HTML: die staan niet in de hash en doen dan niets.
+        assert not re.search(rb'<[^>]+\son[a-z]+=', html)
+
+    def test_server_kop_noemt_geen_python_versie(self, app):
+        _, _, h = req(app, 'GET', '/api/health')
+        assert 'Python' not in h.get('Server', '')
+
+    def test_svg_logo_kan_geen_script_draaien(self, app):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        with srv._data_lock:
+            srv._write_json('app_logo_icoon', {})
+            srv._write_json('app_logo', 'data:image/svg+xml;base64,' + base64.b64encode(svg).decode())
+        try:
+            with urllib.request.urlopen(app + '/api/app_icoon') as r:
+                csp = r.headers['Content-Security-Policy']
+            assert "default-src 'none'" in csp and 'sandbox' in csp and 'script' not in csp
+        finally:
+            with srv._data_lock:
+                srv._write_json('app_logo', None)
+
+    # ── sessies ────────────────────────────────────────────────────────────
+    def _sessies(self, monkeypatch, lijst):
+        monkeypatch.setattr(srv, '_ha_gebruikerslijst', lambda: lijst)
+        with srv._sessie_lock:
+            srv._sessies.clear()
+        return srv._sessie_maak('jan', lang=True), srv._sessie_maak('piet', lang=True)
+
+    def test_vertrokken_gebruiker_verliest_zijn_sessie(self, app, monkeypatch):
+        jan, piet = self._sessies(monkeypatch, [{'naam': 'Jan', 'gebruikersnaam': 'Jan', 'eigenaar': True}])
+        assert srv._sessies_controleer() == 1
+        assert srv._sessie_gebruiker(jan) == 'jan'      # hoofdletters doen er niet toe
+        assert srv._sessie_gebruiker(piet) is None
+
+    @pytest.mark.parametrize('lijst', [None, [], [{'naam': 'X', 'gebruikersnaam': '', 'eigenaar': False}]])
+    def test_onleesbare_gebruikerslijst_logt_niemand_uit(self, app, monkeypatch, lijst):
+        jan, piet = self._sessies(monkeypatch, lijst)
+        assert srv._sessies_controleer() == 0
+        assert srv._sessie_gebruiker(jan) and srv._sessie_gebruiker(piet)
+
+
+class TestBackupRuimte:
+    """Bijlagen kwamen elke dag opnieuw in de backup, en bij een volle schijf werd
+    het opruimen overgeslagen (dat stond erna)."""
+
+    @pytest.fixture()
+    def mappen(self, app, tmp_path, monkeypatch):
+        for naam, attr in (('backups', 'BACKUP_DIR'), ('uploads', 'UPLOAD_DIR'), ('audit', 'AUDIT_DIR')):
+            pad = tmp_path / naam
+            pad.mkdir()
+            monkeypatch.setattr(srv, attr, pad)
+        offsite = tmp_path / 'backup' / 'brewadmin'
+        offsite.mkdir(parents=True)
+        monkeypatch.setattr(srv, 'OFFSITE_BACKUP_DIR', offsite)
+        (srv.UPLOAD_DIR / 'factuur.pdf').write_bytes(b'%PDF-1 inhoud')
+        return offsite
+
+    def _gisteren(self) -> str:
+        """Maak de dagmap van vandaag die van gisteren."""
+        vandaag = srv._run_backup()
+        gisteren = (datetime.date.fromisoformat(vandaag) - datetime.timedelta(days=1)).isoformat()
+        (srv.BACKUP_DIR / vandaag).rename(srv.BACKUP_DIR / gisteren)
+        return gisteren
+
+    def test_bijlage_staat_een_keer_op_schijf(self, mappen):
+        gisteren = self._gisteren()
+        (srv.UPLOAD_DIR / 'nieuw.pdf').write_bytes(b'%PDF-1 nieuw')
+        vandaag = srv._run_backup()
+        oud = srv.BACKUP_DIR / gisteren / 'uploads'
+        nu = srv.BACKUP_DIR / vandaag / 'uploads'
+        assert (nu / 'factuur.pdf').stat().st_ino == (oud / 'factuur.pdf').stat().st_ino
+        assert (nu / 'factuur.pdf').stat().st_ino != (srv.UPLOAD_DIR / 'factuur.pdf').stat().st_ino
+        assert (nu / 'nieuw.pdf').read_bytes() == b'%PDF-1 nieuw'
+        # De oude dagmap opruimen laat de nieuwe heel, en andersom.
+        shutil.rmtree(srv.BACKUP_DIR / gisteren)
+        assert (nu / 'factuur.pdf').read_bytes() == b'%PDF-1 inhoud'
+
+    def test_gewijzigd_bestand_raakt_de_vorige_backup_niet(self, mappen):
+        pad = srv.AUDIT_DIR / 'audit_2026-12.jsonl'
+        pad.write_text('{"n":1}\n')
+        gisteren = self._gisteren()
+        srv._run_backup()
+        with pad.open('a') as f:
+            f.write('{"n":2}\n')
+        vandaag = srv._run_backup()
+        assert (srv.BACKUP_DIR / gisteren / 'audit' / pad.name).read_text() == '{"n":1}\n'
+        assert (srv.BACKUP_DIR / vandaag / 'audit' / pad.name).read_text() == '{"n":1}\n{"n":2}\n'
+
+    def test_offsite_bijlagen_naast_de_zip(self, mappen):
+        vandaag = srv._run_backup()
+        with zipfile.ZipFile(mappen / f'brewadmin_backup_{vandaag}.zip') as zf:
+            namen = zf.namelist()
+        assert srv.DB_NAAM in namen and not any('factuur.pdf' in n for n in namen)
+        assert (mappen / 'bijlagen' / 'factuur.pdf').read_bytes() == b'%PDF-1 inhoud'
+        # Verwijderd in de app: de kopie op het andere volume blijft.
+        (srv.UPLOAD_DIR / 'factuur.pdf').unlink()
+        srv._run_backup()
+        assert (mappen / 'bijlagen' / 'factuur.pdf').exists()
+
+    def test_download_zip_houdt_de_bijlagen(self, mappen):
+        vandaag = srv._run_backup()
+        with zipfile.ZipFile(io.BytesIO(srv._backup_to_zip(vandaag))) as zf:
+            assert zf.read('uploads/factuur.pdf') == b'%PDF-1 inhoud'
+
+    def test_volle_schijf_ruimt_toch_op(self, mappen, monkeypatch):
+        gedaan = []
+
+        def vol():
+            gedaan.append('backup')
+            raise OSError(28, 'No space left on device')
+        monkeypatch.setattr(srv, '_run_backup', vol)
+        for naam in ('_cleanup_backups', '_cleanup_offsite_backups', '_versleutel_bestaande_backups', '_cleanup_audit'):
+            def stap(naam=naam):
+                gedaan.append(naam)
+            stap.__name__ = naam
+            monkeypatch.setattr(srv, naam, stap)
+        srv._backup_ronde_alles()
+        assert gedaan == ['_cleanup_backups', '_cleanup_offsite_backups', 'backup',
+                          '_versleutel_bestaande_backups', '_cleanup_audit']
+
+
+class TestCommitDelta:
+    """`deltas` in /api/commit: alleen de gewijzigde records, met dezelfde
+    controles als een hele key (de app gebruikt dit als de pagina sluit)."""
+
+    def _versie(self, app, key):
+        return req(app, 'GET', f'/api/data/{key}')[2]['X-Data-Version']
+
+    @pytest.fixture()
+    def lijst(self, app):
+        status, _, _ = req(app, 'POST', '/api/data/klanten', body=[{'id': 1, 'naam': 'A'}, {'id': 2, 'naam': 'B'}])
+        assert status == 200
+        return self._versie(app, 'klanten')
+
+    def test_past_toe_samen_met_een_hele_key(self, app, lijst):
+        versie_tag = self._versie(app, 'recepten_tag_volgorde')
+        status, body, _ = req(app, 'POST', '/api/commit', body={
+            'data': {'recepten_tag_volgorde': ['x']},
+            'deltas': {'klanten': {'upsert': [{'id': 2, 'naam': 'B2'}, {'id': 3, 'naam': 'C'}], 'delete': [1]}},
+            'versions': {'klanten': lijst, 'recepten_tag_volgorde': versie_tag}})
+        assert status == 200, body
+        assert req(app, 'GET', '/api/data/klanten')[1] == [{'id': 2, 'naam': 'B2'}, {'id': 3, 'naam': 'C'}]
+        assert body['versions']['klanten'] == self._versie(app, 'klanten')
+        assert req(app, 'GET', '/api/data/recepten_tag_volgorde')[1] == ['x']
+
+    def test_versieconflict_schrijft_niets(self, app, lijst):
+        status, body, _ = req(app, 'POST', '/api/commit', body={
+            'data': {}, 'deltas': {'klanten': {'upsert': [{'id': 9}], 'delete': []}}, 'versions': {'klanten': 'oud'}})
+        assert status == 409 and body['conflicts'] == {'klanten': lijst}
+        assert len(req(app, 'GET', '/api/data/klanten')[1]) == 2
+
+    @pytest.mark.parametrize('delta', [
+        {'upsert': [{'id': 1}, {'id': 1}], 'delete': []}, {'upsert': [{'id': 1}], 'delete': ['1']},
+        {'upsert': [{}], 'delete': []}, {'upsert': [], 'delete': [None]}, {'upsert': []}, 'x', None])
+    def test_kapotte_delta(self, app, lijst, delta):
+        status, _, _ = req(app, 'POST', '/api/commit', body={
+            'data': {}, 'deltas': {'klanten': delta}, 'versions': {'klanten': lijst}})
+        assert status == 400
+
+    def test_zonder_versie_of_voor_credentials_niet(self, app, lijst):
+        leeg = {'upsert': [], 'delete': []}
+        for key, versies in (('klanten', {}), ('smtp_creds', {'smtp_creds': 'x'})):
+            status, _, _ = req(app, 'POST', '/api/commit', body={'data': {}, 'deltas': {key: leeg}, 'versions': versies})
+            assert status == 400
+
+    def test_append_only_blijft_append_only(self, app):
+        regel = {'id': 77001, 'datum': '2026-12-01', 'regels': []}
+        huidig = req(app, 'GET', '/api/data/journaal')[1] or []
+        assert req(app, 'POST', '/api/data/journaal', body=[*huidig, regel])[0] == 200
+        for delta in ({'upsert': [{**regel, 'datum': '2026-12-02'}], 'delete': []}, {'upsert': [], 'delete': [77001]}):
+            status, body, _ = req(app, 'POST', '/api/commit', body={
+                'data': {}, 'deltas': {'journaal': delta}, 'versions': {'journaal': self._versie(app, 'journaal')}})
+            assert status == 422 and body['error'] == 'append-only'
+        status, _, _ = req(app, 'POST', '/api/commit', body={
+            'data': {}, 'deltas': {'journaal': {'upsert': [{**regel, 'id': 77002}], 'delete': []}},
+            'versions': {'journaal': self._versie(app, 'journaal')}})
+        assert status == 200
+
+
+def test_halve_emoji_is_op_te_slaan(app):
+    """Een tekst die middenin een emoji is afgeknipt liet het opslaan van die key
+    voorgoed mislukken (UnicodeEncodeError, geen antwoord)."""
+    status, _, _ = req(app, 'POST', '/api/data/klanten', body=[{'id': 1, 'naam': 'kap\ud83c'}, {'id': 2, 'naam': 'heel \U0001F37A'}])
+    assert status == 200
+    assert req(app, 'GET', '/api/data/klanten')[1] == [{'id': 1, 'naam': 'kap\ufffd'}, {'id': 2, 'naam': 'heel \U0001F37A'}]

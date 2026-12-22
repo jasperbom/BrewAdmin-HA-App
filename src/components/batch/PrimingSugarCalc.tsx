@@ -45,7 +45,7 @@ const PrimingSugarCalc: React.FC<Props> = ({batch, afvullingen, verliesRegistrat
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
           <div>
             <label className="text-xs text-gray-500">{t('priming_suiker_type')}</label>
-            <select value={suikerType} onChange={e => setSuikerType(e.target.value)}
+            <select aria-label={t('priming_suiker_type')} value={suikerType} onChange={e => setSuikerType(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input">
               {PRIMING_SUGAR_TYPES.map(s => (
                 <option key={s} value={s}>{t(SUIKER_LBL[s] || s)}</option>
@@ -54,24 +54,24 @@ const PrimingSugarCalc: React.FC<Props> = ({batch, afvullingen, verliesRegistrat
           </div>
           <div>
             <label className="text-xs text-gray-500">{t('priming_doel_co2')}</label>
-            <input type="number" step="0.1" value={doel} onChange={e => setDoel(e.target.value)}
+            <input aria-label={t('priming_doel_co2')} type="number" step="0.1" value={doel} onChange={e => setDoel(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
           <div>
             <label className="text-xs text-gray-500">{t('priming_temp')}</label>
-            <input type="number" step="0.5" value={temp} onChange={e => setTemp(e.target.value)}
+            <input aria-label={t('priming_temp')} type="number" step="0.5" value={temp} onChange={e => setTemp(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
           <div>
             <label className="text-xs text-gray-500">{t('priming_huidige_co2')}</label>
-            <input type="number" step="0.1" value={huidigOverride}
+            <input aria-label={t('priming_huidige_co2')} type="number" step="0.1" value={huidigOverride}
               onChange={e => setHuidigOverride(e.target.value)}
               placeholder={residueel.toFixed(2)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
           <div>
             <label className="text-xs text-gray-500">{t('priming_volume')}</label>
-            <input type="number" step="0.1" value={volume} onChange={e => setVolume(e.target.value)}
+            <input aria-label={t('priming_volume')} type="number" step="0.1" value={volume} onChange={e => setVolume(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
         </div>

@@ -133,6 +133,11 @@ body.schil-detail .actiebalk::after {
   --oranje-800: 154 52 18;
   --oranje-900: 124 45 18;
   --oranje-950: 67 20 7;
+  /* Dezelfde tinten als tekst: minstens 4,5:1 op wit, op grijs-50/100 en op
+     oranje-50/100 (tailwind.config.js → `textColor`). */
+  --tekst-grijs-400: 100 108 121;
+  --tekst-grijs-500: 88 96 110;
+  --tekst-oranje: 194 65 12;
 }
 
 :root {

@@ -35,7 +35,7 @@ export default function MailOpmaakInstellingen({ breweryDetails, setBreweryDetai
       </div>
       <div className="max-w-xl">
         <label className="block text-xs font-medium text-gray-500 mb-1">{t('mail_opmaak_lettertypen')}</label>
-        <input type="url" value={url} placeholder="https://…/fonts/"
+        <input aria-label={t('mail_opmaak_lettertypen')} type="url" value={url} placeholder="https://…/fonts/"
           onChange={(e) => zet({lettertypen_url: e.target.value})}
           className="border border-gray-300 rounded px-3 py-1.5 text-sm w-full t-input bg-white font-mono" />
         <p className="text-xs text-gray-400 mt-1">{t('mail_opmaak_lettertypen_uitleg')}</p>

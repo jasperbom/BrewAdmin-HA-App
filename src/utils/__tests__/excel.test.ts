@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import * as XLSX from 'xlsx'
-import { bouwBackupWerkboek, parseBackupWerkboek, voegToeOpId, APPEND_ONLY_KEYS, herstelPrimitieveLijst } from '../excel'
+import { bouwBackupWerkboek, parseBackupWerkboek, schrijfWerkboek, leesWerkboek, voegToeOpId, APPEND_ONLY_KEYS, herstelPrimitieveLijst } from '../excel'
 import { txKey } from '../bank'
 
 // Round-trip zoals de app hem doet: werkboek bouwen → naar xlsx-bytes
@@ -340,5 +340,32 @@ describe('append-only keys terugzetten (voegToeOpId)', () => {
   it('kent de append-only keys van de server', () => {
     expect(APPEND_ONLY_KEYS).toContain('journaal')
     expect(APPEND_ONLY_KEYS).toContain('haccp_sluitcontroles')
+  })
+})
+
+describe('aanhalingstekens en &-codes in teksten (1.13.63)', () => {
+  // Een WooCommerce-omschrijving bevat vaak letterlijk `&quot;`. SheetJS maakte daar
+  // bij het lezen een los aanhalingsteken van, midden in de JSON van de cel: de
+  // orderregels kwamen terug als tekst en de app bleef wit.
+  const data = {
+    bestellingen: [{id: 1, klant_naam: 'R&amp;D &lt;team&gt; & Zn', regels: [{id: 1, bier_naam: 'Pakket &quot;Kerst&quot;'}]}],
+    product_artikelen: [{id: 2, wc: {omschrijving: '<p style="font-family: &quot;Open Sans&quot;">Hoi</p>'}}],
+    brewery_details: {naam: 'B', factuur_template: {html: '<b title="&quot;">x</b>', css: ''}},
+  }
+  const klopt = (uit: any) => {
+    expect(uit.bestellingen).toEqual(data.bestellingen)
+    expect(uit.product_artikelen).toEqual(data.product_artikelen)
+    expect(uit.brewery_details).toEqual(data.brewery_details)
+  }
+  it('een nieuwe backup komt ongewijzigd terug', () => {
+    klopt(parseBackupWerkboek(leesWerkboek(schrijfWerkboek(bouwBackupWerkboek(data as any)))))
+  })
+  it('een backup van vóór deze versie ook', () => {
+    const oud = XLSX.write(bouwBackupWerkboek(data as any), {bookType: 'xlsx', type: 'array'})
+    klopt(parseBackupWerkboek(leesWerkboek(oud)))
+  })
+  it('zonder die codes blijft het bestand zoals het is', () => {
+    const oud = XLSX.write(bouwBackupWerkboek({klanten: [{id: 1, naam: 'Jansen'}]} as any), {bookType: 'xlsx', type: 'array'})
+    expect(parseBackupWerkboek(leesWerkboek(oud)).klanten).toEqual([{id: 1, naam: 'Jansen'}])
   })
 })

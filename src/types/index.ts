@@ -1411,6 +1411,8 @@ export interface Bestelling {
   klant_postcode?: string
   klant_stad?: string
   klant_bedrijf?: string
+  /** Bezorgadres uit de webshop als het afwijkt van het factuuradres (utils/adres.ts). */
+  verzend_adres?: { naam?: string; bedrijf?: string; straat: string; huisnummer?: string; postcode?: string; stad?: string } | null
   // Privé- vs. zakelijke order. Privéklanten mogen niet uit AGP geleverd
   // worden. Bij oude orders zonder dit veld geldt de afleiding:
   // klant_bedrijf gevuld → zakelijk, anders → privé (alleen bij niet-verzonden orders).

@@ -142,16 +142,16 @@ export default function MailModal({
       <div className="space-y-3">
         <div>
           <label className="block text-xs font-semibold text-gray-500 mb-1">{t('mail_to')}</label>
-          <input type="text" value={to} onChange={e => setTo(e.target.value)} className={inputCls}
+          <input aria-label={t('mail_to')} type="text" value={to} onChange={e => setTo(e.target.value)} className={inputCls}
             placeholder="naam@example.com" />
         </div>
         <div>
           <label className="block text-xs font-semibold text-gray-500 mb-1">{t('mail_subject')}</label>
-          <input type="text" value={subject} onChange={e => setSubject(e.target.value)} className={inputCls} />
+          <input aria-label={t('mail_subject')} type="text" value={subject} onChange={e => setSubject(e.target.value)} className={inputCls} />
         </div>
         <div>
           <label className="block text-xs font-semibold text-gray-500 mb-1">{t('mail_body')}</label>
-          <textarea value={text} onChange={e => setText(e.target.value)} rows={8}
+          <textarea aria-label={t('mail_body')} value={text} onChange={e => setText(e.target.value)} rows={8}
             className={inputCls + ' font-mono'} />
         </div>
 
@@ -211,7 +211,8 @@ export default function MailModal({
           </button>
           {showPreview && (
             <iframe
-              title="preview"
+              title={t('mail_show_preview')}
+              sandbox=""
               srcDoc={previewHtml}
               className="mt-2 w-full h-96 border border-gray-200 rounded bg-white"
             />
@@ -225,7 +226,7 @@ export default function MailModal({
         )}
 
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
-          <Btn onClick={send} disabled={sending || !smtpReady}>
+          <Btn onClick={send} disabled={sending || !smtpReady || status?.type === 'ok'}>
             {sending ? t('mail_sending') : t('mail_send_btn')}
           </Btn>
           <Btn v="secondary" onClick={onClose} disabled={sending}>{t('btn_cancel')}</Btn>

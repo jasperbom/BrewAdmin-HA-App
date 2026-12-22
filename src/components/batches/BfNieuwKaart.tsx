@@ -30,9 +30,9 @@ const BfNieuwKaart: React.FC<BfNieuwKaartProps> = ({ batches, onPlan, voorstelVo
   return (
     <section aria-labelledby="bf-nieuw-kop" className="bg-white rounded-xl shadow-card p-4 space-y-2">
       <div>
-        <h3 id="bf-nieuw-kop" className="text-[15px] font-semibold text-gray-900">
+        <h2 id="bf-nieuw-kop" className="text-[15px] font-semibold text-gray-900">
           {t('bf_nieuw_titel')} <span className="font-normal text-gray-500">{batches.length}</span>
-        </h3>
+        </h2>
         <p className="text-sm text-gray-600">{t('bf_nieuw_tekst')}</p>
       </div>
       <ul className="divide-y divide-gray-200">

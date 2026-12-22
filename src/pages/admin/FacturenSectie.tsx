@@ -1,7 +1,7 @@
 import React from 'react'
 import { t } from '../../i18n'
 import { tod, ymd, r2, r3 } from '../../utils/format'
-import { newId, ADDON_BASE, volgendFactuurNummer, inboxStatus } from '../../utils/api'
+import { newId, ADDON_BASE, volgendFactuurNummer, inboxStatus, verwijderBijlage } from '../../utils/api'
 import { resolveKlantSnapshot, findLiveKlant } from '../../utils/klant'
 import { betalingstermijnVoor, breweryMetTermijn, vervaldatumTekst, isoDag, INKOOP_ACHTERSTALLIG_DAGEN } from '../../utils/facturen'
 import { logAudit } from '../../utils/audit'
@@ -39,7 +39,7 @@ import {
   verkoopTijdlijn, HERINNERING_SLEUTEL, type HerinneringNiveau, type VerkoopActie, type VerkoopStand,
   verkoopAfrekening, inkoopAfrekening, metAltAfrekening, zonderAltAfrekening,
 } from '../../utils/factuurTijdlijn'
-import { isPspNaam } from '../../utils/bank'
+import { isPspNaam, koppelingenZonderInkoop } from '../../utils/bank'
 import { normFactuurnummer } from '../../utils/pspVerslag'
 import { verrekenKandidaten, verrekenVoorstelAantal, pspVerrekeningenVoor, inkoopBrutoCent, pasPspVerrekeningToe } from '../../utils/pspUitbetaling'
 import Btn from '../../components/ui/Btn'
@@ -406,10 +406,11 @@ function FacturenSectie() {
     }
     // De bevestiging zit in de knop zelf (BevestigKnop in het detail).
     logAudit(auditLog, setAuditLog, {entiteit:'Inkoopfactuur', entiteit_id:id, actie:'verwijderd', omschrijving:`${f?.leverancier||''} — ${f?.factuurnummer||''}`});
-    if (f?.bijlage?.bestand) {
-      fetch(`${ADDON_BASE}api/delete_upload/${f.bijlage.bestand}`, {method:'POST', body:'{}'}).catch(()=>{});
-    }
     setInkoopFacturen((prev: any) => prev.filter((f: any)=>f.id!==id));
+    verwijderBijlage(f?.bijlage?.bestand)
+    // Hing er een banktransactie aan (of was dit de kostenpost van een
+    // PSP-uitbetaling), dan staat die weer open op Bank.
+    setBankKoppelingen((prev: any) => koppelingenZonderInkoop(prev, id, inkoopBrutoCent(f)))
     // Was dit de factuur van een PSP waarmee uitbetalingen verrekend zijn, dan
     // staan die kosten weer open ("factuur volgt") in plaats van te verwijzen
     // naar een factuur die er niet meer is.
@@ -762,7 +763,7 @@ function FacturenSectie() {
 
   // Pakt subject/body uit ingestelde mail_templates; valt terug op de i18n-default
   // wanneer de gebruiker niets heeft ingevuld.
-  const tplOrDefault = (key: 'pakbon'|'factuur'|'factuur_betaald'|'bestelling', field: 'subject'|'body'): string => {
+  const tplOrDefault = (key: 'pakbon'|'factuur'|'factuur_betaald'|'creditnota'|'bestelling', field: 'subject'|'body'): string => {
     const stored = (mailTemplates as any)?.[key]?.[field]
     if (typeof stored === 'string' && stored.trim()) return stored
     return t(`mail_${key}_${field}_default`)
@@ -785,10 +786,11 @@ function FacturenSectie() {
       // Keuze + betaalvariabelen in utils/factuurMail.ts (gedeeld met de
       // bestellingenpagina).
       const betaal = factuurMailBetaalVars(factuur)
+      const isCredit = betaal.kind === 'creditnota'
       const vars = {
         naam: resolved.klant_naam || '',
         nr: factuurNr,
-        bedrag: fmt(factuur.bruto || 0),
+        bedrag: fmt(isCredit ? Math.abs(factuur.bruto || 0) : factuur.bruto || 0),
         vervaldatum: verval,
         iban: inst.iban || '',
         brouwerij: inst.naam || appName || '',
@@ -828,11 +830,11 @@ function FacturenSectie() {
         return [{filename: `Factuur-${factuurNr}.pdf`, contentBase64: pdf2, mimeType: 'application/pdf'}]
       } : undefined
       setMailModal({
-        title: t('mail_modal_title_factuur'),
+        title: t(isCredit ? 'mail_modal_title_creditnota' : 'mail_modal_title_factuur'),
         to: ontvanger,
         subject: interpolate(tplOrDefault(betaal.kind, 'subject'), vars),
         text: interpolate(tplOrDefault(betaal.kind, 'body'), vars),
-        attachments: [{filename: `Factuur-${factuurNr}.pdf`, contentBase64: pdfBase64, mimeType: 'application/pdf'}],
+        attachments: [{filename: `${isCredit ? 'Creditnota' : 'Factuur'}-${factuurNr}.pdf`, contentBase64: pdfBase64, mimeType: 'application/pdf'}],
         factuurId: factuur.id,
         mollie: mollieCtx,
         regenerateAttachments,
@@ -1042,9 +1044,10 @@ function FacturenSectie() {
         : a.soort === 'betaald' ? betaaldKnop(f)
           : pdfKnop(f)
 
+  const alBetaaldOpBank = (f: any): boolean => bankBetalingVoor(f?.id, 'verkoop', bankKoppelingen, bankTransacties) != null
   const verkoopKnoppen = (f: any) => {
     const stand = standVan(f)
-    const primair = verkoopActieKnop(f, verkoopPrimaireActie(stand, smtpAan))
+    const primair = verkoopActieKnop(f, verkoopPrimaireActie(stand, smtpAan, alBetaaldOpBank(f)))
     const open = stand.fase !== 'betaald' && stand.fase !== 'credit'
     const tweede = open && primair.id !== 'betaald' ? betaaldKnop(f) : null
     const meer: DetailKnop[] = []
@@ -1350,7 +1353,7 @@ function FacturenSectie() {
     klantNaam: klantNaamVoor,
     altNaam,
     statusOnderNaam: detailOpen && !lg,
-    rijActie: (f: any) => verkoopActieKnop(f, verkoopPrimaireActie(standVan(f), smtpAan)),
+    rijActie: (f: any) => verkoopActieKnop(f, verkoopPrimaireActie(standVan(f), smtpAan, alBetaaldOpBank(f))),
   }
   const inkoopOpties = {
     stand: (f: any) => inkoopStand(f, vandaagIso),

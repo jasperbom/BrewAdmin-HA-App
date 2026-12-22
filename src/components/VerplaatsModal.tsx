@@ -69,7 +69,7 @@ const VerplaatsModal: React.FC<VerplaatsModalProps> = ({ afv, batch, naam, vanLo
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-gray-500 mb-1">{t('agp_van')}</label>
-            <select value={form.van_locatie_id} onChange={e => { setFout(''); setForm(f => ({...f, van_locatie_id: Number(e.target.value)})) }}
+            <select aria-label={t('agp_van')} value={form.van_locatie_id} onChange={e => { setFout(''); setForm(f => ({...f, van_locatie_id: Number(e.target.value)})) }}
               className="t-input w-full px-2.5 py-1.5 rounded text-sm bg-white border border-gray-200">
               {(ctx.locaties || []).map((l: Locatie) => (
                 <option key={l.id} value={l.id}>{l.naam}{l.is_agp ? ' (AGP)' : ''} — {voorraad[l.id] || 0}</option>
@@ -78,7 +78,7 @@ const VerplaatsModal: React.FC<VerplaatsModalProps> = ({ afv, batch, naam, vanLo
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">{t('agp_naar')}</label>
-            <select value={form.naar_locatie_id} onChange={e => { setFout(''); setForm(f => ({...f, naar_locatie_id: Number(e.target.value)})) }}
+            <select aria-label={t('agp_naar')} value={form.naar_locatie_id} onChange={e => { setFout(''); setForm(f => ({...f, naar_locatie_id: Number(e.target.value)})) }}
               className="t-input w-full px-2.5 py-1.5 rounded text-sm bg-white border border-gray-200">
               <option value={0}>—</option>
               {(ctx.locaties || []).filter((l: Locatie) => l.id !== form.van_locatie_id && !l.is_agp).map((l: Locatie) => (

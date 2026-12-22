@@ -10,7 +10,7 @@ import { bouwInkoopRegels } from '../../utils/inkoopOntvangst'
 import { verkoopFactuurBoeking, inkoopFactuurBoeking, stornoBoekingVoor, voegBoekingToe } from '../../utils/journaal'
 import { inkoopRegelsMetCorrectie, toCent } from '../../utils/centen'
 import {
-  parseMT940, isLeegMt940, isPspTransactie, pspKandidaten, bouwOntvangstVerkoopFactuur,
+  parseMT940, splitsMT940PerRekening, isLeegMt940, isPspTransactie, pspKandidaten, bouwOntvangstVerkoopFactuur,
   gekoppeldeFactuurIds, bouwBankImport, verwijderAfschrift, bankSaldiNaVerwijderen, sorteerAfschriften,
   herstelKoppelingVlaggen, isPspNaam, pspNaam,
   ibanSleutel, koppelingVan, filterBankTransacties, telBankStatussen, standaardBankStatus, isBankStatusFilter,
@@ -198,78 +198,98 @@ function BankSectie() {
   // ander tabblad of apparaat kan hetzelfde bestand al hebben ingelezen, en
   // tegen een oude lijst ontdubbelen maakt alles dubbel (zelfde patroon als
   // refreshBestellingen bij de WooCommerce-import).
+  // Eén afschrift verwerken; `stand` loopt mee, zodat het volgende afschrift uit
+  // hetzelfde bestand rekent met wat dit toevoegde.
+  const leesAfschriftIn = (
+    afschrift: any, stand: {tx: any[], afschriften: any[], koppelingen: any, saldi: any},
+  ): {soort: 'ok' | 'al', tekst: string} => {
+    const imp = bouwBankImport(afschrift, stand.tx, stand.afschriften, {
+      maakId: () => newId(stand.tx),
+      nu: new Date().toISOString(),
+      bankSaldi: stand.saldi,
+    })
+    const afschriftNaam = imp.afschrift.afschriftNr || imp.afschrift.referentie || '—'
+    // Het ingelezen afschrift meteen tonen: lijst en aansluitregel erop.
+    setAfschriftKeuze(Number(imp.afschrift.id))
+    setRekeningKeuze((k: string | null) => k && k !== 'alle' && k !== ibanSleutel(imp.afschrift) ? ibanSleutel(imp.afschrift) : k)
+    if (imp.alBekend && imp.nieuw.length === 0) {
+      return {soort: 'al', tekst: t('msg_bank_import_al_bekend').replace('{afschrift}', afschriftNaam)}
+    }
+    // Automatisch koppelen (utils/bankImportKoppeling.ts): opgeslagen
+    // koppelingen terug, facturen op match-score binnen de datumgrens van
+    // het voorstel, BTW/accijns op bedrag, PSP alleen herkend.
+    const auto = autoKoppelImport(imp.nieuw, {verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen: stand.koppelingen})
+    const gematcht = auto.transacties
+    if (Object.keys(auto.koppelingen).length > 0) {
+      setBankKoppelingen((prev: any) => ({...prev, ...auto.koppelingen}))
+    }
+    // Auto-gematchte accijnsmaanden als betaald markeren (aangiftestatus +
+    // accijnsrecords), met de transactiedatum als betaaldatum.
+    auto.accijnsBetaald.forEach(({maand, datum}) => markeerAccijnsMaandBetaald(maand, datum))
+    const metAfschrift = (lijst: any[]) => imp.alBekend
+      ? (lijst || []).map((a: any) => a.id === imp.afschrift.id ? imp.afschrift : a)
+      : [...(lijst || []), imp.afschrift]
+    // Achteraan erbij (functioneel: een tussentijdse wijziging blijft staan).
+    setBankTransacties((prev: any[]) => [...(prev || []), ...gematcht])
+    setBankAfschriften(metAfschrift)
+    logAudit(auditLog, setAuditLog, {entiteit:'Bankafschrift', entiteit_id:imp.afschrift.id, actie: imp.alBekend ? 'gewijzigd' : 'aangemaakt',
+      omschrijving:`Afschrift ${afschriftNaam} (${imp.afschrift.iban || '—'}, ${imp.afschrift.van} t/m ${imp.afschrift.tot}) ingelezen — ${imp.nieuw.length} nieuw, ${imp.dubbel} al bekend`})
+    // Banksaldo per IBAN vastleggen (ERP-plan 2.3): de balans leest hieruit
+    // de post "liquide middelen". Alleen overschrijven wanneer dit afschrift
+    // niet ouder is dan het al bekende saldo (herimport van een oud bestand
+    // mag een nieuwer saldo niet terugdraaien). De datum is het einde van de
+    // periode van het afschrift, zodat verwijderen hem kan herkennen.
+    const saldoDatum = imp.afschrift.tot || tod()
+    const ibanKey = ibanSleutel(afschrift)
+    const metSaldo = (prev: any) => {
+      const huidig = (prev || {})[ibanKey]
+      if (huidig?.datum && huidig.datum > saldoDatum) return prev || {}
+      return {
+        ...(prev || {}),
+        [ibanKey]: {
+          iban: ibanKey,
+          eindsaldo: afschrift.eindsaldo ?? 0,
+          beginsaldo: afschrift.beginsaldo ?? 0,
+          datum: saldoDatum,
+          afschrift_nr: afschrift.afschriftNr || '',
+          geimporteerd_op: new Date().toISOString(),
+        },
+      }
+    }
+    setBankSaldi(metSaldo)
+    stand.tx = [...stand.tx, ...gematcht]
+    stand.afschriften = metAfschrift(stand.afschriften)
+    stand.koppelingen = {...stand.koppelingen, ...auto.koppelingen}
+    stand.saldi = metSaldo(stand.saldi)
+    return {soort: 'ok', tekst: (imp.dubbel > 0 ? t('msg_bank_import_klaar_dubbel') : t('msg_bank_import_klaar'))
+      .replace('{afschrift}', afschriftNaam).replace('{nieuw}', String(imp.nieuw.length)).replace('{dubbel}', String(imp.dubbel))}
+  }
+
   const importMT940 = (file: File) => {
     const reader = new FileReader()
     reader.onload = async (e: any) => {
       const text = e.target.result as string
-      const afschrift = parseMT940(text)
+      // Eén bestand kan meer rekeningen bevatten: per rekening een eigen afschrift.
+      const delen = splitsMT940PerRekening(text).map(parseMT940).filter((a: any) => !isLeegMt940(a))
       // Geen MT940 (een CSV, een ander bestand): niets bewaren, geen leeg
       // afschrift en geen saldo voor een rekening 'onbekend'.
-      if (isLeegMt940(afschrift)) {
+      if (delen.length === 0) {
         setImportMelding({soort: 'fout', tekst: t('bank_import_geen_mt940')})
         return
       }
       try { await verwijderBezig.current } catch (_) { /* de verwijdering meldt zichzelf */ }
       // bank_saldi ook: het saldo hieronder rekent dan vanaf de serverstand.
       const [vTx, vAf, vK, vS] = await Promise.all([refreshBankTransacties(), refreshBankAfschriften(), refreshBankKoppelingen(), refreshBankSaldi()])
-      const bestaand: any[] = (Array.isArray(vTx) ? vTx : null) ?? bankTxRef.current ?? []
-      const bestaandeAfschriften: any[] = (Array.isArray(vAf) ? vAf : null) ?? afschriftenRef.current ?? []
-      const koppelingenNu: any = (vK && typeof vK === 'object' ? vK : null) ?? koppelingenRef.current ?? {}
-      const imp = bouwBankImport(afschrift, bestaand, bestaandeAfschriften, {
-        maakId: () => newId(bestaand),
-        nu: new Date().toISOString(),
-        bankSaldi: (vS && typeof vS === 'object' ? vS : null) ?? bankSaldi,
-      })
-      const afschriftNaam = imp.afschrift.afschriftNr || imp.afschrift.referentie || '—'
-      // Het ingelezen afschrift meteen tonen: lijst en aansluitregel erop.
-      setAfschriftKeuze(Number(imp.afschrift.id))
-      setRekeningKeuze((k: string | null) => k && k !== 'alle' && k !== ibanSleutel(imp.afschrift) ? ibanSleutel(imp.afschrift) : k)
-      if (imp.alBekend && imp.nieuw.length === 0) {
-        setImportMelding({soort: 'al', tekst: t('msg_bank_import_al_bekend').replace('{afschrift}', afschriftNaam)})
-        return
+      const stand = {
+        tx: ((Array.isArray(vTx) ? vTx : null) ?? bankTxRef.current ?? []) as any[],
+        afschriften: ((Array.isArray(vAf) ? vAf : null) ?? afschriftenRef.current ?? []) as any[],
+        koppelingen: ((vK && typeof vK === 'object' ? vK : null) ?? koppelingenRef.current ?? {}) as any,
+        saldi: ((vS && typeof vS === 'object' ? vS : null) ?? bankSaldi ?? {}) as any,
       }
-      // Automatisch koppelen (utils/bankImportKoppeling.ts): opgeslagen
-      // koppelingen terug, facturen op match-score binnen de datumgrens van
-      // het voorstel, BTW/accijns op bedrag, PSP alleen herkend.
-      const auto = autoKoppelImport(imp.nieuw, {verkoopFacturen, inkoopFacturen, btwAangiftes, accijnsAangiftes, bankKoppelingen: koppelingenNu})
-      const gematcht = auto.transacties
-      if (Object.keys(auto.koppelingen).length > 0) {
-        setBankKoppelingen((prev: any) => ({...prev, ...auto.koppelingen}))
-      }
-      // Auto-gematchte accijnsmaanden als betaald markeren (aangiftestatus +
-      // accijnsrecords), met de transactiedatum als betaaldatum.
-      auto.accijnsBetaald.forEach(({maand, datum}) => markeerAccijnsMaandBetaald(maand, datum))
-      // Achteraan erbij (functioneel: een tussentijdse wijziging blijft staan).
-      setBankTransacties((prev: any[]) => [...(prev || []), ...gematcht])
-      setBankAfschriften((prev: any[]) => imp.alBekend
-        ? (prev || []).map((a: any) => a.id === imp.afschrift.id ? imp.afschrift : a)
-        : [...(prev || []), imp.afschrift])
-      setImportMelding({soort: 'ok', tekst: (imp.dubbel > 0 ? t('msg_bank_import_klaar_dubbel') : t('msg_bank_import_klaar'))
-        .replace('{afschrift}', afschriftNaam).replace('{nieuw}', String(imp.nieuw.length)).replace('{dubbel}', String(imp.dubbel))})
-      logAudit(auditLog, setAuditLog, {entiteit:'Bankafschrift', entiteit_id:imp.afschrift.id, actie: imp.alBekend ? 'gewijzigd' : 'aangemaakt',
-        omschrijving:`Afschrift ${afschriftNaam} (${imp.afschrift.iban || '—'}, ${imp.afschrift.van} t/m ${imp.afschrift.tot}) ingelezen — ${imp.nieuw.length} nieuw, ${imp.dubbel} al bekend`})
-      // Banksaldo per IBAN vastleggen (ERP-plan 2.3): de balans leest hieruit
-      // de post "liquide middelen". Alleen overschrijven wanneer dit afschrift
-      // niet ouder is dan het al bekende saldo (herimport van een oud bestand
-      // mag een nieuwer saldo niet terugdraaien). De datum is het einde van de
-      // periode van het afschrift, zodat verwijderen hem kan herkennen.
-      const saldoDatum = imp.afschrift.tot || tod()
-      const ibanKey = ibanSleutel(afschrift)
-      setBankSaldi((prev: any) => {
-        const huidig = (prev || {})[ibanKey]
-        if (huidig?.datum && huidig.datum > saldoDatum) return prev || {}
-        return {
-          ...(prev || {}),
-          [ibanKey]: {
-            iban: ibanKey,
-            eindsaldo: afschrift.eindsaldo ?? 0,
-            beginsaldo: afschrift.beginsaldo ?? 0,
-            datum: saldoDatum,
-            afschrift_nr: afschrift.afschriftNr || '',
-            geimporteerd_op: new Date().toISOString(),
-          },
-        }
-      })
+      const meldingen = delen.map((afschrift: any) => leesAfschriftIn(afschrift, stand))
+      if (meldingen.length > 1) setRekeningKeuze('alle')
+      const soort = meldingen.some(m => m.soort === 'ok') ? 'ok' : 'al'
+      setImportMelding({soort, tekst: meldingen.map(m => m.tekst).join(' ')})
     }
     reader.readAsText(file, 'latin1')
   }
@@ -739,6 +759,9 @@ function BankSectie() {
     const factuur: any = {
       id: newId(inkoopFacturen||[]),
       status: 'betaald',
+      // Betaald op de dag van de afschrijving: de balans op een peildatum
+      // ertussen moet hem nog als schuld zien.
+      betaald_datum: tx.datum,
       datum: factuurDatum,
       leverancier: factuurForm?.leverancier || tx.tegenpartij || '',
       factuurnummer: factuurForm?.factuur || '',
@@ -781,6 +804,13 @@ function BankSectie() {
       setBankKoppelingen((k: any) => ({ ...k, [key]: { soort: 'kapitaal', factuurId: nieuw.id } }))
     }
     sluitKapitaal()
+  }
+
+  const verwijderKapitaalBoeking = (id: number) => {
+    const b = (kapitaalBoekingen || []).find((x: any) => Number(x?.id) === id)
+    if (!b) return
+    setKapitaalBoekingen((prev: any[]) => (prev || []).filter((x: any) => Number(x?.id) !== id))
+    logAudit(auditLog, setAuditLog, {entiteit:'Kapitaalboeking', entiteit_id:id, actie:'verwijderd', omschrijving:`${b.type} — ${b.omschrijving} (${fmt(b.bedrag)}, ${b.datum})`})
   }
 
   const sluitKapitaal = () => { setShowKapitaalModal(false); setKapitaalTxId(null); setKapitaalForm(emptyKapitaalForm()) }
@@ -965,6 +995,9 @@ function BankSectie() {
       case 'verkoop': koppelBankTransactie(tx, null, 'verkoop'); break
       case 'inkoop': koppelBankTransactie(tx, null, 'inkoop'); break
       case 'kapitaal':
+        // De boeking is uit deze transactie ontstaan en gaat dus mee weg:
+        // bleef ze staan, dan telde opnieuw boeken het kapitaal dubbel.
+        verwijderKapitaalBoeking(Number(k.id))
         wijzigTx(tx.id, (t: any) => ({...t, gekoppeldKapitaalId: null}))
         setBankKoppelingen((kk: any) => { const c={...kk}; delete c[txKey(tx)]; return c })
         logAudit(auditLog, setAuditLog, {entiteit:'Bankkoppeling', entiteit_id:0, actie:'verwijderd', omschrijving:'Kapitaalkoppeling ontkoppeld'})
@@ -989,7 +1022,8 @@ function BankSectie() {
   const planOntkoppel = (tx: any) => {
     const titel = koppelingWeergave(tx, tekstData)?.titel
     const gepland = JSON.stringify(koppelingVan(tx))
-    undo.plan(`${ONTKOPPEL_UNDO}${tx.id}`, titel ? `${t('bank_undo_ontkoppeld')} · ${titel}` : t('bank_undo_ontkoppeld'),
+    const gedaan = t(koppelingVan(tx)?.soort === 'kapitaal' ? 'bank_undo_kapitaal' : 'bank_undo_ontkoppeld')
+    undo.plan(`${ONTKOPPEL_UNDO}${tx.id}`, titel ? `${gedaan} · ${titel}` : gedaan,
       () => laatste.current.ontkoppelNu(tx.id, gepland))
   }
 

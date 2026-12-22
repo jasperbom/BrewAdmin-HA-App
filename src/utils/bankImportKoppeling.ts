@@ -23,7 +23,7 @@
 // van hetzelfde bedrag mag nooit stil aan dezelfde factuur blijven hangen.
 
 import {
-  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie,
+  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie, isDirectAfgerekend,
 } from './bank'
 import { besteMatchBinnenDatum, btwAangifteMatch, accijnsAangifteMatch } from './bankVoorstel'
 
@@ -96,8 +96,9 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
         return {...tx, gekoppeldFactuurId: open.kandidaat.id, autoGematcht: true}
       }
       if (open.ambigu) return {...tx, matchAmbigu: true}
-      // Terugval: zoek in betaalde facturen (retroactieve herkenning)
-      const retro = besteMatchBinnenDatum(tx, verkoopKandidaat(verkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetVerkoop)
+      // Terugval: zoek in betaalde facturen (retroactieve herkenning) — niet in
+      // wat contant of met pin is afgerekend: dat geld komt nooit los binnen.
+      const retro = besteMatchBinnenDatum(tx, verkoopKandidaat(verkoopFacturen.filter((f: any) => f.status === 'betaald' && !isDirectAfgerekend(f))), bezetVerkoop)
       if (retro.kandidaat) {
         koppelingen[key] = {soort: 'verkoop', factuurId: retro.kandidaat.id}
         bezetVerkoop.add(retro.kandidaat.id)

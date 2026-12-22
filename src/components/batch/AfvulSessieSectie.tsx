@@ -244,7 +244,7 @@ const AfvulSessieSectie: React.FC<Props> = (p) => {
   const quarantaine = sessieQuarantaine(inst)
   const houdtestFlessenNieuw = (quarantaine.houdtest_dagen || 0) > 0
     && !eigenSessies.some(s => s.status !== 'afgebroken' && s.houdtest_flessen === true)
-  const houdtest = houdtestVoorBatch(p.batch?.id, p.sessies, p.verkoopvrijgaven)
+  const houdtest = houdtestVoorBatch(p.batch?.id, p.sessies, p.verkoopvrijgaven, p.av)
   // Startformulier voor een extra verpakking naast de lopende sessie(s).
   const [startOpen, setStartOpen] = React.useState(false)
   // Achteraf vastleggen is de normale gang van zaken — tijdens het afvullen
@@ -827,9 +827,12 @@ const AfvulSessieSectie: React.FC<Props> = (p) => {
     })
   }
 
+  // Is er al bier uit deze sessie gekomen, dan sluit je hem af: afbreken zou dat
+  // bier zonder controles en zonder houdtest achterlaten.
+  const sessieGevuld = !!sessie && (p.av || []).some((a: any) => a?.sessie_id === sessie.id)
   // De bevestiging zit in de knop (BevestigKnop), geen confirm().
   const breekAf = () => {
-    if (!sessie) return
+    if (!sessie || sessieGevuld) return
     const paraaf = maakParaaf(p.whoami)
     p.setSessies((prev: AfvulSessie[]) => (prev || []).map(s => s.id === sessie.id
       ? {...s, status: 'afgebroken' as const, eind: paraaf.tijdstip, afgesloten_paraaf: paraaf}
@@ -1452,7 +1455,7 @@ const AfvulSessieSectie: React.FC<Props> = (p) => {
       {openSessies.length > 0 && sessieKnoppen}
 
       {sessie && (
-        <div className="rounded-lg border-l-4 border-green-500 bg-gray-50 p-2.5 space-y-1">
+        <div className="rounded-lg border border-green-300 bg-green-50 p-2.5 space-y-1">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="text-xs text-gray-500 flex items-baseline gap-2 flex-wrap">
               <span className="font-mono font-bold text-sm text-gray-800">{sessie.lotcode}</span>
@@ -1465,9 +1468,11 @@ const AfvulSessieSectie: React.FC<Props> = (p) => {
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {kratknop(sessie)}
-              <BevestigKnop s="sm" v="ghost" vraag={t('haccp_sessie_afbreken_vraag')} onBevestig={breekAf}>
-                {t('haccp_sessie_afbreken')}
-              </BevestigKnop>
+              {!sessieGevuld && (
+                <BevestigKnop s="sm" v="ghost" vraag={t('haccp_sessie_afbreken_vraag')} onBevestig={breekAf}>
+                  {t('haccp_sessie_afbreken')}
+                </BevestigKnop>
+              )}
               <Btn s="sm" disabled={!afsluitBlok.toegestaan} onClick={sluitSessie}>
                 {t('haccp_sessie_afsluiten')}
               </Btn>
@@ -1808,7 +1813,7 @@ const AfvulSessieSectie: React.FC<Props> = (p) => {
   // ── Etiketteren na de vrijgave ───────────────────────────────────────────
   // CCP 3 per lotcode die nog op zijn etiket wacht — pas na de houdtest.
   const naVrijgaveSessies = eigenSessies.filter(s =>
-    sessieEtiketteren(s) === 'na_vrijgave' && s.status !== 'afgebroken')
+    sessieEtiketteren(s) === 'na_vrijgave' && (s.status !== 'afgebroken' || teEtiket.some(x => x.sessie.id === s.id)))
   const etiketterenInhoud = houdtest?.stand === 'quarantaine' ? (
     <div className="text-sm text-gray-600">
       {t('haccp_etiketteren_wacht').replace('{datum}', fmtD(houdtest.klaar_op))}

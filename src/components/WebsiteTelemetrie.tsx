@@ -121,7 +121,7 @@ export default function WebsiteTelemetrie({ inst: ruw, setInst, wcIngesteld, fmt
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">{t('website_interval')}</label>
-          <input type="number" min={WEBSITE_INTERVAL_MIN} max={WEBSITE_INTERVAL_MAX} step={5} value={interval}
+          <input aria-label={t('website_interval')} type="number" min={WEBSITE_INTERVAL_MIN} max={WEBSITE_INTERVAL_MAX} step={5} value={interval}
             onChange={e => setIntervalTekst(e.target.value)} onBlur={bewaarInterval}
             className="border border-gray-300 rounded px-3 py-1.5 text-sm w-32 t-input min-h-tap sm:min-h-0" />
           <p className="text-xs text-gray-400 mt-1">{t('website_interval_hint')}</p>

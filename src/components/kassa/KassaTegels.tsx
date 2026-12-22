@@ -30,7 +30,7 @@ const KassaTegels: React.FC<KassaTegelsProps> = ({ tegels, opBon, prijs, onKies,
           className="min-w-0 rounded-xl border border-gray-200 bg-white p-2 flex flex-col gap-1.5">
           <div className="flex items-center gap-2 min-w-0 px-1 pt-0.5">
             {!tg.merch && <BierKleur ebc={tg.ebc} s="md" />}
-            <h3 id={`${id}-${ti}`} className="min-w-0 break-words font-semibold text-sm text-gray-800 leading-tight">{tg.naam}</h3>
+            <h2 id={`${id}-${ti}`} className="min-w-0 break-words font-semibold text-sm text-gray-800 leading-tight">{tg.naam}</h2>
           </div>
           {tg.keuzes.map(k => {
             const n = opBon(k.key)

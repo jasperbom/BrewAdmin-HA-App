@@ -10,6 +10,7 @@ import {
 } from '../../utils/calculations'
 import { TANK_REINIGING_LABEL_KEY } from '../../utils/constants'
 import { getEffectiveBrewProp } from '../../utils/brewProps'
+import { lotNummer } from '../../utils/trace'
 import { brouwVolumes, getal, graanKg, installatieVanTank, waterPlan } from '../../utils/installatie'
 
 // Sleutels waaruit de berekende brouwdagwaarden volgen; het effect dat ze
@@ -409,7 +410,7 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
   const renderMeetVeld = (v: MeetVeldDef) => (
     <div key={v.veld}>
       <label className="text-xs text-gray-500">{t(v.labelKey)}</label>
-      <input type="number" step={v.step} value={(batch as any)[v.veld] ?? ''}
+      <input aria-label={t(v.labelKey)} type="number" step={v.step} value={(batch as any)[v.veld] ?? ''}
         onChange={e => v.veld === 'OG' ? updOG(e.target.value)
           : v.veld === 'gist_volume_l' ? updGistVolume(e.target.value)
           : updField(v.veld as any, e.target.value)}
@@ -707,7 +708,7 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                   {k.duur_min != null && <> · {k.duur_min} min</>}
                   {k.opmerking && <span className="italic text-gray-400"> · {k.opmerking}</span>}
                 </span>
-                <button onClick={() => deleteKoel(k.id)} className="text-gray-300 hover:text-red-500">×</button>
+                <button onClick={() => deleteKoel(k.id)} className="text-gray-400 hover:text-red-500 min-w-6 min-h-6">×</button>
               </div>
             ))}
           </div>
@@ -761,7 +762,9 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
           const lotId = lotIdVal ? Number(lotIdVal) : ''
           const lot = lotId ? (lots || []).find(l => l.id === lotId) : null
           setBi((prev: any[]) => prev.map(x => {
-            if (x.id !== hopId) return x
+            // Afgeboekt = de voorraad is van dít lot af; een ander lot zou de
+            // traceerbaarheid en een latere terugboeking laten verspringen.
+            if (x.id !== hopId || x.afgeboekt) return x
             const ing = x.ingredient_id ? (ingredienten || []).find(i => i.id === x.ingredient_id) : null
             const alpha = getEffectiveBrewProp(lot, ing, 'alpha')
             const patch: any = {...x, lot_id: lotId}
@@ -787,7 +790,7 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
         // voor gekozen worden. Zelfde principe als de automatische splitsing
         // bij het afboeken in de batch flow.
         const splitsHopOverLots = (h: any, beschikbaarInEenheid: number) => {
-          if (!setBi) return
+          if (!setBi || h.afgeboekt) return
           const nodig = Number(h.hoeveelheid) || 0
           const deel = r3(Math.min(beschikbaarInEenheid, nodig))
           const rest = r3(nodig - deel)
@@ -906,7 +909,7 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                             return r === 0 ? `${j}j` : `${j}j ${r}m`
                           }
                           const lotLabel = (l: any): string => {
-                            let parts = [l.lotnr || `#${l.id}`]
+                            let parts = [lotNummer(l) || `#${l.id}`]
                             const aOrig = l.bf_props?.alpha
                             const oogst = l.bf_props?.year || l.aankoop_datum || l.aankoopdatum
                             if (aOrig != null) {
@@ -933,7 +936,8 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                           const gekozenLot = h.lot_id ? lotsBeschikbaar.find((l: any) => l.id === h.lot_id) : null
                           const lotBesch = gekozenLot ? lotVoorraadIn(gekozenLot, h.eenheid || 'g') : null
                           const nodigQty = Number(h.hoeveelheid) || 0
-                          const lotTekort = gekozenLot && lotBesch != null && nodigQty > 0
+                          // Al afgeboekt: het lot dekte de regel, wat er nu nog ligt zegt niets meer.
+                          const lotTekort = !h.afgeboekt && gekozenLot && lotBesch != null && nodigQty > 0
                             && lotBesch < nodigQty - 0.001
                           return (
                           <tr key={h.id}>
@@ -944,6 +948,8 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                                 <>
                                   <select value={h.lot_id || ''}
                                     onChange={e => updHopLot(h.id, e.target.value)}
+                                    disabled={!!h.afgeboekt}
+                                    title={h.afgeboekt ? t('hop_schema_lot_afgeboekt') : undefined}
                                     className="border border-gray-200 rounded px-1.5 py-0.5 text-xs t-input max-w-[16rem]">
                                     <option value="">{t('hop_schema_geen_lot')}</option>
                                     {lotsBeschikbaar.map((l: any) => (
@@ -974,9 +980,9 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                               <input type="number" step="0.1" value={h.alpha_pct ?? ''}
                                 onChange={e => updHop(h.id, 'alpha_pct', e.target.value)}
                                 placeholder={eff.bron !== 'manual' && eff.alpha > 0 ? eff.alpha.toFixed(1) : ''}
-                                title={eff.bron === 'lot' ? t('hop_schema_alpha_uit_lot').replace('{lot}', eff.lot?.lotnr || `#${eff.lot?.id}`)
+                                title={eff.bron === 'lot' ? t('hop_schema_alpha_uit_lot').replace('{lot}', lotNummer(eff.lot) || `#${eff.lot?.id}`)
                                   : eff.bron === 'lot_verouderd' ? t('hop_schema_alpha_verouderd')
-                                      .replace('{lot}', eff.lot?.lotnr || `#${eff.lot?.id}`)
+                                      .replace('{lot}', lotNummer(eff.lot) || `#${eff.lot?.id}`)
                                       .replace('{orig}', String(eff.alphaOrigineel?.toFixed(1)))
                                       .replace('{eff}', eff.alpha.toFixed(1))
                                       .replace('{age}', fmtLeeftijd(eff.leeftijdJaren || 0))
@@ -1149,7 +1155,9 @@ const BrouwdagWizard: React.FC<Props> = ({batch, setBat, bi, setBi, stappen, set
                         {toonTank && (
                           <div>
                             <label className="text-xs text-gray-500">{t('lbl_tank')}</label>
-                            {tanks && tanks.length > 0 ? (
+                            {batch.status !== 'Gepland' && batch.status !== 'Brouwen' ? (
+                              <p className="py-1 text-sm text-gray-800" title={t('tank_wissel_via_verplaatsen')}>{batch.tank || '—'}</p>
+                            ) : tanks && tanks.length > 0 ? (
                               <select value={batch.tank || ''}
                                 onChange={e => updField('tank', e.target.value)}
                                 className="w-full border border-gray-200 rounded px-2 py-1 t-input">
@@ -1253,12 +1261,12 @@ const StapRij: React.FC<{
         <div className="px-3 pb-2 grid grid-cols-1 md:grid-cols-2 gap-2 text-xs border-t pt-2">
           <div>
             <label className="text-gray-500">{t('brouwdag_gemeten')} ({stap.doel_eenheid || ''})</label>
-            <input value={stap.gemeten || ''} onChange={e => onMeting(e.target.value)}
+            <input aria-label={`${t('brouwdag_gemeten')} (${stap.doel_eenheid || ''})`} value={stap.gemeten || ''} onChange={e => onMeting(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
           <div>
             <label className="text-gray-500">{t('lbl_notes')}</label>
-            <input value={stap.opmerking || ''} onChange={e => onOpmerking(e.target.value)}
+            <input aria-label={t('lbl_notes')} value={stap.opmerking || ''} onChange={e => onOpmerking(e.target.value)}
               className="w-full border border-gray-200 rounded px-2 py-1 t-input" />
           </div>
         </div>

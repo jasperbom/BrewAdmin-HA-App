@@ -9,7 +9,7 @@ import {
 describe('factuurMailKind', () => {
   it('openstaande factuur → gewone factuurmail', () => {
     expect(factuurMailKind({status: 'open'})).toBe('factuur')
-    expect(factuurMailKind({status: 'credit'})).toBe('factuur')
+    expect(factuurMailKind({status: 'credit'})).toBe('creditnota')
     expect(factuurMailKind(undefined)).toBe('factuur')
     expect(isFactuurBetaald({status: 'open'})).toBe(false)
   })
