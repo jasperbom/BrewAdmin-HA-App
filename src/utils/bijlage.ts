@@ -3,7 +3,8 @@
 // die hadden elk een eigen kopie die een mislukte upload stil liet wegvallen.
 // De gebruiker zag dan "verklaring-bijlage verplicht" terwijl hij er net één
 // had gekozen.
-import { ADDON_BASE } from './api'
+import { ADDON_BASE, _wachtOpVerzending } from './api'
+import { bijlageNaamGeldig, bijlagePadDeel } from './apiPad'
 
 export interface Bijlage {
   naam: string
@@ -42,6 +43,32 @@ const naarBase64 = (buf: ArrayBuffer): string => {
     bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)))
   }
   return btoa(bin)
+}
+
+/** Het adres van een opgeslagen bijlage. Een naam die niet van de server komt
+ *  (zie `utils/apiPad.ts`) wijst naar `ongeldig` en dus naar een 404. */
+export const bijlageUrl = (bestand: unknown): string =>
+  `${ADDON_BASE}api/file/${bijlagePadDeel(bestand)}`
+
+/** Zo lang duurt het voor een wijziging bij de volgende render de verzendketen in gaat. */
+const NA_DE_SAVE_MS = 1500
+
+/**
+ * Verwijder een opgeslagen bijlage, nádat de wijziging die hem loslaat is
+ * weggeschreven. De server weigert (409) zolang een record er nog naar verwijst;
+ * vertrok dit verzoek tegelijk met de save, dan won het vaak en bleef het
+ * bestand voorgoed staan. Mislukt de save, dan blijft het bestand terecht staan:
+ * dezelfde 409. Een naam die de route zou veranderen gaat de deur niet uit.
+ */
+export const verwijderBijlage = async (bestand: unknown): Promise<void> => {
+  if (!bijlageNaamGeldig(bestand)) return
+  await new Promise(r => setTimeout(r, NA_DE_SAVE_MS))
+  await _wachtOpVerzending()
+  await fetch(`${ADDON_BASE}api/delete_upload/${bijlagePadDeel(bestand)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).then(() => undefined, () => undefined)
 }
 
 // Upload één bestand. De server wijkt bij een naambotsing uit naar een vrije

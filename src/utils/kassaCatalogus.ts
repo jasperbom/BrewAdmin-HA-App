@@ -27,6 +27,7 @@ import type { VerkoopArtikel, VerkoopCtx, VerkoopProduct } from './verkoopOverzi
 import { artikelBtwPct } from './btw'
 import { merchVoorraad, volgtVoorraad } from './merch'
 import type { MerchArtikel } from './merch'
+import { normSku } from './sku'
 
 /** Een product zoals de kassa het leest: de telling plus de bierkleur. */
 export interface KassaProduct extends VerkoopProduct {
@@ -279,7 +280,7 @@ export const kassaKeuzeVoorRegel = (keuzes: KassaKeuze[], r: KassaOrderRegel): K
   const bier = keuzes.filter(k => !k.merch)
   const sku = String(r.sku ?? '').trim()
   if (sku) {
-    const opSku = bier.find(k => k.sku === sku)
+    const opSku = bier.find(k => normSku(k.sku) === normSku(sku))
     if (opSku) return opSku
   }
   const naam = lower(r.bier_naam), vp = lower(r.verpakking_type)

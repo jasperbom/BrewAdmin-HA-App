@@ -343,7 +343,7 @@ describe('append-only keys terugzetten (voegToeOpId)', () => {
   })
 })
 
-describe('aanhalingstekens en &-codes in teksten (1.13.63)', () => {
+describe('aanhalingstekens en &-codes in teksten (1.13.74)', () => {
   // Een WooCommerce-omschrijving bevat vaak letterlijk `&quot;`. SheetJS maakte daar
   // bij het lezen een los aanhalingsteken van, midden in de JSON van de cel: de
   // orderregels kwamen terug als tekst en de app bleef wit.

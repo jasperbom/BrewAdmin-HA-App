@@ -141,6 +141,7 @@ describe('herstelKoppelingVlaggen', () => {
     expect(vlaggenVoorKoppeling({soort: 'verkoop', factuurId: 4}).gekoppeldFactuurId).toBe(4)
     expect(vlaggenVoorKoppeling({soort: 'inkoop', factuurId: 5}).gekoppeldInkoopId).toBe(5)
     expect(vlaggenVoorKoppeling({soort: 'kapitaal', factuurId: 6}).gekoppeldKapitaalId).toBe(6)
+    expect(vlaggenVoorKoppeling({soort: 'kas', kasId: 8}).gekoppeldKasId).toBe(8)
     expect(vlaggenVoorKoppeling({soort: 'snd', periodeKey: '2026-Q3'}).gekoppeldSndPeriode).toBe('2026-Q3')
     expect(vlaggenVoorKoppeling({soort: 'accijns', maandKey: '2026-09'}).gekoppeldAccijnsMaand).toBe('2026-09')
     expect(vlaggenVoorKoppeling({soort: 'aflossing', altRekeningId: 2}).gekoppeldAflossingAltId).toBe(2)

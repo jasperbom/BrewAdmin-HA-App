@@ -13,6 +13,11 @@
     background: var(--t-bg, #f3f4f6);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   }
+  /* `sr-only` is absoluut geplaatst: zonder eigen ankerpunt valt zo'n kolomkop
+     buiten een schuivende tabel en rekt hij op een telefoon de hele pagina op. */
+  th, td {
+    position: relative;
+  }
   /* Voorkomt de iOS-autozoom bij focus op een invoerveld (<16px trekt iOS de
      hele pagina in en zoomt bij het verlaten niet terug: dan schuift het
      scherm zijwaarts); de viewport laat pinch-zoom zelf weer gewoon toe. De

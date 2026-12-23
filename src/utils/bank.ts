@@ -87,7 +87,11 @@ export const parseMT940 = (text: string): any => {
   const parseAmt = (s: string) => parseFloat(s.replace(',','.'))
   const parseDate6 = (s: string) => {
     const yy=s.slice(0,2),mm=s.slice(2,4),dd=s.slice(4,6)
-    const yr = parseInt(yy) <= (new Date().getFullYear()%100) ? '20'+yy : '19'+yy
+    // Tweecijferig jaar: alles tot en met volgend jaar is deze eeuw. Zonder
+    // dat ene jaar speling werd een valutadatum van 2 januari op een afschrift
+    // dat je op 31 december inleest "1927" — de transactie viel dan buiten
+    // elke periode en elke koppeling.
+    const yr = parseInt(yy) <= (new Date().getFullYear()%100) + 1 ? '20'+yy : '19'+yy
     return `${yr}-${mm}-${dd}`
   }
   // Parse SEPA-structured :86: field into counterparty + description
@@ -241,6 +245,17 @@ export const PSP_MAX_DAGEN_VOORUIT = 30
 const DIRECT_AFGEREKEND = new Set(['contant', 'pin', 'kas', 'cash'])
 /** Aan de balie afgerekend: dat geld komt nooit als losse bijschrijving op de bank. */
 export const isDirectAfgerekend = (f: any): boolean => DIRECT_AFGEREKEND.has(String(f?.betaalwijze || '').toLowerCase())
+
+/**
+ * Een betaalde verkoopfactuur waar nog een losse bijschrijving bij kan horen.
+ * Niet: aan de balie afgerekend (contant geld komt als afstorting uit de kas),
+ * en niet: voldaan door een creditnota (utils/retour.ts).
+ */
+export const isBetaaldViaBank = (f: any): boolean =>
+  f?.status === 'betaald' && f.betaald_door_creditnota == null && !isDirectAfgerekend(f)
+
+/** Een betaalde inkoopfactuur waar nog een afschrijving bij kan horen: niet wat uit de kas is betaald. */
+export const isInkoopBetaaldViaBank = (f: any): boolean => f?.status === 'betaald' && !f.betaald_uit_kas
 
 /**
  * De datum waarop een verkoopfactuur betaald ís, voor zover bekend. De
@@ -467,7 +482,7 @@ export interface SaldoControle {
 
 /** Hangt deze transactie al aan iets (factuur, aangifte, kapitaal, aflossing, PSP-bundel)? */
 export const isGekoppeld = (tx: any): boolean => !!(
-  tx?.gekoppeldFactuurId || tx?.gekoppeldInkoopId || tx?.gekoppeldKapitaalId
+  tx?.gekoppeldFactuurId || tx?.gekoppeldInkoopId || tx?.gekoppeldKapitaalId || tx?.gekoppeldKasId
   || tx?.gekoppeldBtwPeriode || tx?.gekoppeldAccijnsMaand || tx?.gekoppeldSndPeriode
   || tx?.gekoppeldAflossingAltId || tx?.gekoppeldPspFactuurIds
 )
@@ -619,7 +634,7 @@ export const txKey = (tx: any): string => {
 
 /** De koppelingsvlaggen op een transactie (één per soort koppeling). */
 export const KOPPEL_VLAGGEN = [
-  'gekoppeldFactuurId', 'gekoppeldInkoopId', 'gekoppeldKapitaalId', 'gekoppeldBtwPeriode',
+  'gekoppeldFactuurId', 'gekoppeldInkoopId', 'gekoppeldKapitaalId', 'gekoppeldKasId', 'gekoppeldBtwPeriode',
   'gekoppeldSndPeriode', 'gekoppeldAccijnsMaand', 'gekoppeldAflossingAltId', 'gekoppeldPspFactuurIds',
 ] as const
 export type KoppelVlag = typeof KOPPEL_VLAGGEN[number]
@@ -640,6 +655,7 @@ export const vlaggenVoorKoppeling = (k: any): Record<KoppelVlag, unknown> => {
     gekoppeldFactuurId: soort === 'verkoop' ? (k.factuurId ?? null) : null,
     gekoppeldInkoopId: soort === 'inkoop' ? (k.factuurId ?? null) : null,
     gekoppeldKapitaalId: soort === 'kapitaal' ? (k.factuurId ?? null) : null,
+    gekoppeldKasId: soort === 'kas' ? (k.kasId ?? null) : null,
     gekoppeldBtwPeriode: soort === 'btw' ? k.periodeKey : undefined,
     gekoppeldSndPeriode: soort === 'snd' ? k.periodeKey : undefined,
     gekoppeldAccijnsMaand: soort === 'accijns' ? k.maandKey : undefined,
@@ -1004,11 +1020,11 @@ export const isBankStatusFilter = (x: unknown): x is BankStatusFilter =>
 /** Doet de periode mee? Niet bij Te koppelen: een oude ongekoppelde transactie blijft werk. */
 export const bankPeriodeGeldt = (status: BankStatusFilter): boolean => status !== 'te_koppelen'
 
-export type KoppelingSoort = 'verkoop' | 'inkoop' | 'kapitaal' | 'btw' | 'accijns' | 'snd' | 'aflossing' | 'psp'
+export type KoppelingSoort = 'verkoop' | 'inkoop' | 'kapitaal' | 'kas' | 'btw' | 'accijns' | 'snd' | 'aflossing' | 'psp'
 
 export interface KoppelingInfo {
   soort: KoppelingSoort
-  /** Factuur-, kapitaalboeking- of alt-rekening-id. */
+  /** Factuur-, kapitaalboeking-, kasboeking- of alt-rekening-id. */
   id?: number
   /** PSP: de facturen in de bundel. */
   ids?: number[]
@@ -1030,6 +1046,7 @@ export function koppelingVan(tx: any): KoppelingInfo | null {
   if (tx.gekoppeldFactuurId) return { soort: 'verkoop', id: Number(tx.gekoppeldFactuurId) }
   if (tx.gekoppeldInkoopId) return { soort: 'inkoop', id: Number(tx.gekoppeldInkoopId) }
   if (tx.gekoppeldKapitaalId) return { soort: 'kapitaal', id: Number(tx.gekoppeldKapitaalId) }
+  if (tx.gekoppeldKasId) return { soort: 'kas', id: Number(tx.gekoppeldKasId) }
   if (tx.gekoppeldBtwPeriode) return { soort: 'btw', periodeKey: String(tx.gekoppeldBtwPeriode) }
   if (tx.gekoppeldAccijnsMaand) return { soort: 'accijns', maand: String(tx.gekoppeldAccijnsMaand) }
   if (tx.gekoppeldSndPeriode) return { soort: 'snd', periodeKey: String(tx.gekoppeldSndPeriode) }

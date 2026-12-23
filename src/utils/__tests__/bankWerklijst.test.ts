@@ -27,6 +27,7 @@ describe('statusfilters', () => {
 describe('koppelingVan', () => {
   it('leest welke koppeling er op een transactie zit', () => {
     expect(koppelingVan({ gekoppeldFactuurId: 9 })).toEqual({ soort: 'verkoop', id: 9 })
+    expect(koppelingVan({ gekoppeldKasId: 31 })).toEqual({ soort: 'kas', id: 31 })
     expect(koppelingVan({ gekoppeldInkoopId: 7 })).toEqual({ soort: 'inkoop', id: 7 })
     expect(koppelingVan({ gekoppeldKapitaalId: 2 })).toEqual({ soort: 'kapitaal', id: 2 })
     expect(koppelingVan({ gekoppeldBtwPeriode: '2026-Q2' })).toEqual({ soort: 'btw', periodeKey: '2026-Q2' })

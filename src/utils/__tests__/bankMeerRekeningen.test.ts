@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseMT940, splitsMT940PerRekening, bouwBankImport, isDirectAfgerekend, koppelingenZonderInkoop, isPspTransactie } from '../bank'
 import { autoKoppelImport } from '../bankImportKoppeling'
+import { bankVoorstel } from '../bankVoorstel'
 import { verkoopPrimaireActie, verkoopStand } from '../factuurTijdlijn'
 
 const teller = () => { let i = 1; return () => i++ }
@@ -81,6 +82,25 @@ describe('contant of met pin betaald', () => {
     expect(isDirectAfgerekend({...f, betaalwijze: 'contant'})).toBe(true)
     expect(isDirectAfgerekend(f)).toBe(false)
     expect(autoKoppelImport(bij, {verkoopFacturen: [{...f, betaalwijze: 'contant'}]} as any).koppelingen).toEqual({})
+  })
+  it('wint ook niet van een open factuur, en komt niet in het voorstel', () => {
+    const open = {id: 8, bruto: 25, status: 'open', datum: '2026-12-08', klant_naam: 'Café De Kroeg', factuurnummer: 'F2026-0008'}
+    const tx7 = [{...bij[0], omschrijving: 'F2026-0007 Balie'}]
+    const k = (betaald: any) => Object.values(autoKoppelImport(tx7, {verkoopFacturen: [open, betaald]} as any).koppelingen)
+    expect(k(f)).toEqual([{soort: 'verkoop', factuurId: 7}])
+    expect(k({...f, betaalwijze: 'contant'})).toEqual([{soort: 'verkoop', factuurId: 8}])
+    expect(k({...f, betaald_door_creditnota: 12})).toEqual([{soort: 'verkoop', factuurId: 8}])
+    const stel = (x: any) => bankVoorstel(tx7[0] as any, {verkoopFacturen: [x]} as any)?.doelId
+    expect(stel(f)).toBe(7)
+    expect(stel({...f, betaalwijze: 'contant'})).toBeUndefined()
+  })
+  it('een inkoop die uit de kas is betaald krijgt geen afschrijving', () => {
+    const ink = {id: 4, totaal_bruto: 25, status: 'betaald', datum: '2026-12-08', leverancier: 'Bouwmarkt', factuurnummer: 'B-1'}
+    const af = [{...bij[0], type: 'D', omschrijving: 'B-1'}]
+    const k = (x: any) => Object.values(autoKoppelImport(af, {inkoopFacturen: [x]} as any).koppelingen)
+    expect(k(ink)).toEqual([{soort: 'inkoop', factuurId: 4}])
+    expect(k({...ink, betaald_uit_kas: true})).toEqual([])
+    expect(bankVoorstel(af[0] as any, {inkoopFacturen: [{...ink, betaald_uit_kas: true}]} as any)?.doelId).toBeUndefined()
   })
 })
 

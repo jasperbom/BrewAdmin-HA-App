@@ -46,10 +46,6 @@ export const WC_MAX_PAGINAS = 10
 /** Zo lang houdt een tabblad de import-lease vast (ruim boven een import). */
 export const WC_IMPORT_LEASE_MS = 2 * 60_000
 
-/** Zo lang houdt hij hem vast voor de mails erna (elk even naar de mailserver);
- *  hij geeft hem vrij zodra ze klaar zijn. */
-export const WC_MAIL_LEASE_MS = 10 * 60_000
-
 /** Minimale tijd tussen twee imports die door een servermelding komen. */
 export const WC_IMPORT_MELDING_MIN_MS = 60_000
 
@@ -566,6 +562,15 @@ export function importLeaseVrij(
   }
   return true
 }
+
+/**
+ * Moet een tabblad dat zijn lease nog nodig heeft die verlengen? Na de import
+ * gaan de automatische mails de deur uit; tot de laatste stempel gezet is
+ * mag geen ander tabblad importeren en dezelfde mail nog eens sturen. Verlengen
+ * zodra minder dan de helft over is; `leaseTot` 0 = dit tabblad heeft geen lease.
+ */
+export const leaseVerlengen = (leaseTot: number, nu: number): boolean =>
+  leaseTot > 0 && leaseTot - nu < WC_IMPORT_LEASE_MS / 2
 
 /**
  * Vangnet tegen dubbele webshoporders (twee tabbladen die precies tegelijk

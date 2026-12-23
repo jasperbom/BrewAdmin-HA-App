@@ -195,6 +195,8 @@ export const bouwBackupWerkboek = (data: any): XLSX.WorkBook => {
     addSheet('KoelLogs',              data.koel_logs)
     addSheet('BatchNotities',         data.batch_notities)
     addSheet('KapitaalBoekingen',     data.kapitaal_boekingen)
+    addSheet('KasBoekingen',          data.kas_boekingen)
+    addSheet('InkoopBestellingen',    data.inkoop_bestellingen)
     addSheet('AltRekeningen',         data.alt_rekeningen)
     // Bewaarde bankafschriften: de regels en de ingelezen bestanden. De
     // koppelingen zelf staan in bank_koppelingen (Instellingen-tabblad).
@@ -225,6 +227,7 @@ export const bouwBackupWerkboek = (data: any): XLSX.WorkBook => {
     addSheet('HACCPVerkoopVrijgaven', data.haccp_verkoopvrijgaven)
     addSheet('HACCPIncidenten',      data.haccp_incidenten)
     addSheet('Reinigingsmiddelen',   data.reinigingsmiddelen)
+    addSheet('HACCPMeetmiddelen',    data.haccp_meetmiddelen)
     addSheet('Locaties',             data.locaties)
     addSheet('Verplaatsingen',       data.verplaatsingen)
 
@@ -267,7 +270,7 @@ export const schrijfWerkboek = (wb: any): ArrayBuffer => XLSX.write(wb, {bookTyp
 
 const CEL_TEKST = /(<c\b[^>]*\bt="str"[^>]*>\s*<v\b[^>]*>)([^<]*)(<\/v>)/g
 
-/** Een werkboek lezen. Backups van vóór 1.13.63 hebben de teksten in de cel: die
+/** Een werkboek lezen. Backups van vóór 1.13.74 hebben de teksten in de cel: die
  *  krijgen eerst een extra `&amp;`, zodat ze na twee keer ontcijferen kloppen. */
 export const leesWerkboek = (data: ArrayBuffer | Uint8Array): any => {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
@@ -434,6 +437,8 @@ export const parseBackupWerkboek = (wb: XLSX.WorkBook): any => {
         koel_logs:                    parse('KoelLogs'),
         batch_notities:               parse('BatchNotities'),
         kapitaal_boekingen:           parse('KapitaalBoekingen'),
+        kas_boekingen:                parse('KasBoekingen'),
+        inkoop_bestellingen:          parse('InkoopBestellingen'),
         alt_rekeningen:               parse('AltRekeningen'),
         bank_transacties:             parse('BankTransacties'),
         bank_afschriften:             parse('BankAfschriften'),
@@ -462,6 +467,7 @@ export const parseBackupWerkboek = (wb: XLSX.WorkBook): any => {
         haccp_verkoopvrijgaven:       parse('HACCPVerkoopVrijgaven'),
         haccp_incidenten:             parse('HACCPIncidenten'),
         reinigingsmiddelen:           parse('Reinigingsmiddelen'),
+        haccp_meetmiddelen:           parse('HACCPMeetmiddelen'),
         locaties:                     parse('Locaties'),
         verplaatsingen:               parse('Verplaatsingen'),
 

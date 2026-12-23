@@ -54,6 +54,14 @@ export interface InkoopRegel {
   prijs: string
   /** Regelbedrag excl. BTW. */
   totaal: string
+  /**
+   * Het bedrag zoals het incl. BTW is ingetypt. Zolang het er staat is dát
+   * bedrag leidend: de BTW is het verschil met het netto, zodat netto + BTW
+   * precies het ingetypte bedrag is. Zonder dit veld werd € 10,00 incl. 21%
+   * geboekt als € 8,26 + € 1,73 = € 9,99 (en stond er tijdens het typen al
+   * "9.99" in het veld).
+   */
+  totaal_incl?: string
   btw: string
   lotnr: string
   tht: string
@@ -142,10 +150,17 @@ const getal = (v: unknown): number => {
   return isFinite(n) ? n : 0
 }
 
+/** De regel zonder een ingetypt bedrag incl. BTW (het netto is opnieuw bepaald). */
+const zonderIncl = (r: InkoopRegel): InkoopRegel => {
+  if (r.totaal_incl === undefined) return r
+  const { totaal_incl: _weg, ...rest } = r
+  return rest
+}
+
 /** Hoeveelheid gewijzigd: met een prijs volgt het totaal, anders volgt de prijs uit het totaal. */
 export const zetHoeveelheid = (r: InkoopRegel, qty: string): InkoopRegel => {
   const q = getal(qty)
-  if (q && getal(r.prijs)) return { ...r, qty, totaal: (getal(r.prijs) * q).toFixed(2) }
+  if (q && getal(r.prijs)) return { ...zonderIncl(r), qty, totaal: (getal(r.prijs) * q).toFixed(2) }
   if (q && getal(r.totaal)) return { ...r, qty, prijs: (getal(r.totaal) / q).toFixed(4) }
   return { ...r, qty }
 }
@@ -153,27 +168,38 @@ export const zetHoeveelheid = (r: InkoopRegel, qty: string): InkoopRegel => {
 /** Prijs per eenheid gewijzigd: het totaal volgt. */
 export const zetPrijs = (r: InkoopRegel, prijs: string): InkoopRegel => {
   const q = getal(r.qty)
-  return { ...r, prijs, totaal: prijs !== '' && q ? (getal(prijs) * q).toFixed(2) : r.totaal }
+  if (prijs === '' || !q) return { ...r, prijs }
+  return { ...zonderIncl(r), prijs, totaal: (getal(prijs) * q).toFixed(2) }
 }
 
 /** Regelbedrag gewijzigd; `incl` = het ingetypte bedrag is inclusief BTW. */
 export const zetTotaal = (r: InkoopRegel, waarde: string, incl = false): InkoopRegel => {
   const netto = incl && waarde !== '' ? (getal(waarde) / (1 + getal(r.btw) / 100)).toFixed(2) : waarde
   const q = getal(r.qty)
-  return { ...r, totaal: netto, prijs: netto !== '' && q && r.soort !== 'overig' ? (getal(netto) / q).toFixed(4) : r.prijs }
+  const basis = zonderIncl(r)
+  return {
+    ...basis, totaal: netto,
+    prijs: netto !== '' && q && r.soort !== 'overig' ? (getal(netto) / q).toFixed(4) : r.prijs,
+    // Het bedrag incl. BTW zoals het is ingetypt blijft staan (ook in het veld).
+    ...(incl && waarde !== '' ? { totaal_incl: waarde } : {}),
+  }
 }
 
 /** BTW-tarief gewijzigd. Wordt er inclusief BTW ingevoerd, dan blijft het
- *  bedrag inclusief BTW gelijk en schuift het netto mee. */
+ *  bedrag inclusief BTW gelijk en schuift het netto mee; anders blijft het
+ *  netto staan en vervalt een eerder ingetypt bedrag incl. BTW. */
 export const zetBtw = (r: InkoopRegel, btw: string, incl = false): InkoopRegel => {
-  if (!incl || !getal(r.totaal)) return { ...r, btw }
-  const bruto = getal(r.totaal) * (1 + getal(r.btw) / 100)
-  return zetTotaal({ ...r, btw }, bruto.toFixed(2), true)
+  if (!incl || !getal(r.totaal)) return { ...zonderIncl(r), btw }
+  const bruto = r.totaal_incl !== undefined && r.totaal_incl !== ''
+    ? r.totaal_incl
+    : (getal(r.totaal) * (1 + getal(r.btw) / 100)).toFixed(2)
+  return zetTotaal({ ...r, btw }, bruto, true)
 }
 
 /** Het bedrag zoals het formulier het toont: excl. of incl. BTW. */
 export const totaalWeergave = (r: InkoopRegel, incl: boolean): string => {
   if (!incl || r.totaal === '') return r.totaal
+  if (r.totaal_incl !== undefined && r.totaal_incl !== '') return r.totaal_incl
   return (getal(r.totaal) * (1 + getal(r.btw) / 100)).toFixed(2)
 }
 
@@ -182,11 +208,22 @@ export interface RegelBedrag {
   btw: number
 }
 
+/**
+ * De BTW van een regel waarvan het bedrag incl. BTW is ingetypt: het verschil
+ * met het netto, in centen. `null` = geen ingetypt bedrag incl. BTW.
+ */
+export const inclBtwBedrag = (r: Pick<InkoopRegel, 'totaal' | 'totaal_incl' | 'correctie'>): number | null => {
+  if (r.correctie || r.totaal_incl === undefined || r.totaal_incl === '' || r.totaal === '') return null
+  return (Math.round(getal(r.totaal_incl) * 100) - Math.round(getal(r.totaal) * 100)) / 100
+}
+
 /** Netto en BTW van één regel, afgerond zoals bouwInkoopRegels ze boekt. */
 export const regelBedrag = (r: InkoopRegel, verlegd: boolean): RegelBedrag => {
   const netto = r2(getal(r.totaal) || getal(r.prijs) * getal(r.qty))
   if (verlegd) return { netto, btw: 0 }
   if (r.correctie) return { netto, btw: r2(Number(r.btw_bedrag) || 0) }
+  const vast = inclBtwBedrag(r)
+  if (vast !== null) return { netto, btw: r2(vast) }
   return { netto, btw: r2(netto * getal(r.btw) / 100) }
 }
 
@@ -374,6 +411,12 @@ const vindOpId = <T extends Item>(lijst: T[], id: string): T | undefined =>
   id ? (lijst || []).find(x => String(x.id) === id) : undefined
 
 /** De drie lijsten zoals de pagina's en utils/inkoopOntvangst.ts ze verwachten. */
+/** Het BTW-bedrag dat vastligt omdat het bedrag incl. BTW is ingetypt (`btw_vast` in bouwInkoopRegels). */
+const vastBtw = (r: InkoopRegel): { btw_vast?: true, btw_bedrag?: number } => {
+  const b = inclBtwBedrag(r)
+  return b === null ? {} : { btw_vast: true, btw_bedrag: b }
+}
+
 export const naarOpslag = (regels: InkoopRegel[], ing: Item[], onderdelen: Item[]): OpslagLijsten => {
   const productLijst: any[] = []
   const verpakkingLijst: any[] = []
@@ -387,7 +430,7 @@ export const naarOpslag = (regels: InkoopRegel[], ing: Item[], onderdelen: Item[
         type: it?.type || r.type, fabrikant: it ? '' : r.fabrikant,
         lotnr: heeftMeerLots(r) ? '' : r.lotnr, tht: heeftMeerLots(r) ? '' : r.tht,
         qty: r.qty, eenh: r.eenh, prijs: r.prijs, totaalprijs: r.totaal, btw_tarief: r.btw,
-        bf_props: r.bf_props || {}, _naam: naam, _id: r._id,
+        bf_props: r.bf_props || {}, _naam: naam, _id: r._id, ...vastBtw(r),
         ...(heeftMeerLots(r) ? { lots: r.lots.map(l => ({ lotnr: l.lotnr, tht: l.tht, qty: l.qty })) } : {}),
       })
     } else if (r.soort === 'verpakking') {
@@ -396,17 +439,25 @@ export const naarOpslag = (regels: InkoopRegel[], ing: Item[], onderdelen: Item[
       verpakkingLijst.push({
         od_id: od ? String(od.id) : '', naam, type: od?.type || r.type, lotnr: r.lotnr,
         aantal: r.qty, prijs_per_stuk: r.prijs, totaalprijs: r.totaal, btw_tarief: r.btw,
-        _naam: naam, _id: r._id,
+        _naam: naam, _id: r._id, ...vastBtw(r),
       })
     } else {
       vrijeRegels.push({
         naam: r.naam.trim(), netto: r.totaal, btw_tarief: getal(r.btw), kostensoort: r.kostensoort || 'Overig',
         merch_id: r.merch_id, merch_aantal: r.merch_aantal, _id: r._id,
-        ...(r.correctie ? { correctie: true, btw_bedrag: Number(r.btw_bedrag) || 0 } : {}),
+        ...(r.correctie ? { correctie: true, btw_bedrag: Number(r.btw_bedrag) || 0 } : vastBtw(r)),
       })
     }
   }
   return { productLijst, verpakkingLijst, vrijeRegels }
+}
+
+/** Een opgeslagen regel met een vast BTW-bedrag: het bedrag incl. BTW terug in het formulier. */
+const inclVan = (x: any): { totaal_incl?: string } => {
+  if (x?.btw_vast !== true) return {}
+  const netto = Number(x.netto), btw = Number(x.btw_bedrag)
+  if (!Number.isFinite(netto) || !Number.isFinite(btw)) return {}
+  return { totaal_incl: ((Math.round(netto * 100) + Math.round(btw * 100)) / 100).toFixed(2) }
 }
 
 /** Regels van een opgeslagen factuur (bewerken, of de boeking vanuit de bank),
@@ -422,7 +473,7 @@ export const vanFactuur = (
       return nieuweRegel('ingredient', {
         naam: String(x.naam || ''), koppelId: it ? String(it.id) : '', type: it?.type || defaultType,
         qty: String(x.hoeveelheid ?? ''), eenh: x.eenheid || 'kg', prijs: String(x.prijs_per_eenheid ?? ''),
-        totaal: String(x.netto ?? ''), btw: String(x.btw_tarief ?? 0),
+        totaal: String(x.netto ?? ''), btw: String(x.btw_tarief ?? 0), ...inclVan(x),
       })
     }
     if (x?.type === 'verpakking') {
@@ -430,13 +481,13 @@ export const vanFactuur = (
       return nieuweRegel('verpakking', {
         naam: String(x.naam || ''), koppelId: od ? String(od.id) : '', type: od?.type || '',
         qty: String(x.aantal ?? ''), prijs: String(x.prijs_per_stuk ?? ''),
-        totaal: String(x.netto ?? ''), btw: String(x.btw_tarief ?? 21),
+        totaal: String(x.netto ?? ''), btw: String(x.btw_tarief ?? 21), ...inclVan(x),
       })
     }
     return nieuweRegel('overig', {
       naam: String(x?.naam || ''), totaal: String(x?.netto ?? ''), btw: String(x?.btw_tarief ?? 21),
       kostensoort: x?.kostensoort || 'Overig',
-      ...(x?.correctie ? { correctie: true, btw_bedrag: Number(x.btw_bedrag) || 0 } : {}),
+      ...(x?.correctie ? { correctie: true, btw_bedrag: Number(x.btw_bedrag) || 0 } : inclVan(x)),
     })
   })
 }

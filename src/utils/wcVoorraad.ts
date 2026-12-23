@@ -20,6 +20,7 @@ import { gereserveerdVoorArtikel } from './calculations'
 import type { OpenReservering } from './calculations'
 import { merchBeschikbaarVoorWc, volgtVoorraad } from './merch'
 import type { MerchArtikel } from './merch'
+import { normSku, skuEigenaren } from './sku'
 import type { SkuRefData } from './sku'
 import { wcArtikelPush, wcVoorraadPayload } from './wcProduct'
 import type { WcVerbinding } from './wcProduct'
@@ -72,32 +73,45 @@ export interface WcVoorraadArtikel {
 export function wcVoorraadVoorArtikel(art: WcVoorraadArtikel, ctx: WcVoorraadCtx): number {
   const artVt = String(art.verpakking_type || '').toLowerCase()
   const artNaam = String(art.biernaam || '').toLowerCase()
-  const vpMatch = (a: any): boolean => {
+  const vpPast = (vt: string, a: any): boolean => {
     const avVt = String(a?.verpakking_type || '').toLowerCase()
-    if (!avVt || !artVt) return false
-    if (avVt === artVt) return true
+    if (!avVt || !vt) return false
+    if (avVt === vt) return true
     // Een afvulling draagt vaak de verpakkingsnaam ("Vichy 33cL"), het
     // artikel het type ("fles") — via de verpakkingenlijst.
     return (ctx.verpakkingen || []).some((v: any) =>
-      String(v?.type || '').toLowerCase() === artVt && String(v?.naam || '').toLowerCase() === avVt)
+      String(v?.type || '').toLowerCase() === vt && String(v?.naam || '').toLowerCase() === avVt)
   }
-  // Een SKU die geen enkel artikel meer heeft (het artikelnummer is gewijzigd)
-  // zegt niets over waar het bier nu bij hoort: dan tellen product en verpakking.
-  // Anders stond dat bier na een nieuw nummer in de winkel op nul.
-  const paLijst = ctx.skuData?.productArtikelen || []
-  const bekend = ctx.skuData
-    ? new Set([...paLijst, ...(ctx.skuData.artikelen || [])].map((x: any) => String(x?.artikelnummer || '')).filter(Boolean))
-    : null
+  const vpMatch = (a: any): boolean => vpPast(artVt, a)
+  const eigenSku = normSku(art.artikelnummer)
+  const batchVan = (a: any): any => (ctx.batches || []).find((x: any) => x && x.id === a.batch_id)
   // Hoort deze verpakking bij een ánder artikel van dit bier, dan niet hier
   // meetellen: 33 cl en 75 cl zijn allebei een fles.
   const vanAnder = (a: any): boolean => a.verpakking_id != null && Number(a.verpakking_id) !== Number(art.verpakking_id)
-    && paLijst.some((x: any) => x && x.product_id === art._product_id && x.artikelnummer !== art.artikelnummer
+    && (ctx.skuData?.productArtikelen || []).some((x: any) => x && x.product_id === art._product_id && x.artikelnummer !== art.artikelnummer
       && x.verpakking_id != null && Number(x.verpakking_id) === Number(a.verpakking_id))
+  // De SKU op een afvulling is bevroren bij het afvullen. Krijgt het artikel
+  // daarna een ander artikelnummer, dan draagt de voorraad een SKU die bij
+  // geen enkel artikel meer hoort: de winkel kreeg 0 terwijl de pickmodal het
+  // bier gewoon vond (die valt terug op product + verpakking). Zo'n verweesde
+  // afvulling telt hier ook via product + verpakking — maar alleen als precies
+  // één artikel van dat product bij de verpakking past, anders zou hij bij
+  // twee artikelen meetellen.
+  const verweesdBijDitArtikel = (a: any): boolean => {
+    if (!ctx.skuData || !art._product_id || !eigenSku) return false
+    if (skuEigenaren(a.artikel_sku, ctx.skuData).length) return false
+    const pid = a.product_id ?? batchVan(a)?.product_id ?? null
+    if (pid !== art._product_id || !vpMatch(a) || vanAnder(a)) return false
+    const passend = (ctx.skuData.productArtikelen || []).filter((x: any) =>
+      x && x.product_id === art._product_id && vpPast(String(x.verpakking_type || '').toLowerCase(), a)
+      && (a.verpakking_id == null || x.verpakking_id == null || Number(x.verpakking_id) === Number(a.verpakking_id)))
+    return passend.length <= 1
+  }
   const fysiek = (ctx.afvullingen || []).filter((a: any) => {
     if (!afvullingVerkoopbaar(a)) return false
-    if (a.artikel_sku && (!bekend || bekend.has(String(a.artikel_sku)))) return a.artikel_sku === art.artikelnummer
+    if (a.artikel_sku) return (!!eigenSku && normSku(a.artikel_sku) === eigenSku) || verweesdBijDitArtikel(a)
     if (art._product_id && a.product_id === art._product_id) return vpMatch(a) && !vanAnder(a)
-    const b = (ctx.batches || []).find((x: any) => x && x.id === a.batch_id)
+    const b = batchVan(a)
     if (!b) return false
     const bierMatch = (art._product_id && b.product_id === art._product_id)
       || (!!artNaam && (String(b.naam || '').toLowerCase() === artNaam || String(b.biernaam || '').toLowerCase() === artNaam))

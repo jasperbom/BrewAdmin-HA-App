@@ -234,7 +234,9 @@ export const berekenWinstVerliesUitJournaal = (
   ;(journaal || []).forEach(r => {
     if (!inPeriod(r?.datum)) return
     if (r.dagboek === 'verkoop') omzetCent += Number(r.netto_cent) || 0
-    else if (r.dagboek === 'inkoop') {
+    // Een memoriaalregel met een kostensoort is ook een kostenpost (het
+    // kasverschil van een telling, utils/kas.ts): zonder factuur, zonder BTW.
+    else if (r.dagboek === 'inkoop' || (r.dagboek === 'memoriaal' && r.kostensoort)) {
       const ks = r.kostensoort || 'Overig'
       inkoopCent[ks] = (inkoopCent[ks] || 0) + (Number(r.netto_cent) || 0)
     }

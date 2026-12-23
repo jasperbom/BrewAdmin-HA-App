@@ -75,6 +75,30 @@ export function vervaldatumTekst(factuur: any, klanten: any[] = [], breweryDetai
 export const isVerkoopFactuurOpen = (f: any): boolean =>
   !!f && f.status !== 'betaald' && f.status !== 'credit'
 
+const brutoCent = (f: any): number => {
+  const c = Number(f?.bruto_cent)
+  return f?.bruto_cent != null && Number.isFinite(c) ? Math.round(c) : Math.round((Number(f?.bruto) || 0) * 100)
+}
+
+/** De creditnota's die naar deze factuur verwijzen. */
+export function creditnotasVan(factuur: any, verkoopFacturen: readonly any[] | null | undefined): any[] {
+  if (!factuur || factuur.id == null) return []
+  return (verkoopFacturen || []).filter((c: any) => c?.status === 'credit'
+    && c.credit_van_factuur_id != null && String(c.credit_van_factuur_id) === String(factuur.id))
+}
+
+/**
+ * Is deze factuur helemaal tenietgedaan? Ja als de creditnota's samen het
+ * hele bedrag dekken. Een deelcreditnota (een retour van één krat) laat de
+ * factuur bestaan: de bestelling blijft gefactureerd en annuleren maakt nog
+ * een creditnota voor de rest.
+ */
+export function factuurVolledigGecrediteerd(factuur: any, verkoopFacturen: readonly any[] | null | undefined): boolean {
+  const credits = creditnotasVan(factuur, verkoopFacturen)
+  if (!credits.length) return false
+  return brutoCent(factuur) + credits.reduce((s, c) => s + brutoCent(c), 0) <= 0
+}
+
 /**
  * Heeft deze bestelling al een verkoopfactuur? Ja bij status `afgerond`, een
  * `factuur_id` op de order, of een factuur met dit `bestelling_id` die zelf
@@ -88,13 +112,10 @@ export function orderIsGefactureerd(order: any, verkoopFacturen: readonly any[] 
   if (!order) return false
   if (order.status === 'afgerond' || order.factuur_id != null) return true
   const lijst = verkoopFacturen || []
-  const gecrediteerd = new Set(lijst
-    .filter(f => f?.status === 'credit' && f.credit_van_factuur_id != null)
-    .map(f => String(f.credit_van_factuur_id)))
   return lijst.some(f => f
     && f.bestelling_id != null && String(f.bestelling_id) === String(order.id)
     && f.status !== 'credit'
-    && !gecrediteerd.has(String(f.id)))
+    && !factuurVolledigGecrediteerd(f, lijst))
 }
 
 /** Dagen voorbij de vervaldatum (negatief = nog niet vervallen; 0 zonder datum). */

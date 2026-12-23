@@ -137,6 +137,24 @@ export interface InkoopRegels {
 }
 
 /**
+ * Het BTW-bedrag van één factuurregel. Is het bedrag incl. BTW ingetypt, dan
+ * ligt het BTW-bedrag vast (`btw_vast` uit `naarOpslag` in inkoopRegels.ts):
+ * netto + BTW is dan precies wat er is ingetypt, in plaats van een cent
+ * ernaast door twee keer afronden. Bij verlegde BTW factureert de leverancier
+ * € 0. Gedeeld door het boeken (`bouwInkoopRegels`) en het bewerken van een
+ * bestaande factuur (FacturenSectie).
+ */
+export const regelBtwBedrag = (x: any, netto: number, tarief: number, verlegd: boolean): number => {
+  if (verlegd) return 0
+  if (x?.btw_vast === true && Number.isFinite(Number(x.btw_bedrag))) return r2(Number(x.btw_bedrag))
+  return r2(netto * tarief / 100)
+}
+
+/** De markering die bij zo'n vast BTW-bedrag op de opgeslagen regel hoort. */
+export const regelBtwVast = (x: any, verlegd: boolean): { btw_vast?: true } =>
+  (!verlegd && x?.btw_vast === true && Number.isFinite(Number(x.btw_bedrag)) ? { btw_vast: true } : {})
+
+/**
  * Factuurregels (ingrediënt, verpakking, overig) plus de merch-inkopen uit de
  * vrije regels. Bij verlegde BTW (intracom/import) factureert de leverancier
  * € 0 BTW; de aangifte rekent de verschuldigde BTW zelf (rubriek 4a/4b + 5b).
@@ -149,7 +167,8 @@ export const bouwInkoopRegels = (
 ): InkoopRegels => {
   const btwSoort = kop.btw_soort || 'binnenlands'
   const verlegd = btwSoort !== 'binnenlands'
-  const btw = (netto: number, tarief: number) => (verlegd ? 0 : r2(netto * tarief / 100))
+  const btwVan = (x: any, netto: number, tarief: number): number => regelBtwBedrag(x, netto, tarief, verlegd)
+  const vast = (x: any): { btw_vast?: true } => regelBtwVast(x, verlegd)
   const regels: any[] = []
   for (const p of invoer.productLijst || []) {
     const pn = p.prijs ? Number(p.prijs) : 0
@@ -159,7 +178,7 @@ export const bouwInkoopRegels = (
     const naam = p.ing_id ? ((ing || []).find((i: any) => i.id === Number(p.ing_id))?.naam || tekst(p._naam || p.nieuw)) : tekst(p.nieuw)
     regels.push({
       type: 'ingredient', naam, hoeveelheid: r3(Number(p.qty)), eenheid: p.eenh,
-      prijs_per_eenheid: pn || null, netto, btw_tarief, btw_bedrag: btw(netto, btw_tarief), btw_soort: btwSoort, kostensoort: 'Grondstoffen',
+      prijs_per_eenheid: pn || null, netto, btw_tarief, btw_bedrag: btwVan(p, netto, btw_tarief), btw_soort: btwSoort, kostensoort: 'Grondstoffen', ...vast(p),
     })
   }
   for (const v of invoer.verpakkingLijst || []) {
@@ -168,7 +187,7 @@ export const bouwInkoopRegels = (
     const btw_tarief = Number(v.btw_tarief) || 0
     regels.push({
       type: 'verpakking', naam: v._naam || v.naam || '', aantal: Number(v.aantal),
-      prijs_per_stuk: ps || null, netto, btw_tarief, btw_bedrag: btw(netto, btw_tarief), btw_soort: btwSoort, kostensoort: 'Verpakkingsmateriaal',
+      prijs_per_stuk: ps || null, netto, btw_tarief, btw_bedrag: btwVan(v, netto, btw_tarief), btw_soort: btwSoort, kostensoort: 'Verpakkingsmateriaal', ...vast(v),
     })
   }
   const merchInkopen: MerchMutatieInvoer[] = []
@@ -190,7 +209,7 @@ export const bouwInkoopRegels = (
       })
     }
     regels.push({
-      naam: tekst(r.naam), type: 'overig', netto, btw_tarief, btw_bedrag: btw(netto, btw_tarief), btw_soort: btwSoort, kostensoort: r.kostensoort || 'Overig',
+      naam: tekst(r.naam), type: 'overig', netto, btw_tarief, btw_bedrag: btwVan(r, netto, btw_tarief), btw_soort: btwSoort, kostensoort: r.kostensoort || 'Overig', ...vast(r),
       ...(merch ? { merch_id: merchId, aantal: merchAantal } : {}),
     })
   }

@@ -6,8 +6,9 @@ import RowActions from './ui/RowActions'
 import type { RowActie } from './ui/RowActions'
 import SectionHeader from './ui/SectionHeader'
 import { useUndo } from './ui/UndoBar'
-import { ADDON_BASE, verwijderBijlage, inboxOphalen, inboxStatus } from '../utils/api'
+import { inboxOphalen, inboxStatus } from '../utils/api'
 import { fmtD } from '../utils/format'
+import { bijlageUrl, verwijderBijlage } from '../utils/bijlage'
 import {
   InboxFout, InkoopInboxItem, InkoopInboxStatus, inboxAfgehandeld, inboxAfzender, inboxFoutSleutel,
   inboxFoutVraagtInstellingen, inboxGenegeerd, inboxGrootteTekst, inboxOpen, inboxRedenSleutel,
@@ -47,7 +48,7 @@ const tijdTekst = (iso: string | undefined): string => {
     : d.toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-const bestandUrl = (i: InkoopInboxItem): string => `${ADDON_BASE}api/file/${i.bijlage.bestand}`
+const bestandUrl = (i: InkoopInboxItem): string => bijlageUrl(i.bijlage.bestand)
 
 export default function InkoopInbox({ items, setItems, actief, onVerwerk, vernieuw, onNaarInstellingen, onAudit, leeg = null }: InkoopInboxProps) {
   const undo = useUndo()

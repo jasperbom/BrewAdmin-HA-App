@@ -74,7 +74,8 @@ function StatusChips<T extends string>({ chips, waarde, onKies, label, altijdSch
             disabled={c.disabled}
             title={c.title}
             onClick={() => onKies(c.id)}
-            className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 min-h-tap md:min-h-[32px] text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)] disabled:opacity-40 disabled:cursor-not-allowed ${
+            // relative: houdt de sr-only tekst binnen de schuivende regel (zie index.css).
+            className={`relative flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 min-h-tap md:min-h-[32px] text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)] disabled:opacity-40 disabled:cursor-not-allowed ${
               aan
                 ? 'font-semibold t-accent-text bg-[color:var(--t-pale)] border-[color:var(--t-accent-edge,var(--t-accent))]'
                 : 'font-medium text-gray-700 bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'

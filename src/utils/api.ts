@@ -1,3 +1,4 @@
+import { veiligPadDeel, veiligProxyPad } from './apiPad'
 import { useState, useEffect, useRef } from 'react'
 import { lsSet, t } from '../i18n'
 import { bouwSyncSnapshot, berekenDelta, deltaIsKleiner, SyncSnapshot } from './delta'
@@ -33,7 +34,7 @@ const _rateLimitError = (prefix: string, r: Response): Error => {
 }
 
 export const haGetState = async (entityId: string): Promise<{state: string, unit: string, attributes: any}> => {
-  const r = await _fetchWithRetry(_HA_PROXY + entityId, undefined, 1)
+  const r = await _fetchWithRetry(_HA_PROXY + veiligPadDeel(entityId), undefined, 1)
   if (r.status === 429) throw _rateLimitError('HA', r)
   if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error((e as any).error || `HA ${r.status}`) }
   return r.json()
@@ -43,7 +44,7 @@ export const haGetState = async (entityId: string): Promise<{state: string, unit
 // retourtemperatuur bij reinigen (utils/reinigingsmiddelen.ts `retourOordeel`).
 export const haGetHistory = async (entityId: string, start: string, eind: string): Promise<Array<{ts: string, waarde: number}>> => {
   const qs = `?start=${encodeURIComponent(start)}&end=${encodeURIComponent(eind)}`
-  const r = await _fetchWithRetry(`${_HA_PROXY}_history/${entityId}${qs}`, undefined, 1)
+  const r = await _fetchWithRetry(`${_HA_PROXY}_history/${veiligPadDeel(entityId)}${qs}`, undefined, 1)
   if (r.status === 429) throw _rateLimitError('HA', r)
   if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error((e as any).error || `HA ${r.status}`) }
   const d: any = await r.json()
@@ -673,23 +674,6 @@ export const verzendBijSluiten = (): void => {
   } catch (e) { /* de pagina is al weg */ }
 }
 
-/**
- * Een bijlage van de server halen nádat de wijziging die hem loslaat is
- * weggeschreven. De server weigert (409) zolang een record er nog naar verwijst;
- * vertrok dit verzoek tegelijk met de save, dan won het vaak en bleef het
- * bestand voorgoed staan. Mislukt de save, dan blijft het bestand terecht staan:
- * dezelfde 409.
- */
-export const verwijderBijlage = (bestand: string | null | undefined): void => {
-  if (!bestand) return
-  void (async () => {
-    // De wijziging gaat pas bij de volgende render de verzendketen in.
-    await new Promise(r => setTimeout(r, 1500))
-    await _wachtOpVerzending()
-    await fetch(`${ADDON_BASE}api/delete_upload/${bestand}`, {method: 'POST', body: '{}'})
-  })().catch(() => { /* het bestand blijft staan; niets kapot */ })
-}
-
 const _doCommit = async (
   entries: Array<[string, _BufEntry]>,
 ): Promise<CommitResultaat> => {
@@ -1166,14 +1150,14 @@ const _wcError = async (r: Response): Promise<Error> => {
 }
 
 export const wcGet = async (subpath: string) => {
-  const r = await _fetchWithRetry(_WC_PROXY + subpath.replace(/^\//, ''), undefined, 1)
+  const r = await _fetchWithRetry(_WC_PROXY + veiligProxyPad(subpath.replace(/^\//, '')), undefined, 1)
   if (r.status === 429) throw _rateLimitError('WC', r)
   if (!r.ok) throw await _wcError(r)
   return r.json()
 }
 
 export const wcPut = async (subpath: string, data: any) => {
-  const r = await _fetchWithRetry(_WC_PUT + subpath.replace(/^\//, ''), {
+  const r = await _fetchWithRetry(_WC_PUT + veiligProxyPad(subpath.replace(/^\//, '')), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(data),
@@ -1187,7 +1171,7 @@ export const wcPut = async (subpath: string, data: any) => {
 // automatische herkansing — een POST die twee keer aankomt levert twee
 // producten op; de server herhaalt hem daarom ook niet.
 export const wcPost = async (subpath: string, data: any) => {
-  const r = await _fetchWithRetry(_WC_POST + subpath.replace(/^\//, ''), {
+  const r = await _fetchWithRetry(_WC_POST + veiligProxyPad(subpath.replace(/^\//, '')), {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(data),
@@ -1318,7 +1302,7 @@ export const brouwlogStatus = async (): Promise<any> => {
 }
 
 export const bfFetch = (path: string, opts: RequestInit = {}) =>
-  _fetchWithRetry(_BF_PROXY + path.replace(/^\//, ''), opts, 1)
+  _fetchWithRetry(_BF_PROXY + veiligProxyPad(path.replace(/^\//, '')), opts, 1)
 
 export const bfTest = async (uid: string, key: string): Promise<boolean> => {
   try {

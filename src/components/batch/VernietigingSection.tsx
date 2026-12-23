@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import { t } from '../../i18n'
-import { newId, ADDON_BASE, verwijderBijlage } from '../../utils/api'
+import { newId } from '../../utils/api'
 import { fmtD, tod } from '../../utils/format'
 import { VERLIES_BRONNEN } from '../../utils/constants'
 import { logAudit } from '../../utils/audit'
-import { uploadBijlage, uploadFoutSleutel } from '../../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, bijlageUrl, verwijderBijlage } from '../../utils/bijlage'
 import Btn from '../ui/Btn'
 import BevestigKnop from '../ui/BevestigKnop'
 import Inp from '../ui/Inp'
@@ -230,7 +230,7 @@ const VernietigingSection: React.FC<{
                 <ul className="mt-2 space-y-1">
                   {verliesForm.bijlagen.map((b: Bijlage, i: number) => (
                     <li key={i} className="flex items-center justify-between bg-white border border-gray-200 rounded px-2 py-1 text-xs">
-                      <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
+                      <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
                         <Icon n="paperclip" /> <span className="truncate">{b.naam}</span>
                         <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] uppercase tracking-wide">{t('verlies_vern_rol_verklaring')}</span>
                       </a>
@@ -321,7 +321,7 @@ const VernietigingSection: React.FC<{
                   <ul className="mt-1 space-y-0.5">
                     {(r.bijlagen || []).map((b: Bijlage, i: number) => (
                       <li key={i} className="text-xs">
-                        <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Icon n="paperclip" /> {b.naam}</a>
+                        <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Icon n="paperclip" /> {b.naam}</a>
                         {b.rol && <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] uppercase tracking-wide">{b.rol === 'douane_verklaring' ? t('verlies_vern_rol_verklaring') : t('verlies_vern_rol_bewijs')}</span>}
                       </li>
                     ))}
@@ -375,7 +375,7 @@ const VernietigingSection: React.FC<{
                       <ul className="mt-2 space-y-1">
                         {vernReviewForm.bewijsBijlagen.map((b: Bijlage, i: number) => (
                           <li key={i} className="flex items-center justify-between bg-white border border-gray-200 rounded px-2 py-1 text-xs">
-                            <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
+                            <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
                               <Icon n="paperclip" /> <span className="truncate">{b.naam}</span>
                               <span className="ml-2 px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[11px] uppercase tracking-wide">{t('verlies_vern_rol_bewijs')}</span>
                             </a>

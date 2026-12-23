@@ -12,6 +12,7 @@ import { btwAfgerekendOp, btwPositieOp } from '../../../utils/balans'
 import { verkoopFactuurBoeking, inkoopFactuurBoeking } from '../../../utils/journaal'
 import { balansOp, voorraadWaardeCent, type BalansOp } from '../../../utils/rapporten'
 import { useAdmin } from '../adminContext'
+import { kasStand } from '../../../utils/kas'
 import { berekenWv, bedrag, csvEuro, downloadCsv, useCsvExport, KAART, resultaatKleur, HuidigeStand, type RapportProps } from './hulp'
 
 // ── Balans op een peildatum ─────────────────────────────────────────────────
@@ -41,7 +42,7 @@ const Balans: React.FC<RapportProps> = ({ peildatum, vandaag, csvRef }) => {
   const {
     verkoopFacturen, inkoopFacturen, acc, kapitaalBoekingen, bankAfschriften, bankSaldi, bankTransacties, journaal,
     btwPeriodeType, bankKoppelingen, btwIngediendePerioden, lots, totaleSchuldAltRekeningen,
-    schuldPerAltRekening, altRekeningen, jaarafsluitingen, setJaarafsluitingen, auditLog, setAuditLog,
+    schuldPerAltRekening, altRekeningen, jaarafsluitingen, setJaarafsluitingen, auditLog, setAuditLog, kasBoekingen,
   } = ctx
 
   // BTW uit het journaal; zolang dat leeg is dezelfde boekingsbouwers op de
@@ -64,11 +65,15 @@ const Balans: React.FC<RapportProps> = ({ peildatum, vandaag, csvRef }) => {
       bankTransacties: bankTransacties || [],
       btwCent: btwPositieOp(btwBron, afgerekend, btwPeriodeType, peil).cent,
       voorraadCent, altSchuldCent,
+      // De kas op de peildatum (utils/kas.ts); zonder beginstand 0.
+      kasCent: kasStand(kasBoekingen, verkoopFacturen, peil).cent,
     })
   }, [bankKoppelingen, btwIngediendePerioden, vandaag, verkoopFacturen, inkoopFacturen, acc, kapitaalBoekingen,
-    bankAfschriften, bankSaldi, bankTransacties, btwBron, btwPeriodeType, voorraadCent, altSchuldCent])
+    bankAfschriften, bankSaldi, bankTransacties, btwBron, btwPeriodeType, voorraadCent, altSchuldCent, kasBoekingen])
 
   const b = React.useMemo(() => balansVoor(peildatum), [balansVoor, peildatum])
+  // De regel Kas staat er zodra de kas in gebruik is (ook als hij op de peildatum leeg was).
+  const kasInGebruik = React.useMemo(() => kasStand(kasBoekingen, verkoopFacturen).inGebruik, [kasBoekingen, verkoopFacturen])
   const peilTekst = dagNotatie(peildatum)
   const huidig = !b.isVandaag ? <HuidigeStand /> : null
 
@@ -98,7 +103,7 @@ const Balans: React.FC<RapportProps> = ({ peildatum, vandaag, csvRef }) => {
       afgesloten_op: new Date().toISOString(),
       eigen_vermogen: eur(e.eigenVermogen),
       balans: {
-        debiteuren: eur(e.debiteuren), voorraad: eur(e.voorraad), liquide: eur(e.liquide.cent),
+        debiteuren: eur(e.debiteuren), voorraad: eur(e.voorraad), liquide: eur(e.liquide.cent), kas: eur(e.kas),
         crediteuren: eur(e.crediteuren), accijns_schuld: eur(e.accijnsSchuld), btw_schuld: eur(e.btw),
         schuld_alt_rekeningen: eur(e.altSchuld), gestort_kapitaal: eur(e.kapitaal),
       },
@@ -124,6 +129,7 @@ const Balans: React.FC<RapportProps> = ({ peildatum, vandaag, csvRef }) => {
     [t('rap_kol_post'), t('rap_balans_op').replace('{datum}', peilTekst)],
     [t('lbl_activa')],
     [t('lbl_liquide_middelen'), csvEuro(b.liquide.cent)],
+    ...(kasInGebruik ? [[t('lbl_kas'), csvEuro(b.kas)]] : []),
     [t('lbl_debiteuren_open'), csvEuro(b.debiteuren)],
     [t('lbl_voorraden_indicatief') + (b.isVandaag ? '' : ` (${t('rap_huidige_stand')})`), csvEuro(b.voorraad)],
     [t('lbl_total'), csvEuro(b.activa)],
@@ -158,6 +164,7 @@ const Balans: React.FC<RapportProps> = ({ peildatum, vandaag, csvRef }) => {
           <SectionHeader title={t('lbl_activa')} info={t('rap_balans_op').replace('{datum}', peilTekst)} />
           <table className="w-full text-sm"><tbody>
             <Rij label={t('lbl_liquide_middelen')} cent={b.liquide.cent} sub={saldoRegels} />
+            {kasInGebruik && <Rij label={t('lbl_kas')} cent={b.kas} />}
             <Rij label={t('lbl_debiteuren_open')} cent={b.debiteuren} />
             <Rij label={<>{t('lbl_voorraden_indicatief')}{huidig}</>} cent={b.voorraad} />
             <Rij label={t('lbl_total')} cent={b.activa} totaal />

@@ -8,6 +8,7 @@ import type { LijstKolom } from '../../../components/ui/ResponsiveLijst'
 import type { DetailKnop } from './DetailKnoppen'
 import { fmt } from '../adminContext'
 import { InkoopPil, RolloverBadge, VerkoopPil, VerrekendBadge, VerlegdBadge } from './FactuurPil'
+import { bijlageUrl } from '../../../utils/bijlage'
 
 // ── Kolommen en telefoonkaarten van de factuurlijsten ───────────────────────
 // Bureau: nummer (met de datum eronder), relatie, status, netto en BTW (pas
@@ -133,7 +134,7 @@ export function inkoopKolommen(o: InkoopLijstOpties): LijstKolom<any>[] {
         if (k) return <RijKnop k={k} />
         if (!f.bijlage?.bestand) return null
         return (
-          <a href={`${ADDON_BASE}api/file/${f.bijlage.bestand}`} target="_blank" rel="noopener noreferrer"
+          <a href={bijlageUrl(f.bijlage.bestand)} target="_blank" rel="noopener noreferrer"
             title={f.bijlage.naam || t('fct_bijlage_openen')}
             className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium border bg-white hover:bg-gray-50 text-gray-700 border-gray-200 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
             {t('fct_bijlage')}

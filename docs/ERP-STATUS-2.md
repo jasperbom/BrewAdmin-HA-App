@@ -43,10 +43,10 @@
 - [x] **5.6 Proxy-paden** — `..`/`//` weigeren, redirects weigeren of
       `Authorization` strippen bij ander netloc, `resp.read()`-maximum op alle
       proxies. pytest
-      *(gedaan in 1.13.63: `_proxy_subpad_ok`, `_wc_toegestaan` en `_VeiligeDoorverwijzing`; pytest `TestHardening`)*
+      *(gedaan in 1.13.74: `_proxy_subpad_ok`, `_wc_toegestaan` en `_VeiligeDoorverwijzing`; pytest `TestHardening`)*
 - [x] **5.7 HA-service-payload** — uitgaande payload uit allow-list per service,
       nooit de hele body doorsturen. pytest
-      *(gedaan in 1.13.63: `HA_ALLOWED_SERVICES` noemt per service de velden)*
+      *(gedaan in 1.13.74: `HA_ALLOWED_SERVICES` noemt per service de velden)*
 - [x] **5.8 Backup-permissies** — 0600 op elke geëxporteerde JSON en de
       offsite-ZIP, 0700 op de dagmap; secure keys niet in de JSON-export. pytest
       *(rechten gezet; de download-ZIP maskeert de secure keys en laat de
