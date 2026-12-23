@@ -96,6 +96,8 @@ BrewAdmin-HA-App/
 │   │   │                           # verkoop" = HoudtestSectie, en "Etiketteren (CCP 3)" per lotcode na de
 │   │   │                           # vrijgave), useProductKoppeling, FaseKop
 │   │   │                           # (bureau: compacte stappenbalk; telefoon: "Fase 4 van 6" met een lijst),
+│   │   │                           # Ccp2Blokkades (bovenaan de batch: bier dat na een afgekeurde sluitcontrole dicht
+│   │   │                           # staat, vrijgeven met onderbouwing — utils/ccp2Blokkade.ts),
 │   │   │                           # BrouwlogSectie (vinkje "Op de brouwlog", publieke notitie, wat er publiek komt)
 │   │   ├── brouwzaal/              # Brouwzaal: TankKaart (één knop = `volgendeStap`), LegeTank, AndereBatches
 │   │   │                           # (ook Vergisten/Conditioneren zonder bestaande tank), KomendeDagen
@@ -295,6 +297,10 @@ BrewAdmin-HA-App/
 │   │   │                   # sluitcontrole, fust = geen; bevroren op de sessie, `sessieCcp2`: zonder = sluitcontrole)
 │   │   │                   # en het koolzuur bij het afvullen (`co2VanToepassing`/`beoordeelCo2`, alleen flessen,
 │   │   │                   # `fmtCo2` in de notatie van de taal; volumes uit `carbVolumes` in calculations.ts)
+│   │   ├── ccp2Blokkade.ts # Vrijgeven na een afgekeurde sluitcontrole: `ccp2Blokkades` (per lotcode wat er nog
+│   │   │                   # is), `geefCcp2Vrij` (alleen de CCP 2-blokkade eraf, altijd onder een `HaccpAfwijking`
+│   │   │                   # → `deblokkeerd_afwijking_id`; een incident neemt de blokkade over via `herblokkeer`,
+│   │   │                   # houdtest, quarantaine en etiket blijven gelden)
 │   │   ├── afvulsessie.ts  # Afvulsessie: lotcode L<batch> (tweede afvulmoment L<batch>-B2; oude codes
 │   │   │                   # L<batch>-B1 blijven), THT per klasse, sessie-blokkades per soort CCP 2,
 │   │   │                   # `vorigeLots` (flessen-/kroonkurkenlot uit de vorige sessie — nooit gegokt)
@@ -963,6 +969,8 @@ factuur- en etiketscan (schema's binnen de grenzen van gestructureerde
 uitvoer, opschonen, toepassen zonder invoer van de gebruiker te overschrijven),
 het scangeheugen, de totaal- en dubbelecontrole, de foto-omzetting
 (`afbeelding.ts`) en de regel-zoeker in de PDF (`pdfZoek.ts`).
+Vrijgeven na CCP 2 (`ccp2Blokkade.test.ts`: per lotcode, wat vernietigd is telt niet, een incident,
+houdtest, quarantaine en etiket blijven gelden, nooit zonder onderbouwing).
 De eerste lading en het sluiten (`api-eersteLading.test.ts`: 502 = niet geladen,
 vanzelf opnieuw, niets verdwijnt, één kleine commit bij sluiten), MT940 met meer
 rekeningen en de bijschrijving bij een factuur (`bankMeerRekeningen.test.ts`), de
@@ -1764,7 +1772,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `haccp_opleidingen` | array | Opleidings- en instructieregister |
 | `haccp_vrijgaven` | array | **CCP 1** — vrijgave vóór koelen per batch (sinds 1.13.50 aan het eind van Vergisten, `renderCcp1` in BatchFlowPage; nog open in Conditioneren = bovenaan die fase, `volgendeStap` geeft dan eerst `vrijgave`; afvullen blijft geblokkeerd zonder). Vanaf 1.13.49 `methode: 'ff_paar'`: forceertest (`ff_dichtheid_ff`) tegen de laatste tankmeting, en de twee bevroren tankmetingen (`tank_sg_1`/`_op`, `tank_sg_2`/`_op`, `stabiel_uren`, `stabiel_verschil`) met de grenzen van dat moment; alleen `vrijgegeven` wordt nog vastgelegd (`oordeel_voorgesteld` = wat de regel zei, rood alleen met een afwijking). Oudere records (risicoklasse, dagen stabiel, drukproef, smaakoordeel) blijven geldig en leesbaar. Server-side append-only; correctie via een nieuwe registratie met `vervangt_id`. Zonder vrijgegeven registratie kan er niet afgevuld worden |
 | `afvul_sessies` | array | Afvulsessie met lotcode `L<batchnr>` (bijv. `L2431`; een tweede afvulmoment van dezelfde batch `L2431-B2`; sessies van vóór 1.13.49 heten `L2431-B1` en veranderen nooit) en berekende THT; anker voor CCP 2 en CCP 3. `ccp2` = de soort CCP 2 (`lege_flessen`/`sluitcontrole`/`geen`, bevroren bij het starten; ontbreekt = sluitcontrole). De afvuldag (1.13.51): `co2_druk_bar`/`co2_temp_c`/`co2_volumes`/`co2_max`/`co2_bron` (`sensor`/`handmatig`) + `co2_afwijking_id` boven de grens, `sg_afvullen`, `flessenlot`/`kroonkurkenlot`, `klapflessen: {aantal, vernietigd, gereinigd}`. Quarantaine (1.13.52): `houdtest_dagen`, `houdtest_flessen` (twee warm, twee koel; één sessie per batch) en `etiketteren` (`na_vrijgave` = de sessie sluit zonder CCP 3). Bewust **niet** append-only: een sessie wordt afgesloten |
-| `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd |
+| `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd (`geblokkeerd_reden: 'ccp2_afgekeurd'`); vrijgeven alleen met een onderbouwde afwijking (`utils/ccp2Blokkade.ts`) |
 | `haccp_etiketcontroles` | array | **CCP 3** — etiketcontrole per sessie met blokkerende allergenenvergelijking recept ↔ etiket, met een foto van het etiket in `bijlagen` (`_bijlage_in_gebruik` houdt hem vast). Nieuwe records bevriezen ook `abv_batch`, `abv_etiket_verwacht`, `abv_marge` (oude records kunnen `etiket_versie_gelezen`/`_verwacht` dragen; die worden niet meer getoond). `ai_check` (1.13.54) = wat de AI op de etiketfoto las en hoe dat uitviel (`{op, model, lezing, oordeel: {lotcode, tht, alcohol, allergenen}, toch_vastgelegd?, fout?}`, `utils/etiketCheck.ts`). Append-only |
 | `haccp_afwijkingen` | array | Expliciete afwijkingsregistraties: de enige manier om langs een harde CCP-blokkade te komen, altijd met onderbouwing + CAPA. Append-only |
 | `haccp_verkoopvrijgaven` | array | **Houdtest en vrijgave voor verkoop** (1.13.52) per batch: `{id, batch_id, datum, afgevuld_op, houdtest_dagen, sg_afvullen, sg_warm, sg_verschil, sg_marge, druk_ok, smaak_ok, oordeel: vrijgegeven\|afgekeurd, oordeel_voorgesteld, afwijking_id?, opmerking?, paraaf}`. De laatste beoordeling telt. Append-only, in de Excel-backup (`HACCPVerkoopVrijgaven`) |

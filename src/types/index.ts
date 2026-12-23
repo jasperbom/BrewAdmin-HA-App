@@ -375,6 +375,8 @@ export interface Afvulling {
   /** Geblokkeerd door een incident ("Er is iets mis", 1.13.55). */
   geblokkeerd_incident_id?: number
   deblokkeerd_op?: string
+  /** De afwijking waaronder een CCP 2-blokkade is opgeheven (utils/ccp2Blokkade.ts). */
+  deblokkeerd_afwijking_id?: number
   // Quarantaine tot de vrijgave voor verkoop (houdtest) en een etiket dat er
   // na die vrijgave nog op moet: allebei niet verkoopbaar, wel fysiek aanwezig
   // (utils/houdtest.ts zet en wist ze).

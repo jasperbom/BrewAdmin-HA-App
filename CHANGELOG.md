@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.64] — 2026-12-23
+
+### Bier vrijgeven na een afgekeurde sluitcontrole
+
+- Bier dat door een afgekeurde sluitcontrole (CCP 2) geblokkeerd is, staat
+  bovenaan de batch, per lotcode met het aantal dat er nog is. *Vrijgeven* vraagt
+  een onderbouwing en legt die met je paraaf vast als afwijking. Dat kon eerder
+  nergens, terwijl de app het wel beloofde.
+- Rust er ook een veiligheidsincident op het bier, is de houdtest afgekeurd of
+  loopt de quarantaine nog, dan blijft het daarvoor dicht.
+- Uitslaan van bier dat nog niet vrij is: de melding noemt niet meer altijd de
+  sluitcontrole, maar ook quarantaine en het etiket.
+
+---
+
 ## [1.13.63] — 2026-12-22
 
 ### Hele app nagelopen: fouten, veiligheid en leesbaarheid

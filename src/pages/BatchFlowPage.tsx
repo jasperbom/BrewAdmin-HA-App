@@ -73,6 +73,8 @@ import TankReinigingForm from '../components/TankReinigingForm'
 import BlokkadeKaart, { blokkadeSamenvatting } from '../components/haccp/BlokkadeKaart'
 import { magAfvullen, isLegacyBatch, actueleVrijgave, maakParaaf } from '../utils/haccp'
 import { IncidentBlad, IncidentKaart, IncidentLijst } from '../components/batch/Incident'
+import Ccp2Blokkades from '../components/batch/Ccp2Blokkades'
+import { ccp2Blokkades } from '../utils/ccp2Blokkade'
 import { nieuwIncident, sluitIncident, blokkeerVoorIncident, blokkeerNieuweAfvulling, herblokkeer, deblokkeerIncident, type IncidentInvoer } from '../utils/incident'
 import { traceBatch } from '../utils/trace'
 import { retourSensorVoorTank } from '../utils/reinigingsmiddelen'
@@ -4683,6 +4685,10 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
 
       {/* Een open veiligheidsincident gaat boven alles: de klok loopt. */}
       {incidentKaarten}
+      <Ccp2Blokkades batch={selB} setAv={setAv}
+        blokkades={ccp2Blokkades(selB.id, {afvullingen: av, sluitcontroles: haccpSluitcontroles, uit, afboekingen})}
+        afwijkingen={haccpAfwijkingen} setAfwijkingen={setHaccpAfwijkingen} capa={capa} setCapa={setCapa}
+        incidenten={haccpIncidenten} whoami={whoami} auditLog={auditLog} setAuditLog={setAuditLog} />
       {incidentBladOpen && (
         <IncidentBlad batchId={selB.id} klanten={klanten}
           sessies={(afvulSessies || []).filter((x: any) => x.batch_id === selB.id && x.status !== 'afgebroken')}
