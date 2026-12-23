@@ -27,7 +27,7 @@ import { voorraadLogVanProduct, webshopLogVanProduct } from '../utils/productLog
 import VerplaatsModal from '../components/VerplaatsModal'
 import UitslagModal from '../components/UitslagModal'
 import { logAudit } from '../utils/audit'
-import { uploadBijlage, uploadFoutSleutel } from '../utils/bijlage'
+import { uploadBijlage, uploadFoutSleutel, bijlageUrl, verwijderBijlage } from '../utils/bijlage'
 import { bouwVerplaatsing, valideerVerplaatsing, uitslagDatumFout, laatsteAfvulDatum, VERPLAATS_FOUT_KEYS } from '../utils/agp'
 import { rebrandMaxSplitsing, splitsAfvullingVoorRebrand } from '../utils/rebrand'
 import { agpGereserveerdPerAfvulling } from '../utils/kassa'
@@ -1028,7 +1028,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
   const doVernietigBewijsRemove = (idx: number) => {
     const b = vernietigReviewForm.bewijsBijlagen[idx];
     if (b?.bestand) {
-      fetch(`${ADDON_BASE}api/delete_upload/${b.bestand}`, {method:'POST', body:'{}'}).catch(()=>{});
+      verwijderBijlage(b.bestand);
     }
     setVernietigReviewForm(f => ({...f, bewijsBijlagen: (f.bewijsBijlagen||[]).filter((_, i) => i !== idx)}));
   };
@@ -1036,7 +1036,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
   const doAfboekRemoveBijlage = (idx: number) => {
     const b = afboekForm.bijlagen[idx];
     if (b?.bestand) {
-      fetch(`${ADDON_BASE}api/delete_upload/${b.bestand}`, {method:'POST', body:'{}'}).catch(()=>{});
+      verwijderBijlage(b.bestand);
     }
     setAfboekForm(f => ({...f, bijlagen: (f.bijlagen||[]).filter((_, i) => i !== idx)}));
   };
@@ -2332,7 +2332,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                     <ul className="mt-2 space-y-1">
                       {afboekForm.bijlagen.map((b, i) => (
                         <li key={i} className="flex items-center justify-between bg-white border border-gray-200 rounded px-2 py-1 text-xs">
-                          <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
+                          <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
                             <Icon n="paperclip" /> <span className="truncate">{b.naam}</span>
                             {b.rol && <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] uppercase tracking-wide">{b.rol === 'douane_verklaring' ? t('verlies_vern_rol_verklaring') : t('verlies_vern_rol_bewijs')}</span>}
                           </a>
@@ -2489,7 +2489,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                   <ul className="mt-1 space-y-0.5">
                     {(ab.bijlagen||[]).map((b: Bijlage, i: number) => (
                       <li key={i} className="text-xs">
-                        <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Icon n="paperclip" /> {b.naam}</a>
+                        <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline"><Icon n="paperclip" /> {b.naam}</a>
                         {b.rol && <span className="ml-2 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] uppercase tracking-wide">{b.rol === 'douane_verklaring' ? t('verlies_vern_rol_verklaring') : t('verlies_vern_rol_bewijs')}</span>}
                       </li>
                     ))}
@@ -2543,7 +2543,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                       <ul className="mt-2 space-y-1">
                         {vernietigReviewForm.bewijsBijlagen.map((b, i) => (
                           <li key={i} className="flex items-center justify-between bg-white border border-gray-200 rounded px-2 py-1 text-xs">
-                            <a href={`${ADDON_BASE}api/file/${b.bestand}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
+                            <a href={bijlageUrl(b.bestand)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-1 truncate">
                               <Icon n="paperclip" /> <span className="truncate">{b.naam}</span>
                               <span className="ml-2 px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[11px] uppercase tracking-wide">{t('verlies_vern_rol_bewijs')}</span>
                             </a>

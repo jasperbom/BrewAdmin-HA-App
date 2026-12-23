@@ -143,6 +143,17 @@ const compact = (v?: string | null): string => String(v ?? '').replace(/[\s.]/g,
 const tag = (naam: string, waarde: unknown): string =>
   `<${naam}>${esc(waarde)}</${naam}>`
 
+/**
+ * Een eenheidsprijs voor de XML: minstens twee en hooguit zes decimalen,
+ * zonder overbodige nullen ("1.65", "1.6529"). Een regelbedrag blijft altijd
+ * op twee decimalen; alleen de prijs per stuk mag fijner zijn.
+ */
+export const prijsTekst = (prijs: number): string => {
+  const n = Number.isFinite(prijs) ? Math.abs(prijs) : 0
+  const zes = n.toFixed(6).replace(/0{1,4}$/, '')
+  return zes
+}
+
 const bedragTag = (naam: string, cent: number, valuta: string): string =>
   `<${naam} currencyID="${esc(valuta)}">${bedrag(cent)}</${naam}>`
 
@@ -169,6 +180,8 @@ interface VerwerkteRegel {
   nettoCent: number
   btwCent: number
   prijsCent: number
+  /** De eenheidsprijs zoals hij in de XML komt: twee tot zes decimalen (`prijsTekst`). */
+  prijs: string
   pct: number
   categorie: BtwCategorie
 }
@@ -217,6 +230,9 @@ export const verwerkUblRegels = (
       btwCent: toCent(r.btw_bedrag),
       // Eenheidsprijs zoals op de PDF; alleen afgeleid als hij ontbreekt.
       prijsGezetCent: prijsGezet ? Math.abs(toCent(r.prijs_per_stuk)) : null,
+      // Dezelfde prijs onafgerond: een prijs die uit een bedrag incl. BTW is
+      // teruggerekend heeft meer dan twee decimalen (€ 1,6529).
+      prijsGezet: prijsGezet ? Math.abs(Number(r.prijs_per_stuk)) : null,
       pct,
       categorie,
     }
@@ -227,7 +243,7 @@ export const verwerkUblRegels = (
   // het teken één keer om als het totaal negatief is.
   const totaal = ruw.reduce((s, r) => s + r.nettoCent, 0)
   const flip = isCredit && totaal < 0
-  return ruw.map(({ prijsGezetCent, ...r }) => {
+  return ruw.map(({ prijsGezetCent, prijsGezet, ...r }) => {
     const nettoCent = flip ? -r.nettoCent : r.nettoCent
     const btwCent = flip ? -r.btwCent : r.btwCent
     // PEPPOL verbiedt een negatieve PriceAmount (BR-27), dus altijd absoluut.
@@ -243,7 +259,19 @@ export const verwerkUblRegels = (
     // wordt dat 3 × € 30 = € 90, niet −3 × € 30. Negatieve regels worden een
     // AllowanceCharge zonder hoeveelheid en houden hun waarde.
     const hoeveelheid = nettoCent >= 0 ? Math.abs(r.hoeveelheid) : r.hoeveelheid
-    return { ...r, hoeveelheid, nettoCent, btwCent, prijsCent }
+    // De prijs in de XML moet met de hoeveelheid het regelbedrag geven
+    // (PEPPOL-EN16931-R120, hooguit 2 cent verschil). Op twee decimalen
+    // afgerond lukte dat niet altijd: 24 × € 1,65 = € 39,60 bij een regel van
+    // € 39,67. Daarom, in deze volgorde: de prijs in centen als die klopt, de
+    // opgeslagen prijs onafgerond als die klopt, anders regelbedrag ÷ aantal.
+    const aantalAbs = Math.abs(hoeveelheid)
+    const doelCent = Math.abs(nettoCent)
+    const past = (prijs: number): boolean => aantalAbs === 0 || Math.abs(Math.round(prijs * aantalAbs * 100) - doelCent) <= 1
+    const afgeleid = aantalAbs !== 0 ? doelCent / 100 / aantalAbs : doelCent / 100
+    const prijs = past(prijsCent / 100) ? prijsTekst(prijsCent / 100)
+      : prijsGezet !== null && past(prijsGezet) ? prijsTekst(prijsGezet)
+      : prijsTekst(afgeleid)
+    return { ...r, hoeveelheid, nettoCent, btwCent, prijsCent, prijs }
   })
 }
 
@@ -436,7 +464,7 @@ export const bouwUbl = (
     + `<cac:ClassifiedTaxCategory>${tag('cbc:ID', r.categorie)}${tag('cbc:Percent', percentage(r.pct))}`
     + `<cac:TaxScheme>${tag('cbc:ID', 'VAT')}</cac:TaxScheme></cac:ClassifiedTaxCategory>`
     + `</cac:Item>`
-    + `<cac:Price>${bedragTag('cbc:PriceAmount', r.prijsCent, valuta)}</cac:Price>`
+    + `<cac:Price><cbc:PriceAmount currencyID="${esc(valuta)}">${r.prijs}</cbc:PriceAmount></cac:Price>`
     + `</${regelTag}>`).join('')
 
   const ns = isCredit

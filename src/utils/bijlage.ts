@@ -4,6 +4,7 @@
 // De gebruiker zag dan "verklaring-bijlage verplicht" terwijl hij er net één
 // had gekozen.
 import { ADDON_BASE } from './api'
+import { bijlageNaamGeldig, bijlagePadDeel } from './apiPad'
 
 export interface Bijlage {
   naam: string
@@ -42,6 +43,22 @@ const naarBase64 = (buf: ArrayBuffer): string => {
     bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)))
   }
   return btoa(bin)
+}
+
+/** Het adres van een opgeslagen bijlage. Een naam die niet van de server komt
+ *  (zie `utils/apiPad.ts`) wijst naar `ongeldig` en dus naar een 404. */
+export const bijlageUrl = (bestand: unknown): string =>
+  `${ADDON_BASE}api/file/${bijlagePadDeel(bestand)}`
+
+/** Verwijder een opgeslagen bijlage (de server weigert zolang iets ernaar
+ *  verwijst). Een naam die de route zou veranderen gaat de deur niet uit. */
+export const verwijderBijlage = (bestand: unknown): Promise<void> => {
+  if (!bijlageNaamGeldig(bestand)) return Promise.resolve()
+  return fetch(`${ADDON_BASE}api/delete_upload/${bijlagePadDeel(bestand)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).then(() => undefined, () => undefined)
 }
 
 // Upload één bestand. De server wijkt bij een naambotsing uit naar een vrije

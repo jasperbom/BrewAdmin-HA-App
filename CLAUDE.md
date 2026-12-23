@@ -135,6 +135,10 @@ BrewAdmin-HA-App/
 │   │       │               # PspVerrekenModal (de factuur van Mollie e.d. verrekenen met de uitbetalingen)
 │   │       ├── BankSectie.tsx # Werkwachtrij Te koppelen | Gekoppeld | Alles: rekeningkeuze, saldo,
 │   │       │               # aansluitregel, één voorstel + één knop per transactie, import en afschriften
+│   │       ├── KasSectie.tsx # Bank › segment Kas (1.13.71): wat er in de la hoort te liggen, Kas tellen,
+│   │       │               # Afstorten, wisselgeld, uit de kas betaald en het kasboek met de stand per regel.
+│   │       │               # Het segment Bank | Kas staat in AdministratiePage (`BankEnKas`); het bankscherm
+│   │       │               # blijft gemount terwijl de kas open is
 │   │       ├── bank/       # Aansluiting, AfschriftenModal (lijst + verwijderen met terugweg),
 │   │       │               # FactuurKiezer (zoeken i.p.v. keuzelijst), KeuzeModal (periode/maand/rekening),
 │   │       │               # TransactieModal ("Wat is deze transactie?"), PspModal (uitsplitsen: verslag +
@@ -167,6 +171,12 @@ BrewAdmin-HA-App/
 │   │   │                   # spiegel van `_rol_uit_tabel`/`_rollen_lockout` in server.py voor het rollenbeheer
 │   │   ├── geheimen.ts     # Sentinel `__SECRET__` alleen bij een ongewijzigde bestemming (storeUrl;
 │   │   │                   # SMTP-host/-poort/-gebruiker/-beveiliging) — spiegel van `_SECRET_BESTEMMING`
+│   │   ├── apiPad.ts       # Waarden uit data in een API-adres (bestandsnaam, WooCommerce-id, HA-entiteit):
+│   │   │                   # `bijlageNaamGeldig`/`bijlagePadDeel` (spiegel van `_valid_upload_filename`),
+│   │   │                   # `veiligProxyPad`/`veiligPadDeel` (geen `.`/`..`, ook niet als `%2e`). Zet zo'n
+│   │   │                   # waarde NOOIT kaal in een adres: de browser werkt `..` weg en het verzoek komt
+│   │   │                   # op een andere route uit (zo werd "bijlage verwijderen" een POST naar de rollen).
+│   │   │                   # Bijlagen via `bijlageUrl`/`verwijderBijlage` (bijlage.ts), proxies via api.ts
 │   │   ├── bijlage.ts      # `uploadBijlage` (afboeking/vernietiging): servernaam bewaren, mislukte
 │   │   │                   # upload melden (`uploadFoutSleutel`) i.p.v. stil laten vallen
 │   │   ├── integriteitHerstel.ts # Herstel van kapotte verwijzingen uit `integriteit.ts` (Instellingen →
@@ -187,7 +197,11 @@ BrewAdmin-HA-App/
 │   │   │                   # is de enige plek voor soortnamen; een test faalt bij een
 │   │   │                   # naam die daar niet in staat
 │   │   ├── constants.ts    # Enums, mappings, defaults
-│   │   ├── format.ts       # Formatting utilities
+│   │   ├── format.ts       # Formatting utilities. `fmt` = dé bedragnotatie op het scherm ("€ 1.234,56", met
+│   │   │                   # spatie); `adminContext.fmt` is dezelfde functie. Nooit een eigen `'€' + …`
+│   │   ├── nuActief.ts     # Weergaveregels: `nuActiefZichtbaar` (de strook "Nu actief" laat op een batchpagina de
+│   │   │                   # chips over díe batch weg, een tankalarm niet) en `attentieIngekort` (AttentieKaart op
+│   │   │                   # de telefoon: drie punten + "nog n", een rood punt nooit ingeklapt)
 │   │   ├── calculations.ts # Business logic calculations
 │   │   ├── etiket.ts       # Etiket & website — de énige bron (zie "Etiket & website" hieronder):
 │   │   │                   # `etiketWaarden` (per waarde getal + bron), `abvBerekend` (Balling via
@@ -257,6 +271,29 @@ BrewAdmin-HA-App/
 │   │   │                   # gemeten, gestippeld = doel; setpoint = wat de server bij de automatische meting van de koeling las,
 │   │   │                   # anders het doel van nu (schema/cold crash) vanaf zijn startmoment — nooit een gok
 │   │   │                   # over het verleden; doeldruk = de carbonatiesessies; uitgezet = localStorage
+│   │   ├── kas.ts          # De kas (1.13.71): `kas_boekingen` (beginstand, telling, afstorting, opname, uitgave).
+│   │   │                   # Contante ontvangsten komen uit de verkoopfacturen zelf (`kasOntvangsten`:
+│   │   │                   # betaalwijze contant + betaald, en de creditnota's daarvan) — nooit een tweede
+│   │   │                   # telling. `kasStand` = het laatste anker (telling of beginstand) + wat er daarna
+│   │   │                   # gebeurde, ook op een peildatum (balans); zonder beginstand is de kas niet in
+│   │   │                   # gebruik en telt hij nergens mee. Volgorde: `betaald_op` (de kassa zet hem), anders
+│   │   │                   # het aanmaakmoment uit de id, anders de dag (dan telt een bon pas vanaf de dag ná de
+│   │   │                   # telling). `kasBoek` (regels met de stand erna), `kasInvoerFout`, `bouwKasBoeking`,
+│   │   │                   # `kasVerschilBoeking` (memoriaal, kostensoort Kasverschil → W&V),
+│   │   │                   # `kasKandidaatVoorTx` (bankvoorstel: zelfde bedrag, hooguit `KAS_BANK_MAX_DAGEN`),
+│   │   │                   # `kasBoekingVoorTx` (een banktransactie die nog niet in de kas stond; van vóór de
+│   │   │                   # laatste telling = achteraf, stand blijft en het kasverschil wordt gecorrigeerd)
+│   │   ├── inkoopBestelling.ts # Besteld en onderweg (1.13.72): `inkoop_bestellingen`, één record per besteld
+│   │   │                   # artikel (ingrediënt of verpakkingsonderdeel). `onderwegVoor` (wat er nog moet komen,
+│   │   │                   # omgerekend naar de gevraagde eenheid), `tekortenMetBestellingen` (de tekorten van de
+│   │   │                   # planning met `onderweg`/`nogBestellen`), `materiaalTekorten` (verpakkingsmateriaal voor
+│   │   │                   # de batches die eraan komen: `komtEraan` × de onderdelen van elke verpakking, een batch
+│   │   │                   # telt één keer), `bestelFout`/`bouwBestelling`, `sluitBestelling`, `verwerkOntvangst`
+│   │   │                   # (een levering sluit de regel; zelfde leverancier eerst, dan de oudste; een
+│   │   │                   # deellevering laat de rest open; een eenheid die niet om te rekenen is slaat over),
+│   │   │                   # `ontvangstUitInkoop` (de regels van het inkoopformulier), `leveringenTeLaat`
+│   │   │                   # (attentiepost `levering`). UI: components/BestellijstModal.tsx (Agenda) en
+│   │   │                   # components/inkoop/OnderwegLijst.tsx (ook bovenaan Ingrediënten)
 │   │   ├── centen.ts       # Cent-exacte geldberekening (ERP 2.2): totaliseerRegels/totaliseerInkoop — gebruik dit voor élk factuurtotaal
 │   │   ├── journaal.ts     # Journaalboekingen (ERP 2.1): boekingsbouwers, storno, W&V uit journaal
 │   │   ├── kostensoortHerindeling.ts # De kostensoort van inkoopregels achteraf anders ("Overig" →
@@ -329,6 +366,12 @@ BrewAdmin-HA-App/
 │   │   │                   # veiligheid ook de NVWA-melding), `sluitIncident`; onterecht = `deblokkeerIncident`
 │   │   │                   # (alleen wat dít incident blokkeerde). `nvwaNogMelden` = de chip in "Nu actief".
 │   │   │                   # UI: components/batch/Incident.tsx (`IncidentBlad`, `IncidentKaart`, `IncidentLijst`)
+│   │   ├── kalibratie.ts   # Kalibratieregister (1.13.69, HACCP › Registers › Meetmiddelen): `haccp_meetmiddelen`
+│   │   │                   # met de controles op het meetmiddel zelf; `kalibratieStatus` (nooit/afgekeurd/verlopen/
+│   │   │                   # binnenkort/in_orde — afgekeurd blijft tot een nieuwe controle goed is), `beoordeelMeting`
+│   │   │                   # (afwijking tegen de referentie, binnen de tolerantie), `voorgesteldOordeel`,
+│   │   │                   # `controleFout`, `bouwControle` (bevriest afwijking + tolerantie), `meetmiddelenMetAandacht`
+│   │   │                   # (attentiepost `kalibratie`). UI: components/haccp/MeetmiddelenLijst.tsx
 │   │   ├── kratkaart.ts    # De kratkaart: lotcode, bier, verpakking, aantal, afvuldag, THT, quarantaine tot
 │   │   │                   # en "etiket volgt" — zolang het bier in quarantaine staat of nog geen etiket heeft
 │   │   ├── agp.ts          # Verplaatsen/uitslaan uit de AGP (verplaatsing + accijns), uitslag op
@@ -361,6 +404,10 @@ BrewAdmin-HA-App/
 │   │   │                   # aan twee bieren hangt beslist de biernaam. Gedeeld door de
 │   │   │                   # picking (`orderProductId`), de reserveringen
 │   │   │                   # (`gereserveerdVoorArtikel`) en de productenpagina
+│   │   │                   # Vergelijk een SKU altijd via `normSku` (hoofdletters en spaties tellen
+│   │   │                   # niet), nooit met `===`. Een SKU op een afvulling of orderregel die bij
+│   │   │                   # geen artikel meer hoort (artikelnummer gewijzigd) valt terug op product
+│   │   │                   # + verpakking — in de pickmodal, de webshopvoorraad en de reserveringen
 │   │   ├── wcProduct.ts    # WooCommerce-productkaart per artikel: payload bouwen (lege velden gaan
 │   │   │                   # nooit mee — een push wist niets), winkelantwoord lezen, verschillen
 │   │   │                   # app ↔ winkel, prijsomrekening excl./incl. BTW, categorieënboom
@@ -519,6 +566,8 @@ BrewAdmin-HA-App/
 │   │   │                   # brouwerij → 14 dagen, dagen te laat) en achterstallige
 │   │   │                   # inkoopfacturen (onbetaald > `INKOOP_ACHTERSTALLIG_DAGEN`); gedeeld
 │   │   │                   # door de badge, het Administratie-dashboard, Facturen en Rapporten.
+│   │   │                   # `factuurVolledigGecrediteerd`: pas als de creditnota's samen het hele bedrag dekken
+│   │   │                   # (een deelcreditnota laat de factuur en de bestelling gefactureerd).
 │   │   │                   # `isVerkoopFactuurOpen` is dé definitie van "open" (geen creditnota's) —
 │   │   │                   # ook voor debiteuren op de balans en de openstaande posten.
 │   │   │                   # `breweryMetTermijn`/`vervaldatumTekst`: geef díe mee aan élke
@@ -532,6 +581,17 @@ BrewAdmin-HA-App/
 │   │   │                   # geen tweede en de regels liggen vast. `orderFactuurVan` (via `factuur_id`, anders
 │   │   │                   # `bestelling_id`), `teFacturerenUitVerslag` (bestellingen zonder factuur in een
 │   │   │                   # PSP-uitbetaling: uitkomst `geen_factuur` van `koppelPspVerslag`)
+│   │   ├── retour.ts       # Retour en deelcreditnota (1.13.73): `crediteerbareRegels` (per regel wat er nog te
+│   │   │                   # crediteren valt, eerdere creditnota's meegeteld), `bouwDeelCreditnota` (de gekozen regels
+│   │   │                   # en aantallen naar rato, cent-exact: het laatste stuk van een regel krijgt de rest;
+│   │   │                   # `deel_credit`, `credit_regel_index` op de regel), `bouwRetour`: een **betaalde** factuur
+│   │   │                   # krijgt die deelcreditnota; een factuur die nog **open** staat wordt helemaal
+│   │   │                   # gecrediteerd (`betaald_door_creditnota`) en krijgt een nieuwe factuur voor de rest
+│   │   │                   # (`bouwVervangendeFactuur`, `vervangt_factuur_id`) — de app kent geen half betaalde
+│   │   │                   # factuur. Terug in de voorraad: `retourLots` (wat er op de bestelling is geleverd) en
+│   │   │                   # `bouwRetourBoekingen` (een bijboeking = afboeking met negatief aantal, reden `overig`,
+│   │   │                   # op een vrije locatie — nooit terug de AGP in, geen accijns). UI:
+│   │   │                   # `admin/facturen/RetourBlad.tsx` (Facturen › Verkoop › detail › Retour of creditnota…)
 │   │   ├── factuurFilter.ts # Filterregels van Facturen: status (`open`/`te_laat`/`betaald`/`credit`/
 │   │   │                   # `alles`, Inkoop ook `te_verwerken` = het postvak), `periodeGeldtVoorStatus`
 │   │   │                   # (niet bij Open/Te laat/Te verwerken), zoeken (`zoekPast`: nummer, relatie,
@@ -669,7 +729,7 @@ BrewAdmin-HA-App/
 │   │   │                   # eronder), bij WhatsApp met het logo (`whatsappLogo.ts`, inline `cid:whatsapp-logo`,
 │   │   │                   # alleen dan meegestuurd) en een groene knop met inkt
 │   │   ├── mollieLink.ts   # Eén Mollie-betaallink per verkoopfactuur (`mollie_link`), hergebruikt door elke volgende mail
-│   │   ├── ubl.ts          # E-factuur in UBL 2.1 / PEPPOL BIS Billing 3.0: cent-exact, multi-tarief TaxSubtotals, kortingen als AllowanceCharge, creditnota als CreditNote-document
+│   │   ├── ubl.ts          # E-factuur in UBL 2.1 / PEPPOL BIS Billing 3.0: cent-exact, multi-tarief TaxSubtotals, kortingen als AllowanceCharge, creditnota als CreditNote-document; de stuksprijs met 2–6 decimalen (`prijsTekst`) zodat aantal × prijs het regelbedrag geeft (R120)
 │   │   ├── csv.ts          # CSV-export: `csvCel`/`csvRij`/`csvTekst` zijn formule-veilig (apostrof vóór = + - @ tab/CR,
 │   │   │                   # een getal blijft een getal) — gebruik ze voor élke CSV-export, nooit eigen quoting;
 │   │   │                   # `inkoopRegelExport` leest de kolommen van een inkoopregel (ook oude boekingen)
@@ -682,6 +742,10 @@ BrewAdmin-HA-App/
 │   │   │                   # regel (`DeelLot`, verdelen, som bewaken), controle per regel (i18n-sleutels),
 │   │   │                   # totalen in centen zoals geboekt, `naarOpslag`/`vanFactuur` (de oude drie lijsten),
 │   │   │                   # `laatsteInkoop` (prijs/eenheid/leverancier van het vorige lot)
+│   │   │                   # Een bedrag dat incl. BTW is ingetypt blijft leidend (`totaal_incl`): de BTW is
+│   │   │                   # het verschil met het netto (`inclBtwBedrag`), opgeslagen als `btw_vast` +
+│   │   │                   # `btw_bedrag` op de factuurregel (`regelBtwBedrag` in inkoopOntvangst.ts) —
+│   │   │                   # reken het BTW-bedrag van zo'n regel nooit opnieuw uit als netto × tarief
 │   │   ├── claudeScan.ts   # Eén aanroep van Claude voor alle scans (factuur, etiket, waterrapport):
 │   │   │                   # gestructureerde uitvoer (`output_config.format`), geen temperature, modelketen
 │   │   │                   # `SCAN_MODELLEN` (terugval alleen als een model niet beschikbaar is) + server-side
@@ -814,7 +878,7 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
   | Pagina | `tab` | `filter` | `id` | `actie` |
   |---|---|---|---|---|
   | `facturen` | `verkoop`/`inkoop` (zonder: Inkoop bij `te_verwerken` of een leverancier) | `open`, `te_laat`, `betaald`, `credit`, `alles`, `te_verwerken`, `klant:<id>`, `leverancier:<naam>` | die factuur in het detail; valt hij buiten de filter, dan gaan status en gedeelde periode naar Alles | `nieuw` (losse factuur / inkoop boeken) |
-  | `bank` | — | `te_koppelen`, `gekoppeld`, `alles` (zonder: Te koppelen als daar iets staat) | — | `importeren` (bestandskiezer) |
+  | `bank` | `kas` (het segment Kas; zonder: de bankrekening) | `te_koppelen`, `gekoppeld`, `alles` (zonder: Te koppelen als daar iets staat) | — | `importeren` (bestandskiezer) |
   | `aangiftes` | `btw`/`accijns` | periodesleutel `2026-Q3`/`2026-M09` (ander periodetype → de periode waar hij in valt) of accijnsmaand `2026-09` (zonder tab = Accijns): die periode open, jaar volgt | — | — |
   | `rapporten` | `wv`, `marge`, `balans`, `openstaand`, `omzet`, `journaal` (oud: `ouderdom`, `omzet_cat`, `transacties`; ook in `filter`) | een dagboek (`alle`, `verkoop`, `inkoop`, `accijns`, `btw`, `memoriaal`, `kapitaal`) zet het journaalfilter (open het journaal met `tab: 'journaal'`) | — | — |
   | `voorraad` | `agp`, `verloop`, `tellingen` | — | — | — |
@@ -955,6 +1019,10 @@ factuur- en etiketscan (schema's binnen de grenzen van gestructureerde
 uitvoer, opschonen, toepassen zonder invoer van de gebruiker te overschrijven),
 het scangeheugen, de totaal- en dubbelecontrole, de foto-omzetting
 (`afbeelding.ts`) en de regel-zoeker in de PDF (`pdfZoek.ts`).
+Het kalibratieregister (`kalibratie.test.ts`): interval per soort, de laatste controle, de stand op de dag
+nauwkeurig (ook over een jaargrens en een schrikkeldag), afgekeurd blijft afgekeurd, afwijking en tolerantie,
+wat er nodig is om een controle vast te leggen, wat aandacht vraagt en een meetmiddel opslaan; de attentiepost in
+`attentie.test.ts`.
 Reinigen (`reinigingsmiddelen.test.ts`): de Ctgb-stand en wat bruikbaar is, dosering,
 concentratie, pH van het naspoelwater, de retourtemperatuur uit de sensorgeschiedenis (gat
 breekt de periode), de stappen (vorige keer, pH van het leidingwater, oordelen, bewijs van
@@ -976,6 +1044,27 @@ en de stand tegen het vastgelegde etiket, wat nog ontbreekt (allergenen,
 brouwerij, verpakking), "overig" is geen etikettekst, ≥ 10 % vol geen THT, tot
 1,2 % vol de ingrediëntenlijst verplicht, nadruk in de ingrediëntenlijst en de
 vinkjes tegen de ingrediënten.
+De kas (`kas.test.ts`): alleen betaalde contante bonnen en de creditnota's daarvan, de volgorde
+(betaalmoment → aanmaakmoment → dag), de stand na de beginstand, na een telling en op een peildatum,
+het kasboek met de stand per regel, wat er niet vastgelegd mag worden (meer dan er in zit, vóór de
+laatste telling, zonder omschrijving), het teken per soort, wat nog weg mag, het kasverschil als
+journaalregel, de kandidaat voor een banktransactie en de boeking die vanuit de bank ontstaat (na de
+telling = gewoon; ervoor = de stand blijft en tekort + correctie = nul). In `journaal.test.ts` en
+`rapporten.test.ts`: een memoriaalregel met kostensoort telt in de W&V en in het kostenfilter van het
+journaal, de kas telt bij de activa; in `bankVoorstel.test.ts`: een factuur gaat voor, één afstorting
+krijgt nooit twee bijschrijvingen.
+Besteld en onderweg (`inkoopBestelling.test.ts`): wat er nog moet komen (ook na een deellevering),
+hetzelfde artikel op id of naam, optellen in de gevraagde eenheid, tekorten met wat er besteld is,
+verpakkingsmateriaal voor wat eraan komt (een batch telt één keer, alleen wat tekortkomt), wat er nodig is
+om een bestelling vast te leggen, en een levering: sluiten, deels binnen, doorlopen naar de volgende regel,
+dezelfde leverancier eerst, een onverenigbare eenheid slaat over, de regels van het inkoopformulier; de
+attentiepost `levering` in `attentie.test.ts`.
+Retour en deelcreditnota (`retour.test.ts`): wat er per regel nog te crediteren valt (ook na een eerdere
+deelcreditnota of een creditnota van de hele factuur), de deelcreditnota naar rato en in stukjes die precies
+optellen tot de regel, een deelcreditnota laat de factuur en de bestelling gefactureerd terwijl het hele bedrag
+hem tenietdoet, een open factuur → hele creditnota + nieuwe factuur (oud − credit + nieuw = wat de klant
+houdt), en terug in de voorraad: de lots van de bestelling, nooit de AGP in, de voorraad op de locatie stijgt,
+wat al terug is kan niet nog eens.
 De administratie (v1.12.89/90) heeft een eigen blok: de periodekeuze
 (`periode.test.ts`), de factuurfilter (`factuurFilter.test.ts`: een vervallen
 factuur van vorig jaar staat onder Te laat terwijl de periode "dit jaar" is, en
@@ -986,7 +1075,7 @@ uit `bank_koppelingen`, aansluiting per afschrift, verwijderen +
 `bank_saldi`), de bankwerklijst en de koppelvoorstellen
 (`bankWerklijst.test.ts`, `bankVoorstel.test.ts`: datumgrens, ambigu, storno,
 één factuur één betaling, deelbetaling in de kiezer), de automatische koppeling
-bij het inlezen (`bankImportKoppeling.test.ts`: dezelfde datumgrens), het uitbetalingsverslag van Mollie (`pspVerslag.test.ts`: bedragen en datums in vijf talen, kolommen uit de kopregel, een streepje is geen minteken, terugstorting tegen betaling, creditnota, in twee keer betaald, kosten per factuur van de PSP), de terugval op Claude (`pspVerslagScan.test.ts`: schema binnen de grenzen en zonder consument, hetzelfde verslag en dezelfde koppeling als de tekstlaag, opschonen, kosten per transactie, bewaren en teruglezen), de factuur bij een bestelling (`orderFactuur.test.ts`: WooCommerce-bedragen cent-exact, betaald = betaald, vooraf factureren alleen als hij betaald is, creditnota precies min de factuur en het journaal valt weg, en de Mollie-uitbetaling die na de factuur vooraf wél uitsplitst) en de kostenverrekening (`pspUitbetaling.test.ts`: vier uitbetalingen dekken de factuur → betaald op de laatste dag, ontkoppelen → weer open, een eigen 'betaald' blijft staan, kostenpost vervalt, nooit meer dan de kosten), de aangiftestappen
+bij het inlezen (`bankImportKoppeling.test.ts`: dezelfde datumgrens), het uitbetalingsverslag van Mollie (`pspVerslag.test.ts`: bedragen en datums in vijf talen, kolommen uit de kopregel, een streepje is geen minteken, terugstorting tegen betaling, creditnota, in twee keer betaald, kosten per factuur van de PSP), de terugval op Claude (`pspVerslagScan.test.ts`: schema binnen de grenzen en zonder consument, hetzelfde verslag en dezelfde koppeling als de tekstlaag, opschonen, kosten per transactie, bewaren en teruglezen), de factuur bij een bestelling (`orderFactuur.test.ts`: WooCommerce-bedragen cent-exact, betaald = betaald, vooraf factureren alleen als hij betaald is, creditnota precies min de factuur en het journaal valt weg, en de Mollie-uitbetaling die na de factuur vooraf wél uitsplitst) en de kostenverrekening (`pspUitbetaling.test.ts`: vier uitbetalingen dekken de factuur → betaald op de laatste dag, ontkoppelen → weer open, een eigen 'betaald' blijft staan, kostenpost vervalt, nooit meer dan de kosten), de BTW van een webshoporder die vóór zijn factuur is aangegeven (`btwWebshopOrder.test.ts`: de factuur telt in de ingediende periode en niet nog eens, niet aangegeven = op de factuurdatum, de vraag bij een indiening zonder orderlijst, het verschil met de herberekening), de aangiftestappen
 (`aangifteStappen.test.ts`: de telling op het segment = die van de badge, in
 kwartaal- én maandmodus; nihil; controlesleutel en migratie; navigatiedoel), de
 kostensoort-herindeling (`kostensoortHerindeling.test.ts`: BTW per periode
@@ -1209,6 +1298,8 @@ Houd de UI consistent door altijd dezelfde patronen te gebruiken:
 | Kleine tekst | Ondergrens `text-xs` (12 px). `text-[11px]` alleen in een badge met eigen achtergrond (`bg-*` + `rounded`); nooit 9 of 10 px |
 | Typeschaal (vier stappen) | Paginatitel `h1` 24 px bold (`text-2xl font-bold`; bij Craftery Jost); sectiekop 15 px semibold (`text-[15px] font-semibold` of `SectionHeader`); tekst `text-sm`/`text-base`; meta `text-xs`. Geen tussenmaten bedenken per pagina |
 | Kerncijfer (bedrag, meting, teller) | `cijfer` (tabulaire cijfers; bij Craftery IBM Plex Mono) — StatCard, kassa, bon, tankkaart, factuurtotaal |
+| Bedrag | `fmt(…)` uit `utils/format.ts`: "€ 1.234,56" met een spatie na het euroteken — overal dezelfde notatie; documenten gebruiken `fmtEuroDoc` |
+| Meer knoppen onder elkaar (een lijst met per rij een handeling) | Alleen de bovenste, dringendste rij krijgt de gevulde knop (`primary`); de rest `secondary` — zie het Administratie-overzicht |
 | Uitgeschakelde knop | `Btn disabled reden={…}`: grijs (geen bleke themakleur) en de reden zichtbaar eronder; een losse `.tbtn:disabled` is ook grijs |
 | Focus | Geen eigen ringkleur: `focus-visible:ring-[var(--t-accent)]` wordt vanzelf de 3:1-tint (`--t-accent-edge`), elementen zonder ring krijgen een omlijning in die kleur |
 | Sectie-label binnen een card | `text-sm font-semibold text-gray-800` — géén `uppercase tracking-wide` |
@@ -1744,6 +1835,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `haccp_waterkwaliteit` | array | Watermonsters tappunt brouwerij |
 | `haccp_ongedierte` | array | Ongediertecontroles en -waarnemingen |
 | `haccp_opleidingen` | array | Opleidings- en instructieregister |
+| `haccp_meetmiddelen` | array | **Kalibratieregister** (1.13.69, `utils/kalibratie.ts`): `{id, naam, soort: thermometer\|ph\|hydrometer\|refractometer\|druk\|weegschaal\|overig, waarvoor?, eenheid?, interval_dagen, tolerantie?, gearchiveerd?, controles: [{datum, referentie?, gemeten?, afwijking?, tolerantie?, oordeel: goed\|bijgesteld\|afgekeurd, opmerking?, door?}]}`. Gedeelde key (wie meet mag hem bijwerken); in de Excel-backup (`HACCPMeetmiddelen`) |
 | `haccp_vrijgaven` | array | **CCP 1** — vrijgave vóór koelen per batch (sinds 1.13.50 aan het eind van Vergisten, `renderCcp1` in BatchFlowPage; nog open in Conditioneren = bovenaan die fase, `volgendeStap` geeft dan eerst `vrijgave`; afvullen blijft geblokkeerd zonder). Vanaf 1.13.49 `methode: 'ff_paar'`: forceertest (`ff_dichtheid_ff`) tegen de laatste tankmeting, en de twee bevroren tankmetingen (`tank_sg_1`/`_op`, `tank_sg_2`/`_op`, `stabiel_uren`, `stabiel_verschil`) met de grenzen van dat moment; alleen `vrijgegeven` wordt nog vastgelegd (`oordeel_voorgesteld` = wat de regel zei, rood alleen met een afwijking). Oudere records (risicoklasse, dagen stabiel, drukproef, smaakoordeel) blijven geldig en leesbaar. Server-side append-only; correctie via een nieuwe registratie met `vervangt_id`. Zonder vrijgegeven registratie kan er niet afgevuld worden |
 | `afvul_sessies` | array | Afvulsessie met lotcode `L<batchnr>` (bijv. `L2431`; een tweede afvulmoment van dezelfde batch `L2431-B2`; sessies van vóór 1.13.49 heten `L2431-B1` en veranderen nooit) en berekende THT; anker voor CCP 2 en CCP 3. `ccp2` = de soort CCP 2 (`lege_flessen`/`sluitcontrole`/`geen`, bevroren bij het starten; ontbreekt = sluitcontrole). De afvuldag (1.13.51): `co2_druk_bar`/`co2_temp_c`/`co2_volumes`/`co2_max`/`co2_bron` (`sensor`/`handmatig`) + `co2_afwijking_id` boven de grens, `sg_afvullen`, `flessenlot`/`kroonkurkenlot`, `klapflessen: {aantal, vernietigd, gereinigd}`. Quarantaine (1.13.52): `houdtest_dagen`, `houdtest_flessen` (twee warm, twee koel; één sessie per batch) en `etiketteren` (`na_vrijgave` = de sessie sluit zonder CCP 3). Bewust **niet** append-only: een sessie wordt afgesloten |
 | `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd |
@@ -1756,10 +1848,10 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `inkoop_facturen` | array | Inkoopfacturen. `betaald_via_alt_id` = betaald vanaf een alt-rekening; `betaald_door_verrekening` = de factuur van een PSP staat op betaald omdat de uitbetalingen hem dekken (`kostenVerrekend` in `bank_koppelingen`); `vorige_stand` = de stand van vóór een afrekening via een alt-rekening (ongedaan maken zet hem terug) |
 | `scan_correcties` | array | Het scangeheugen (`utils/scanGeheugen.ts`): `{tekst, soort, leverancier?, artikelcode?, naam?, kostensoort?, eenheid?}`, de nieuwste 500. Bij elk opslaan van een gescande factuur geleerd (per leverancier + artikelnummer, anders omschrijving); de oude `{tekst, soort}` blijft gelden als algemene correctie. Gaat vóór de indeling van het model |
 | `inkoop_inbox` | array | Facturen per e-mail: de PDF-bijlagen die de server-tick `_inbox_tick` uit het postvak (IMAP) haalde, met `status` `nieuw`/`verwerkt`/`genegeerd`. Item: `{id, ontvangen, mail_datum, van, van_naam, onderwerp, message_id, bijlage: {naam, bestand}, grootte, sha256, status, factuur_id?, afgehandeld?}`. De server voegt alleen nieuwe items toe (bestand `inbox_<sha256[:20]>.pdf` in de bijlagenmap); verwerken, negeren, terugzetten en verwijderen doet de app. Een PDF met een `sha256` die er al in staat (ook genegeerd/verwerkt) komt er nooit nog eens bij. Financiële key: alleen `boekhouding`/`beheer` schrijven. Wel in de Excel-backup |
-| `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id` |
+| `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id`. Een retour (1.13.73, `utils/retour.ts`): een deelcreditnota draagt `deel_credit` en per regel `credit_regel_index` (de plek van de regel op de factuur); een open factuur die wordt gecrediteerd krijgt `betaald_door_creditnota` (status `betaald`), de nieuwe factuur voor de rest `vervangt_factuur_id` |
 | `bestellingen` | array | WooCommerce-bestellingen. `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
 | `bestelling_picks` | array | Pickregels per bestelling |
-| `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP |
+| `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP. Een negatief `aantal` is een bijboeking: een geteld overschot, of bier dat retour kwam (`retour_bestelling_id`/`retour_factuur_id`, reden `overig`, op een vrije locatie — `utils/retour.ts`) |
 | `klanten` | array | Klanten |
 | `gist_metingen` | array | Gistingsmetingen per batch. Automatische metingen (`auto: true`, server-tick `_auto_metingen_tick`) dragen `temp`, sinds 1.13.60 ook `druk` (bar, uit `ha_instellingen.druk_sensors`) en `setpoint` (het verse setpoint van de koeling uit `tank_setpoints`; alleen naast een temperatuur), en naast de lokale `datum`/`tijd` een absoluut `ts` (ISO met offset) — dat gaat in de bewaking voor (`_meting_epoch`/`metingTs`), anders geeft de wintertijdwissel een vals "sensor stil". De server dunt automatische metingen ouder dan 48 u eens per dag uit tot één per batch per uur (`_dun_auto_metingen`); handmatige rijen blijven altijd staan |
 | `ruimteklimaat_status` | object | Of de app de airco voor de tanks aanzette, alleen door de server geschreven (`_ruimteklimaat_tick`): `{laatste_check, entity, naam, eigen, richting, sinds, setpoint, gezien_setpoint, doel_setpoint, pauze_tot, stand, reden, airco_stand, ruimte, tank, laatste_actie, fout}`. `eigen` = de app zette hem aan en hij staat nog zo; alleen dan zet de app hem ook weer uit (ook na het kiezen van een andere airco). Beheer-only, de app leest hem met een gewone GET. Niet in de Excel-backup, niet terug te zetten (regenereert) |
@@ -1777,17 +1869,19 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `water_profielen` | array | Waterprofielen bronwater (gereedschap Waterprofiel): ionen in mg/L uit een gescand waterkwaliteitsrapport of handmatige invoer |
 | `water_doelprofielen` | array | Eigen doelprofielen brouwwater (gereedschap Waterprofiel), naast de ingebouwde stijlprofielen |
 | `kapitaal_boekingen` | array | Kapitaalstortingen / -onttrekkingen |
+| `inkoop_bestellingen` | array | **Besteld en onderweg** (1.13.72, `utils/inkoopBestelling.ts`): één record per besteld artikel — `{id, soort: ingredient\|onderdeel, ingredient_id?, onderdeel_id?, naam, hoeveelheid, eenheid, ontvangen? (deellevering), leverancier?, besteld_op, verwacht_op?, status: open\|ontvangen\|vervallen, afgehandeld_op?, factuur_nummers?, opmerking?, door?}`. Een geboekte inkoop of ontvangst sluit de regel vanzelf (`verwerkOntvangst`, aangeroepen in `boekInkoopVoorraad` van AdministratiePage en in `saveOntvangst` van IngredientenPage); met de hand: *Is binnen*, *Bestelling vervalt*, *Andere datum*. Gedeelde key (wie brouwt bestelt); Excel-sheet `InkoopBestellingen` |
+| `kas_boekingen` | array | **De kas** (1.13.71, `utils/kas.ts`): `{id, op (ISO, het moment van vastleggen: de volgorde t.o.v. een telling), datum, soort: begin\|telling\|afstorting\|opname\|uitgave, bedrag_cent (+ = in de la, − = eruit; bij een telling het verschil), geteld_cent?, verwacht_cent?, omschrijving?, door?, inkoop_factuur_id? (uitgave: de factuur die uit de kas is betaald, krijgt `betaald_uit_kas`), via_bank? (ontstaan bij het koppelen van een banktransactie: ontkoppelen haalt hem weg)}`. Contante verkopen staan hier niet in: die komen uit `verkoop_facturen` (`betaalwijze: 'contant'`, `betaald_op`). Een telling met verschil boekt een memoriaalregel (bron `kas`, kostensoort `Kasverschil`). Alleen een mutatie van ná de laatste telling die niet aan de bank hangt is te verwijderen; een telling corrigeer je met een nieuwe telling. Financieel (`boekhouding`/`beheer`); Excel-sheet `KasBoekingen` |
 | `journaal` | array | Onveranderlijke journaalregels (ERP 2.1): geboekt bij definitief maken van facturen/aangiftes, bedragen in centen, correcties via storno — server-side append-only (422 bij wijzigen/verwijderen van bestaande regels) |
 | `jaarafsluitingen` | array | Jaarafsluitingen (ERP 2.3): snapshot balansposten + eigen vermogen per afgesloten boekjaar; beginbalans voor het EV-verloop op de balans |
 | `bank_saldi` | object | Laatst bekende MT940-eindsaldo per IBAN (ERP 2.3): `{iban, eindsaldo, beginsaldo, datum, afschrift_nr, geimporteerd_op}`, gezet bij bankimport. `datum` = het einde van de periode van het afschrift (`tot`); een ouder afschrift draait een nieuwer saldo niet terug, en na het verwijderen van een afschrift geldt weer het laatst overgebleven afschrift van die rekening (of geen saldo). De balans leest de liquide middelen uit de bewaarde afschriften en valt hierop terug (`liquideMiddelenOp`) |
 | `bank_transacties` | array | Bewaarde banktransacties (v1.12.89): een regel uit `parseMT940` met `{id, afschrift_id, iban, datum, type: C\|D, bedrag, referentie?, tegenpartij?, omschrijving?, storno?}` plus de gekoppeld*-vlaggen (`gekoppeldFactuurId`, `gekoppeldBtwPeriode`, `gekoppeldAccijnsMaand`, …) en de markeringen van de automatische koppeling. **`bank_koppelingen` blijft de bron van waarheid** (sleutel `txKey`): de vlaggen worden bij elke lezing opnieuw gezet (`herstelKoppelingVlaggen` in AdministratiePage) — lees ze uit de context en wijzig een transactie op `id`/`txKey`, nooit op haar plek in de lijst. Hetzelfde bestand twee keer inlezen voegt niets dubbel toe (`bouwBankImport`). Een PSP-uitbetaling kan een `verslag` dragen: het uitbetalingsverslag (PDF in de bijlagenmap) plus kenmerk, totalen en de ingehouden kosten per factuur van de PSP (`utils/pspUitbetaling.ts`, geen klantnamen) — las Claude het, dan ook `bron`, `model` en de regels zonder consument; dat blijft staan als de koppeling verdwijnt. Financieel (`boekhouding`/`beheer`); Excel-sheet `BankTransacties` |
 | `bank_afschriften` | array | Ingelezen MT940-bestanden: `{id, iban, referentie, afschriftNr, beginsaldo, eindsaldo, van, tot, geimporteerd_op, aantal, nieuw, overgeslagen, transactie_ids, vorig_eindsaldo?}`. `transactie_ids` = álle transacties uit het bestand, ook die er al waren (de saldocontrole per afschrift); de aansluiting op het vorige afschrift rekent live (`vorigEindsaldoVoor`; overlap = geen aansluiting). Verwijderen (vijf seconden terugweg, audit `Bankafschrift`) haalt alleen transacties weg die in geen ander afschrift staan, laat `bank_koppelingen` staan — opnieuw inlezen zet de koppelingen terug — en zet `bank_saldi` terug (`bankSaldiNaVerwijderen`). Financieel; Excel-sheet `BankAfschriften` |
-| `btw_aangiftes` | array | Twee soorten record in één key. **Indiening:** `{id, periodeKey, ingediend_datum, bedrag, ingediend_door?}` — een record mét `periodeKey` betekent "ingediend" (`geslotenPeriodeSets` in `utils/btw.ts`); `bedrag` in hele euro's, negatief = teruggave; terugzetten = het record weg + storno in het journaal. **Controle:** `{periode, status, berekend_datum, berekend_door, reviewer, controle_status, controle_datum, controle_door, bevindingen, zelfde_persoon_akkoord?}` met `periode` = de periodesleutel (`2026-Q3`, `2026-M09`) en nooit een `periodeKey`; een oud record onder `<jaar>-<maandnaam in de schermtaal>` wordt bij de volgende schrijfactie omgezet (`btwControleRecord`/`metBtwControle`). Wie berekende, controleerde en indiende is de ingelogde gebruiker (`whoami`); de controleur kies je uit `gebruikers_rollen` (zonder gebruikers: vrije naam) — nooit een vaste naam. Controleur = berekenaar/indiener mag alleen met "toch akkoord" + bevindingen. Financieel |
+| `btw_aangiftes` | array | Twee soorten record in één key. **Indiening:** `{id, periodeKey, ingediend_datum, bedrag, ingediend_door?, wc_order_ids?}` (`wc_order_ids` = de webshoporders zonder factuur die in het bedrag zaten, sinds 1.13.64; ontbreekt = onbekend) — een record mét `periodeKey` betekent "ingediend" (`geslotenPeriodeSets` in `utils/btw.ts`); `bedrag` in hele euro's, negatief = teruggave; terugzetten = het record weg + storno in het journaal. **Controle:** `{periode, status, berekend_datum, berekend_door, reviewer, controle_status, controle_datum, controle_door, bevindingen, zelfde_persoon_akkoord?}` met `periode` = de periodesleutel (`2026-Q3`, `2026-M09`) en nooit een `periodeKey`; een oud record onder `<jaar>-<maandnaam in de schermtaal>` wordt bij de volgende schrijfactie omgezet (`btwControleRecord`/`metBtwControle`). Wie berekende, controleerde en indiende is de ingelogde gebruiker (`whoami`); de controleur kies je uit `gebruikers_rollen` (zonder gebruikers: vrije naam) — nooit een vaste naam. Controleur = berekenaar/indiener mag alleen met "toch akkoord" + bevindingen. Financieel |
 | `accijns_aangiftes` | array | Eén record per maand: `{maand: 'JJJJ-MM', status: open\|berekend\|ingediend\|betaald, berekend_datum, berekend_door, reviewer, controle_status, controle_datum, controle_door, bevindingen, zelfde_persoon_akkoord?, ingediend_datum, ingediend_door, bedrag, betaald_datum}`. "Vraag controle aan" zet `berekend`; indienen kan pas na akkoord en legt het maandtotaal vast als `bedrag` (euro's) — dat maakt het matchen van de bankbetaling mogelijk. € 0 ingediend = nihil (afgerond, geen betaling). Betaald via een bankkoppeling (`{soort:'accijns', maandKey}`, transactiedatum) of met de hand met een gekozen datum. Financieel |
 | `btw_tarieven` | array | Actieve BTW-tarieven (bijv. `[0, 9, 21]`) |
 | `ing_types` | array | Ingrediënttypen |
 | `accijns_instellingen` | object | Accijnstarieven |
-| `btw_instellingen` | object | BTW-aangifte-instellingen: `periode` + `standaard_btw` (voorgesteld tarief bij nieuwe artikelen/verkoopregels, default 21% via `standaardBtwPct` in `utils/btw.ts`) |
+| `btw_instellingen` | object | BTW-aangifte-instellingen: `periode` + `standaard_btw` (voorgesteld tarief bij nieuwe artikelen/verkoopregels, default 21% via `standaardBtwPct` in `utils/btw.ts`) + `aangifte_alleen` (alleen een echte `true` telt: geen tweede persoon, de controlestap van BTW en accijns vervalt — `aangifteAlleen` in `utils/aangifteStappen.ts`) |
 | `ing_type_btw` | object | Standaard BTW% per ingrediënttype |
 | `brewery_details` | object | Brouwerijnaam, adres, land (ISO-2), BTW-nr., KvK, PEPPOL-ID/-schema (e-factuur), website (klikbaar logo in mail), `mail_stijl` (`{stijl: thema\|standaard\|craftery, lettertypen_url}` — de opmaak van de klantmails, `utils/mailTemplate.ts`), `mail_uitnodiging` (`{kop, tekst, knop, url}` — "Wist je dat?" met knop in de voet van elke klantmail, `utils/mailUitnodiging.ts`), `factuur_velden` (zichtbaarheid), `factuur_template` (`{html, css}` — eigen factuurlayout, leeg = de ingebouwde standaard uit `utils/factuurTemplate.ts`) en `pakbon_template` (`{html, css}` — eigen pakbonlayout, ook in de picklijst; leeg = de standaard uit `utils/pakbonTemplate.ts`) |
 | `mail_templates` | object | Aangepaste mail-templates per kind (`pakbon`, `factuur`, `factuur_betaald`, `bestelling`, `verzending`, `afhaal_herinnering`, `afhaal_gemist`, `annulering`, en de mail na een webshopbestelling `na_smaak`) met `subject`/`body`; leeg = i18n-default. `auto: true` = automatisch versturen bij de handeling van die mail, `auto_sinds` = wanneer dat aan ging (`zetMailAuto`/`autoMailReden` in `utils/orderMail.ts`; de "al betaald"-factuurmail volgt `factuur`). `annulering` kent `{creditregel}` (de factuur en de creditnota, leeg zonder factuur). `bestelling` kent `{levering}` (afhaal-/bezorgtekst incl. de link naar de afhaalpagina van de klant), `verzending` is de verzendbevestiging met `{trackregel}`/`{track}`, `afhaal_gemist` de mail voor een afhaalklant die niet kwam (`{afhaalmoment}` + `{afhaalregel}` met dezelfde link om een nieuw moment te kiezen; knop verschijnt via `afhaalmomentVerstreken`), `afhaal_herinnering` die voor een afhaalklant die nog geen moment koos (`{afhaalregel}`, `{dagen}`, `{besteldatum}`; knop via `wachtOpAfhaalmoment`; `dagen` = op welke dagen na het bestellen een herinnering gaat, tot drie (lijst, 1–60; een losse waarde = één; standaard 3) — ook de drempel van de attentiepost; `annuleren_na` = de afhaaltermijn in dagen (leeg = geen): daarna attentiepost "annuleren", geen herinnering meer; `{annuleerregel}` noemt de termijn per herinnering (de eerste niet, een volgende vriendelijk "we houden je bestelling vast tot en met …", de laatste met het annuleren), `{vasthoudtot}` = de laatste dag voluit, `{dagen_over}`; met `auto` gaan de herinneringen vanzelf bij de webshopimport) — zie `utils/levering.ts`. Eigen teksten van een brouwerij staan hier, nooit als standaardtekst in de code |
@@ -1821,7 +1915,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **Export:** `doExport()` in `App.tsx` → `excelExport(data)` → downloadt `brewadmin_backup_YYYY-MM-DD.xlsx`
 - **Import:** `doImport(e)` in `App.tsx` → `excelImport(file, cb, onError)` → stelt alle state in
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
-- **Bestandsstructuur:** 82 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
+- **Bestandsstructuur:** 88 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf
@@ -1838,6 +1932,7 @@ Wanneer je een nieuwe `useStore`-sleutel toevoegt, voeg deze dan ook toe aan `ex
 
 - **Facturen tellen op hun effectieve periode** (`inBtwPeriode`/`inBtwJaar` in `utils/btw.ts`), inkoop én verkoop: een factuur met een datum in een al ingediende of betaalde periode krijgt bij aanmaken `btw_periode` (rollover) en telt in de lopende aangifte. WooCommerce-orders blijven op betaaldatum.
 - **Eén bron per verkoop:** een opgehaalde WooCommerce-order telt alleen mee zolang er in de app geen verkoopfactuur voor bestaat (`wcOrdersNogNietGefactureerd`); een gefactureerde webshoporder (afgerond, of vooraf gefactureerd zodra hij betaald was) telt via zijn factuur.
+- **Aangegeven vóór de factuur (1.13.64):** de indiening legt vast welke webshoporders in het bedrag zaten (`wc_order_ids` op het record; leeg = geen). Krijgt zo'n order later zijn factuur, dan krijgt die de ingediende periode als `btw_periode` (`btwPeriodeVoorOrderFactuur` in `utils/btw.ts`, meegegeven aan `bouwOrderFactuur` op alle drie de plekken waar een orderfactuur ontstaat) — hij telt daar en niet nog eens op zijn eigen datum. Een order die in geen indiening zat telt op zijn factuurdatum. Een creditnota neemt de periode niet over (die telt in de lopende periode). Voor indieningen zonder lijst (van vóór 1.13.64) vraagt het detail van de open periode per factuur of de order toen is aangegeven (`mogelijkDubbelAangegeven`, `aangiftes/MogelijkDubbel.tsx`: *Al aangegeven in …* = `btw_periode` + storno/herboeking, *Telt in deze periode* = `btw_periode_beoordeeld`). Bij een ingediende periode meldt het detail een herberekening die meer dan € 1 afwijkt (`ingediendVerschilCent`), alleen als de webshoporders van toen bekend zijn (opgehaald, of allemaal gefactureerd)
 - **Handmatige inkooptotalen** worden een correctieregel (`inkoopRegelsMetCorrectie` in `utils/centen.ts`), zodat journaal, W&V, rubriek 5b en de periodekaart dezelfde voorbelasting tellen.
 - **Periode-lock en kostensoort:** een factuur in een ingediende of betaalde periode is niet meer te bewerken of te verwijderen (`magFactuurMuteren`). De kostensoort van een inkoopregel wél (`utils/kostensoortHerindeling.ts`, knop *Kostensoort wijzigen* in het inkoopdetail): die zegt alleen waar de kosten in de W&V staan. De herindeling boekt storno + herboeking in de geboekte periode en weigert (`null`) als dat per datum, periode, tarief en soort een ander bedrag zou geven — verruim deze uitzondering nooit naar bedragen, datum, tarief of leverancier.
 
@@ -1864,6 +1959,18 @@ bestaan niet meer. BTW indienen zonder controle kan nog (bevestiging in de knop,
 "Indienen zonder controle"), behalve in een periode die al betaald is; accijns
 indienen blijft geblokkeerd tot het akkoord.
 
+**Wie de aangiftes alleen doet** (`btw_instellingen.aangifte_alleen`, vinkje in
+Instellingen bij de BTW-periode; 1.13.66): geen aparte controlestap. De rij
+blijft in stap Berekend maar zijn handeling is `indienen` (`bron.alleen` in
+`btwRij`/`accijnsRijen`), het controleblok verschijnt pas als er iets vastligt,
+en het indienen legt de eigen controle vast (`eigenControleVelden`:
+`controle_status: 'akkoord'`, `eigen_controle: true`, `zelfde_persoon_akkoord`,
+wie en wanneer). Op het dashboard (`beslissingen({aangifteAlleen})`) heet de
+rij "Nakijken en indienen" met de knop Indienen; het aantal rijen verandert
+niet. Zonder het vinkje is alles zoals hierboven — maak de stand nooit de
+standaard en leid hem niet af uit het aantal gebruikers (een controleur kan
+ook iemand buiten de app zijn).
+
 ### `bankKoppelingen` — koppelingtypen
 
 Het `bankKoppelingen` object (sleutel: `txKey(tx)`, de enige definitie staat in `utils/bank.ts`) kent deze soorten koppelingen:
@@ -1884,6 +1991,12 @@ Het `bankKoppelingen` object (sleutel: `txKey(tx)`, de enige definitie staat in 
 
 // Kapitaalstorting/-onttrekking (factuurId = id van de kapitaalboeking)
 { soort: 'kapitaal', factuurId: number }
+
+// Kas: een bijschrijving ↔ een afstorting uit de kas, een afschrijving ↔ een
+// opname voor de kas (kasId = id in kas_boekingen, utils/kas.ts). Een boeking
+// die bij het koppelen ontstond (`via_bank`) verdwijnt bij ontkoppelen, met
+// een tegenboeking van zijn correctie op het kasverschil
+{ soort: 'kas', kasId: number }
 
 // Aflossing aan een alternatieve rekening (telt in schuldPerAltRekening)
 { soort: 'aflossing', altRekeningId: number, bedrag: number }
@@ -2000,6 +2113,27 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - Request body size: 10 MB general, 20 MB for Claude proxy
 - File upload: only `pdf`, `png`, `jpg`, `jpeg`, `gif`, `webp` allowed
 - Key validation: `^[a-zA-Z0-9_]+$` — prevents path traversal
+- Gereserveerde keynamen (`_GERESERVEERDE_KEYS`: `brewadmin_sessies`, `options`) zijn op geen enkele weg
+  een data-key. Wat er onder de sessienaam in de database staat wordt bij het opstarten verwijderd en nooit
+  als sessie hersteld — anders zet een rol met schrijfrecht een sessie voor een beheerder klaar
+- De schrijfroutes (`/api/data`, `/api/commit`, `/api/delta`) nemen alleen `Content-Type: application/json`
+  aan (415). De app stuurt dat altijd; een verzoek dat via een verlegd adres of een formulier op een andere
+  site binnenkomt niet. Niet verruimen
+- Record-id's vergelijken via `_record_id_tekst` (`1`, `1.0` en `1e0` zijn dezelfde id, zoals in de
+  browser) — in `_schrijf_key`, de delta en de append-only-controle
+- Tekst van buiten nooit ongemeten door een regex: `MAIL_EMAIL_RE` heeft een lengtegrens (254) vóór de
+  vorm-toets, want die loopt kwadratisch terug en houdt de GIL vast
+- `BrouwerijHandler.timeout` (120 s per lees-/schrijfactie op de verbinding) niet weghalen: zonder limiet
+  houdt elke stille verbinding een thread vast
+- `/api/app_icoon` serveert het logo met `Content-Security-Policy: … sandbox` (een SVG kan script bevatten)
+- Proxy-subpaden (`_valid_wc_path`, `_valid_bf_path`) gaan langs `_pad_blijft_binnen_route`: geen `.`/`..`-deel,
+  ook niet als `%2e`, geen backslash, geen pad dat met `/` begint — anders verlaat het verzoek de route van de
+  koppeling (spiegel van `proxyPadVeilig` in `utils/apiPad.ts`). Een nieuwe proxy krijgt dezelfde toets
+- Uitgaande verzoeken lopen via `_VeiligeRedirect` (geïnstalleerd als standaard-opener): bij een doorverwijzing
+  naar een andere host gaan `Authorization`, `X-Api-Key` en `Cookie` niet mee. Nooit een eigen opener bouwen
+  die dat omzeilt
+- Uploads worden exclusief aangemaakt (`open(…, 'xb')`): een bijlage overschrijft nooit een andere, ook niet bij
+  twee gelijktijdige uploads. `BIJLAGE_EXTENSIES` (apiPad.ts) = `_ALLOWED_EXTENSIONS`, pytest bewaakt dat
 - SQLite-opslag (ERP 4.1): `/data/brewadmin.db` in WAL-mode met
   `synchronous=FULL`; schrijvers serialiseren onder `_data_lock`, de
   database en WAL/SHM-sidecars staan op 0600 (credentials zitten erin) —
@@ -2177,7 +2311,9 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - **Periodiek ophalen** (`woocommerce_creds.importInterval`, minuten, default 15,
   0 = uit): App.tsx importeert elke N minuten zelf (`autoImportWc`, dezelfde
   `importeerWcOrders` als de knop) zolang een tabblad open staat en de rol mag
-  schrijven; een lease in `wc_import_status` houdt tabbladen uit elkaar, en
+  schrijven; een lease in `wc_import_status` houdt tabbladen uit elkaar — hij
+  blijft staan tot de automatische mails van die ronde verstuurd en gestempeld
+  zijn (`naImportMails` geeft hem vrij, `leaseVerlengen` houdt hem vast) —, en
   `verwijderDubbeleWcOrders` ruimt een onaangeroerde dubbel (status `nieuw`,
   geen picks, geen factuur) op als twee tabbladen toch tegelijk waren. De
   server-thread `_wc_orders_loop` kijkt in hetzelfde ritme of er webshoporders

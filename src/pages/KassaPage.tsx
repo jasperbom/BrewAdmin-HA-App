@@ -594,13 +594,14 @@ const KassaPage: React.FC<KassaPageProps> = ({
     }))
 
     // 4. Uitleveringen uit vrije voorraad (de verkoop zelf, geen accijns)
-    const {uitleveringen: nieuweUitleveringen, pickResult, tekort} = bouwVerkoopUitleveringen(
+    const {uitleveringen: nieuweUitleveringen, pickResult, tekort, nietVrij} = bouwVerkoopUitleveringen(
       picks,
       {type_uitlevering: 'binnenland', bestemming_naam: klantNaam, bestemming_land: 'NL'},
       {afvullingen: av || [], batches: bat || [], locaties: locaties || [], uit: uit || [],
         verplaatsingen: verplaatsingen || [], afboekingen: afboekingen || [], datum: vandaag},
       newId(uit || []),
     )
+    if (nietVrij.length) { setAfrekenFout(t('err_verkoop_niet_vrij')); return }
     if (tekort > 0) { setAfrekenFout(t('err_verkoop_vrij_tekort')); return }
     const picksMetIds = picks.map((p: any) => {
       const res = pickResult[p.id]
@@ -707,7 +708,9 @@ const KassaPage: React.FC<KassaPageProps> = ({
       status: betaalwijze === 'rekening' ? 'open' : 'betaald',
       definitief: true,
       betaalwijze,
-      ...(betaalwijze !== 'rekening' ? {betaald_datum: vandaag} : {}),
+      // `betaald_op`: het moment op de seconde — de kas (utils/kas.ts) weet zo of
+      // een contante bon vóór of na een telling van dezelfde dag viel.
+      ...(betaalwijze !== 'rekening' ? {betaald_datum: vandaag, betaald_op: new Date().toISOString()} : {}),
     }
     bestelling.factuur_id = factuur.id
 

@@ -104,7 +104,7 @@ function AdministratieDashboard({
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-3">
           <SectionHeader title={t('besl_titel')} info={rijen.length} rounded="top" />
           <ul className="divide-y divide-gray-100">
-            {rijen.map(b => (
+            {rijen.map((b, i) => (
               <li key={b.id} data-beslissing={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 min-h-[44px]">
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${URGENTIE_CHIP[b.urgentie]}`}>
                   {t(urgentieSleutel(b.urgentie))}
@@ -119,7 +119,9 @@ function AdministratieDashboard({
                   {b.bedragCent !== undefined && (
                     <span className="text-sm font-medium text-gray-700 cijfer">{fmt(centNaarEuro(b.bedragCent))}</span>
                   )}
-                  <Btn s="sm" onClick={() => gaNaarDoel(b.doel)}>{t(b.actieSleutel)}</Btn>
+                  {/* Alleen de bovenste rij (het dringendst) krijgt de volle kleur:
+                      zeven dezelfde gevulde knoppen onder elkaar wijzen niets aan. */}
+                  <Btn s="sm" v={i === 0 ? 'primary' : 'secondary'} onClick={() => gaNaarDoel(b.doel)}>{t(b.actieSleutel)}</Btn>
                 </div>
               </li>
             ))}

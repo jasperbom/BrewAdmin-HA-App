@@ -38,6 +38,13 @@ interface BatchesAgendaProps {
   planningInst?: { conditioneren_dagen?: number | string | null } | null
   auditLog?: any[]
   setAuditLog?: (fn: (prev: any[]) => any[]) => void
+  /** Besteld en onderweg + wat de batches die eraan komen aan verpakking vragen (de bestellijst). */
+  inkoopBestellingen?: any[]
+  setInkoopBestellingen?: (fn: (prev: any[]) => any[]) => void
+  afvulVerwachtingen?: any[]
+  onderdelen?: any[]
+  verpakkingen?: any[]
+  gebruiker?: string
   /** Een balk of regel opent de batch. */
   onOpen: (b: any) => void
   /** Telefoon: een lijst per tank in plaats van de tijdlijn (en geen slepen). */
@@ -74,6 +81,7 @@ const RIJ_PAD = 6
  */
 function BatchesAgenda({
   bat, setBat, bi, recepten, ing, lots, producten = [], tanks = [], planningInst, auditLog = [], setAuditLog,
+  inkoopBestellingen = [], setInkoopBestellingen, afvulVerwachtingen = [], onderdelen = [], verpakkingen = [], gebruiker = '',
   onOpen, lijst, vandaag,
 }: BatchesAgendaProps) {
   const conditionerenDagen = Math.max(0, Number(planningInst?.conditioneren_dagen ?? 14) || 0)
@@ -419,7 +427,7 @@ function BatchesAgenda({
                   )
                 })}
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
-                  <Btn onClick={() => setShowBestellijst(true)} disabled={tekorten.length === 0}>{t('plan_bestellijst_openen')}</Btn>
+                  <Btn onClick={() => setShowBestellijst(true)}>{t('plan_bestellijst_openen')}</Btn>
                   {tekorten.length === 0 && <span className="text-sm text-green-700">{t('plan_geen_tekorten')}</span>}
                 </div>
               </div>
@@ -429,7 +437,9 @@ function BatchesAgenda({
       </div>
 
       {showBestellijst && (
-        <BestellijstModal shortages={vergelijking} lots={lots} onClose={() => setShowBestellijst(false)} />
+        <BestellijstModal shortages={vergelijking} lots={lots} onderdelen={onderdelen} verpakkingen={verpakkingen}
+          afvulVerwachtingen={afvulVerwachtingen} inkoopBestellingen={inkoopBestellingen} setInkoopBestellingen={setInkoopBestellingen}
+          gebruiker={gebruiker} auditLog={auditLog} setAuditLog={setAuditLog} onClose={() => setShowBestellijst(false)} />
       )}
     </div>
   )

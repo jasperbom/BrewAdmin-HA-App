@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bouwUbl, controleerUbl, groepeerPerTarief, peppolSchemaVoor, verwerkUblRegels, type UblPartij } from '../ubl'
+import { bouwUbl, controleerUbl, groepeerPerTarief, peppolSchemaVoor, verwerkUblRegels, type UblPartij, prijsTekst } from '../ubl'
 
 const verkoper: UblPartij = {
   naam: 'Brouwerij De Test',
@@ -121,6 +121,50 @@ describe('bouwUbl — factuur', () => {
 
   it('stelt een veilige bestandsnaam voor', () => {
     expect(bestandsnaam).toBe('Factuur-2026-0042.xml')
+  })
+})
+
+describe('bouwUbl — aantal × prijs = regelbedrag (PEPPOL-EN16931-R120)', () => {
+  const partijV = { naam: 'Brouwerij', land: 'NL', btw_nummer: 'NL123456789B01', stad: 'X' }
+  const partijK = { naam: 'Klant', land: 'NL', stad: 'Y' }
+  const regelUit = (regel: any) => {
+    const u = bouwUbl({ id: 1, factuurnummer: 'F2026-0001', datum: '2026-03-01', status: 'open', regels: [regel] }, partijV, partijK)
+    const q = Number(/<cbc:InvoicedQuantity[^>]*>([^<]+)</.exec(u.xml)![1])
+    const p = /<cbc:PriceAmount[^>]*>([^<]+)</.exec(u.xml)![1]
+    const l = Number(/<cac:InvoiceLine>.*?<cbc:LineExtensionAmount[^>]*>([^<]+)</.exec(u.xml)![1])
+    return { q, p, l, verschil: Math.abs(Math.round(q * Number(p) * 100) - Math.round(l * 100)) }
+  }
+
+  it('een gewone prijs blijft op twee decimalen', () => {
+    const r = regelUit({ omschrijving: 'Blond', hoeveelheid: 24, prijs_per_stuk: 1.65, btw_pct: 21, netto: 39.6, btw_bedrag: 8.32 })
+    expect(r.p).toBe('1.65')
+    expect(r.verschil).toBe(0)
+  })
+
+  it('een prijs die uit een bedrag incl. BTW is teruggerekend komt onafgerond in de XML', () => {
+    // 24 × € 1,65 = € 39,60, maar de regel is € 39,67: 7 cent verschil, afgekeurd door de validator.
+    const r = regelUit({ omschrijving: 'Blond 33cl', hoeveelheid: 24, prijs_per_stuk: 1.6529, btw_pct: 21, netto: 39.67, btw_bedrag: 8.33 })
+    expect(r.p).toBe('1.6529')
+    expect(r.l).toBe(39.67)
+    expect(r.verschil).toBeLessThanOrEqual(1)
+  })
+
+  it('klopt de opgeslagen prijs niet met het regelbedrag, dan regelbedrag ÷ aantal', () => {
+    // WooCommerce-regel met een coupon: de stuksprijs is de catalogusprijs, het bedrag is lager.
+    const r = regelUit({ omschrijving: 'Tripel', hoeveelheid: 7, prijs_per_stuk: 2.5, btw_pct: 21, netto: 15.01, btw_bedrag: 3.15 })
+    expect(r.p).toBe('2.144286')
+    expect(r.verschil).toBeLessThanOrEqual(1)
+    // Zonder opgeslagen prijs idem.
+    expect(regelUit({ omschrijving: 'Tripel', hoeveelheid: 3, btw_pct: 21, netto: 10, btw_bedrag: 2.1 }).verschil).toBeLessThanOrEqual(1)
+  })
+
+  it('prijsTekst: twee tot zes decimalen, zonder overbodige nullen, nooit negatief', () => {
+    expect(prijsTekst(1.65)).toBe('1.65')
+    expect(prijsTekst(2)).toBe('2.00')
+    expect(prijsTekst(1.6529)).toBe('1.6529')
+    expect(prijsTekst(0.1234567)).toBe('0.123457')
+    expect(prijsTekst(-3.5)).toBe('3.50')
+    expect(prijsTekst(NaN)).toBe('0.00')
   })
 })
 

@@ -86,6 +86,26 @@ describe('beslissingen', () => {
     expect(rijen[0].doel).toEqual({ pagina: 'facturen', tab: 'inkoop', filter: 'te_laat', id: 3 })
   })
 
+  it('wie de aangiftes alleen doet krijgt geen rij "wacht op een tweede paar ogen"', () => {
+    const bron = leegBron()
+    bron.accijns = [{ id: 1, datum: '2026-04-14', totaal_accijns: 42 }]
+    bron.verkoopFacturen = [{ id: 9, datum: '2026-02-10', status: 'betaald', bruto: 121, btw: 21, netto: 100 }]
+    const gewoon = beslissingen(bron)
+    const alleen = beslissingen({ ...bron, aangifteAlleen: true })
+    // Even veel rijen (de aangiftes moeten nog steeds ingediend worden), andere handeling.
+    expect(alleen.map(r => r.id)).toEqual(gewoon.map(r => r.id))
+    const acc = alleen.find(r => r.id === 'accijns:2026-04')!
+    expect(acc).toMatchObject({
+      urgentie: 'deadline', sleutel: 'besl_accijns_indienen', contextSleutel: 'besl_alleen_indienen_ctx', actieSleutel: 'besl_actie_indienen',
+    })
+    expect(gewoon.find(r => r.id === 'accijns:2026-04')!.contextSleutel).toBe('besl_accijns_controle_ctx')
+    for (const r of alleen.filter(x => x.soort === 'btw')) expect(r.actieSleutel).toBe('besl_actie_indienen')
+    expect(alleen.some(r => r.soort === 'btw')).toBe(true)
+    // Een echt akkoord houdt zijn eigen tekst.
+    const met = beslissingen({ ...bron, aangifteAlleen: true, accijnsAangiftes: [{ maand: '2026-04', status: 'berekend', controle_status: 'akkoord' }] })
+    expect(met.find(r => r.id === 'accijns:2026-04')!.contextSleutel).toBe('besl_accijns_indienen_ctx')
+  })
+
   it('vraagt eerst om controle en pas na akkoord om indienen van de accijnsaangifte', () => {
     const bron = leegBron()
     // April: uiterlijk 31 mei, dus op 10 mei nog op tijd.

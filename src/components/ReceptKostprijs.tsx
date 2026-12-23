@@ -45,9 +45,9 @@ const SOORT_LABEL: Record<string, string> = {
 }
 
 // Kleine bedragen (een fles, een liter) hebben die derde decimaal nodig, een
-// fust van €13,98 niet.
+// fust van € 13,98 niet.
 const eur3 = (v: number): string =>
-  '€' + Number(v).toLocaleString('nl-NL',
+  '€ ' + Number(v).toLocaleString('nl-NL',
     {minimumFractionDigits: 2, maximumFractionDigits: Math.abs(Number(v)) >= 10 ? 2 : 3})
 
 const ReceptKostprijs: React.FC<ReceptKostprijsProps> = ({

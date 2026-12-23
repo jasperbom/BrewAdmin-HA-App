@@ -4,6 +4,309 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.73] — 2026-12-02
+
+### Retour en deelcreditnota
+
+- Facturen › Verkoop › een factuur › *Retour of creditnota…*. Een creditnota
+  kon alleen ontstaan door een hele bestelling te annuleren; kwam er één krat
+  terug of waren er twee flessen gebroken, dan viel er niets te boeken.
+- Je kiest per regel hoeveel je crediteert. De bedragen gaan naar rato en op de
+  cent: crediteer je een regel in stukjes, dan tellen de creditnota's samen
+  precies op tot die regel, en verder dan gefactureerd kan niet.
+- Een **betaalde** factuur krijgt een creditnota voor precies die regels; het
+  geld betaal je terug. Bij een contante kassabon gaat het vanzelf van de kas
+  af.
+- Een factuur die nog **open** staat wordt helemaal gecrediteerd en de klant
+  krijgt een nieuwe factuur voor wat overblijft. Zo klopt het bedrag dat nog
+  betaald moet worden overal: in de herinnering, bij het koppelen van de
+  betaling en bij de debiteuren op de balans. De bestelling wijst daarna naar
+  de nieuwe factuur.
+- *Wat gaat terug in de voorraad?* Per lot dat op de bestelling is geleverd
+  vul je in hoeveel je weer kunt verkopen; dat komt terug op de vrije locatie
+  waar het vandaan kwam (niet in de AGP: de accijns is al betaald). Wat
+  gebroken of weg is laat je op nul.
+- Een deelcreditnota laat de factuur bestaan: de bestelling blijft
+  gefactureerd, en annuleren maakt daarna nog een creditnota voor de rest. Pas
+  als de creditnota's samen het hele bedrag dekken geldt de factuur als
+  gecrediteerd.
+
+---
+
+## [1.13.72] — 2026-12-02
+
+### Besteld en onderweg
+
+- De bestellijst (Batches › Agenda) had een vinkje "besteld" dat verdween
+  zodra je het venster sloot: een week later stond dezelfde mout weer als
+  tekort in beeld, besteld of niet. *Besteld…* legt nu vast hoeveel, bij wie
+  (de leverancier van de vorige keer staat er al) en wanneer het komt.
+- Wat besteld is telt mee: de regel zegt hoeveel er onderweg is, wanneer het
+  verwacht wordt en hoeveel er daarna nog te bestellen valt. Is het hele
+  tekort besteld, dan staat er *Besteld*.
+- Boek je de inkoopfactuur of de ontvangst, dan sluit de bestelling vanzelf.
+  Komt er minder binnen dan besteld, dan blijft de rest open staan ("10 kg al
+  binnen"); een levering van dezelfde leverancier gaat voor de oudste
+  bestelling.
+- **Verpakkingsmateriaal** staat op dezelfde lijst: wat de batches die nog
+  afgevuld worden aan flessen, kroonkurken, etiketten en dozen vragen (geschat
+  uit de liters en de verpakkingen van dat bier), tegen wat er ligt.
+- *Besteld en onderweg* staat ook bovenaan Ingrediënten. Per regel: een andere
+  datum, afsluiten als binnen, of de bestelling laten vervallen.
+- Een levering die over zijn datum is, staat bij *Vraagt om aandacht* in
+  Productie.
+- In de Excel-backup: blad `InkoopBestellingen`.
+
+---
+
+## [1.13.71] — 2026-12-02
+
+### De kas: contant geld op de balans
+
+- Administratie › Bank heeft een segment **Kas**. Een contante verkoop in de
+  kassa werd een betaalde factuur, en daarna wist de administratie niet meer
+  waar het geld was: het lag in de la maar stond op geen enkele balanspost, en
+  het eigen vermogen viel precies zoveel te laag uit.
+- *Kas in gebruik nemen*: tel één keer wat er in de la ligt. Vanaf dat moment
+  telt elke contante kassabon mee (een creditnota van zo'n bon gaat er weer af)
+  en zie je wat er in de la hoort te liggen. Wie geen kas bijhoudt merkt niets.
+- *Kas tellen* aan het eind van de dag: je vult in wat je telde, de app zegt
+  wat hij verwachtte en hoeveel het scheelt. Het verschil wordt geboekt als
+  kasverschil en staat in de W&V onder de overige kosten; wat er geteld is, is
+  daarna de stand.
+- *Afstorten*, *Wisselgeld opnemen* en *Uit de kas betaald* (met de
+  inkoopfactuur van de bon erbij: die staat daarna op betaald). Meer afstorten
+  dan er in de kas zit kan niet.
+- Bank: een bijschrijving van hetzelfde bedrag als een afstorting krijgt het
+  voorstel *Afstorting uit de kas* en is met één klik gekoppeld; een factuur
+  die past gaat altijd voor. Stond de storting nog niet in de kas, dan kies je
+  *Boeken als… › Afstorting uit de kas* en ontstaat hij op de dag van de
+  transactie. Was de kas daarna al geteld, dan verandert de stand niet en wordt
+  het kasverschil van toen met dat bedrag gecorrigeerd: een vergeten afstorting
+  blijft zo geen kostenpost.
+- De balans heeft een regel *Kas (contant)*, ook op een peildatum in het
+  verleden, en de jaarafsluiting legt hem vast.
+- Het kasboek toont elke boeking en de contante verkopen per dag, met de stand
+  na elke regel. Een telling legt vast wat ervoor lag; alleen een boeking van
+  daarna die niet aan de bank hangt kan nog weg.
+- In de Excel-backup: blad `KasBoekingen`.
+
+---
+
+## [1.13.70] — 2026-12-02
+
+### Rest van de veiligheidsronde: proxies, uploads en automatische mails
+
+- De doorgang naar WooCommerce en Brewfather nam een pad met `..` aan (ook als
+  `%2e%2e`). Daarmee kon een verzoek de route verlaten: `orders/../../../wp/v2/…`
+  kwam uit bij een andere REST-route van de winkel, met de sleutel van de
+  koppeling — lezen voor elke rol, schrijven voor elke schrijvende rol. De
+  server weigert zo'n pad nu zelf (de app deed dat sinds 1.13.63 al).
+- Verwees een winkel of dienst door naar een ander adres, dan stuurde de
+  server de inloggegevens van de koppeling mee naar dat adres. Bij een
+  doorverwijzing naar een andere host gaan ze er nu af.
+- Twee uploads met dezelfde naam op hetzelfde moment konden elkaar
+  overschrijven, terwijl een bijlage nooit overschreven mag worden. Aanmaken
+  en controleren is nu één stap; een half geschreven bestand (schijf vol)
+  blijft niet staan.
+- Een oude bijlage met de extensie .heic, .heif, .tiff of .bmp was sinds
+  1.13.63 niet meer te openen of te verwijderen: de app kende die extensies
+  niet, de server wel. De lijsten zijn weer gelijk en een test bewaakt dat.
+- Automatische mails (*Hoe smaakte het?*, de afhaalherinnering) gingen de deur
+  uit nadat het slot van de webshopimport al was vrijgegeven. Importeerde een
+  tweede apparaat in die seconden — bijvoorbeeld na een kassaverkoop — dan kon
+  dezelfde klant dezelfde mail twee keer krijgen. Het slot blijft nu staan tot
+  de laatste mail verstuurd en genoteerd is.
+- De timers van de automatische import rekenden met de stand van het moment
+  waarop ze waren gezet; ze gebruiken nu altijd de laatste.
+- Nagekeken zonder bevinding: de versleuteling van de backup, het inloggen en
+  de sessies op de directe poort, de doorgang naar Home Assistant, en de
+  afhankelijkheden (de PDF-lezer draait zonder `eval`; de overige meldingen van
+  `npm audit` zitten alleen in het bouwgereedschap).
+
+---
+
+## [1.13.69] — 2026-12-02
+
+### Kalibratieregister voor meetmiddelen
+
+- HACCP › Registers › *Meetmiddelen*: per thermometer, pH-meter, hydrometer,
+  refractometer, drukmeter of weegschaal hoe vaak hij gecontroleerd moet
+  worden, wanneer dat is gedaan en wat eruit kwam. De grenzen van het handboek
+  (SG voor de vrijgave, pH van het naspoelwater, retourtemperatuur, druk op de
+  afvuldag) zijn zo goed als het instrument waarmee je ze meet.
+- *Controle vastleggen*: de referentie (ijswater 0 °C, buffer pH 7,00, water
+  SG 1,000) en wat het instrument aanwees. De app toont de afwijking, zegt of
+  die binnen de toegestane afwijking valt en stelt het oordeel voor: goed,
+  bijgesteld of afgekeurd. Een bijstelling of afkeuring vraagt een toelichting.
+  Wie en wanneer worden vastgelegd; afwijking en tolerantie bevriezen bij het
+  vastleggen.
+- Een meetmiddel dat is afgekeurd, over de datum is, nog nooit is gecontroleerd
+  of binnen twee weken aan de beurt is, staat bij *Vraagt om aandacht* in
+  Productie en opent met één tik het register.
+- De lijst is van de brouwerij zelf (geen merken of typen in de app) en gaat
+  mee in de Excel-backup (`HACCPMeetmiddelen`).
+
+---
+
+## [1.13.68] — 2026-12-02
+
+### Inkoop incl. BTW op de cent, e-factuur door de controle
+
+- Inkoop boeken, bedrag incl. BTW: wat je intypt is nu leidend. € 10,00 incl.
+  21% werd € 8,26 + € 1,73 = € 9,99 geboekt (en tijdens het typen sprong het
+  veld al naar "9.99"). De BTW is nu het verschil met het netto, zodat netto
+  en BTW samen precies het ingetypte bedrag zijn — ook na opslaan, weer openen
+  en bewerken. Bij ongeveer één op de zes bedragen scheelde het een cent.
+- E-factuur (UBL/PEPPOL): de stuksprijs werd op twee decimalen geschreven. Bij
+  een prijs die uit een bedrag incl. BTW is teruggerekend (€ 1,6529) gaf
+  24 × € 1,65 = € 39,60 tegenover een regel van € 39,67: afgekeurd door de
+  PEPPOL-validatie. De prijs komt nu met genoeg decimalen in de XML dat aantal
+  × prijs het regelbedrag geeft; een gewone prijs blijft op twee decimalen.
+
+---
+
+## [1.13.67] — 2026-12-02
+
+### Rustiger schermen
+
+- Brouwzaal op de telefoon: de lijst *Vraagt om aandacht* toont drie punten
+  met "Nog n aandachtspunten" eronder, zodat de tanks weer boven de vouw
+  staan. Een rood punt (een allergeen dat op het etiket ontbreekt, een
+  incident) wordt nooit ingeklapt.
+- Administratie-overzicht: alleen de bovenste, dringendste rij heeft nog een
+  gevulde knop; de rest is rustig. Zeven dezelfde gevulde knoppen onder elkaar
+  wezen niets aan.
+- Eén bedragnotatie in de hele app: "€ 1.234,56", met een spatie. Het overzicht
+  schreef "€337,59" terwijl de factuurlijst ernaast "€ 337,59" schreef.
+- De strook *Nu actief* laat op de pagina van een batch de chips over die
+  batch weg (de pagina toont hetzelfde); een tankalarm blijft staan.
+- Aangiftes: in het detail van een periode liepen de namen van de stappen in
+  elkaar ("BerekendGecontroleerdIngediend"). Alleen de naam van de huidige
+  stap staat er nu bij.
+
+---
+
+## [1.13.66] — 2026-12-02
+
+### Aangiftes voor wie alleen werkt
+
+- Nieuw vinkje in Instellingen, bij de BTW-periode: *Ik doe de aangiftes
+  alleen*. De stap Controleren vervalt dan voor BTW en accijns: na Berekend is
+  de volgende handeling Indienen. Het indienen legt vast dat je de aangifte
+  zelf hebt nagekeken ("Eigen controle, geen tweede persoon"), zodat het
+  bewijs eerlijk zegt dat er geen tweede paar ogen was.
+- Het Administratie-overzicht noemt zo'n periode niet meer "Wacht op een
+  tweede paar ogen" maar "Nakijken en indienen", met de knop Indienen. Het
+  aantal rijen en de badge blijven gelijk: de aangifte moet nog steeds de
+  deur uit.
+- Staat het vinkje uit, dan verandert er niets.
+
+---
+
+## [1.13.65] — 2026-12-02
+
+### Webshopvoorraad klopt bij een afwijkende of gewijzigde SKU
+
+- De webshop schrijft een SKU soms anders dan de app ("kb33" voor "KB33", of
+  met een spatie erachter). De bestelling werd wel als bier herkend, maar
+  telde niet als reservering: er ging te veel voorraad naar de winkel. SKU's
+  worden nu overal op dezelfde manier vergeleken (hoofdletters en spaties
+  tellen niet): reserveren, webshopvoorraad, picken en de kassa.
+- Kreeg een artikel een ander artikelnummer, dan droeg de voorraad die er al
+  lag nog het oude. De winkel kreeg 0 terwijl de pickmodal het bier gewoon
+  vond. Voorraad met een SKU die bij geen enkel artikel meer hoort telt nu via
+  product en verpakking — alleen als precies één artikel daarbij past. Een
+  openstaande bestelling van vóór de wijziging blijft ook reserveren.
+
+---
+
+## [1.13.64] — 2026-12-02
+
+### BTW van een webshoporder niet meer dubbel
+
+- Een webshoporder telt op zijn betaaldatum mee zolang hij geen factuur heeft.
+  Diende je het kwartaal in en rondde je de order daarna pas af (de klant
+  haalde zijn bier later op), dan kreeg de factuur de datum van afronden: de
+  BTW zat in het ingediende kwartaal én telde in het volgende nog een keer.
+- De indiening legt nu vast welke webshoporders in het bedrag zaten. Krijgt
+  zo'n order later zijn factuur (afronden, *Factuur maken*, of vanuit een
+  uitbetaling in Bank), dan telt die factuur in de periode waarin hij is
+  aangegeven en niet nog eens. Zat de order niet in een indiening — de
+  webshopverkopen waren toen niet opgehaald — dan telt de factuur gewoon op
+  zijn eigen datum.
+- Aangiftes › BTW, bij een ingediende periode: wijkt de herberekening meer dan
+  een euro af van wat er is ingediend (een order van toen is geannuleerd, of er
+  is een factuur aan die periode toegewezen), dan staat dat erbij met het
+  verschil, zodat je een suppletie kunt indienen.
+- Indieningen van vóór deze versie weten niet welke orders erin zaten. Staat er
+  in de lopende periode een factuur van een webshoporder die in zo'n periode
+  betaald is, dan vraagt het detail per factuur: *Al aangegeven in …* (de BTW
+  verhuist naar die periode) of *Telt in deze periode*.
+
+---
+
+## [1.13.63] — 2026-12-01
+
+### Veiligheidsronde: lekken dicht, geblokkeerd bier blijft binnen
+
+**Beveiliging**
+
+- Een rol die mag schrijven kon beheerder worden. Twee wegen, allebei dicht:
+  - *Via het sessiebestand.* De naam `brewadmin_sessies` was als data-key te
+    schrijven; bij de eerstvolgende herstart maakte de server er echte
+    sessies van voor de directe poort (met een zelfgekozen token, voor elke
+    gebruiker). De naam is nu op geen enkele weg een geldige key, en wat er
+    onder die naam in de database staat wordt bij het opstarten verwijderd en
+    nooit meer als sessie hersteld.
+  - *Via een bijlagenaam.* Een bestandsnaam of id uit de opslag stond kaal in
+    een API-adres. Een inkoopfactuur met de bijlage
+    `../data/gebruikers_rollen` maakte van "bijlage verwijderen" een POST
+    naar de rollentabel, uitgevoerd door de beheerder die op Verwijderen
+    klikte — daarna was iedereen beheer. Hetzelfde kon met een WooCommerce-id
+    op een artikel. Alle adressen lopen nu langs één toets
+    (`utils/apiPad.ts`: `bijlageUrl`, `verwijderBijlage`, `veiligProxyPad`),
+    en de schrijfroutes van de server nemen alleen nog een echt JSON-verzoek
+    aan (415 voor al het andere).
+- Append-only (journaal, CCP-registraties): een record met id `1.0` of `1e0`
+  kwam als "nieuw" naast het bestaande record met id 1. De app zag daarna
+  twee keer dezelfde id en de key zat op slot. De id wordt nu overal gelezen
+  zoals de browser hem leest.
+- Eén verzoek kon de hele server minutenlang tot uren vastzetten: de
+  adrestoets liep op een lang, vreemd e-mailadres kwadratisch terug. Dat kon
+  via *mail versturen*, en zonder account via de afzender van een mail aan
+  het factuurpostvak. Er staat nu een lengtegrens voor.
+- Een verbinding die niets stuurt hield voor altijd een thread vast (op de
+  directe poort zonder login); een paar honderd legden ook de ingress plat.
+  Na twee minuten stilte sluit de server hem.
+- Een SVG-logo met script draaide dat script als iemand het adres van het
+  app-icoon rechtstreeks opende. Het icoon komt nu met `sandbox` mee.
+
+**HACCP en traceerbaarheid**
+
+- Geblokkeerd bier kon de deur nog uit via een oude reservering: de picklijst
+  reserveert bij het afdrukken, en een incident, afgekeurde controle of
+  quarantaine daarna hield het picken en afronden niet tegen. Nu wel — bij
+  reserveren, picken, afronden en in de kassa, met een eigen melding.
+- Twee incidenten op hetzelfde lot: sloot je het eerste als onterecht, dan
+  kwam het bier vrij terwijl het tweede nog openstond. De blokkade gaat nu
+  over op het open incident.
+- Terugroepactie: een afnemer kreeg geen e-mailadres mee zodra zijn naam al
+  op de uitlevering stond — dat is bij elke bestelling van de laatste tijd.
+  Webshopklanten zonder klantkaart vielen zo buiten de waarschuwingsmail. Het
+  adres komt nu altijd van de bestelling.
+
+**Bank**
+
+- Bij het inlezen kon een betaling aan de verkeerde factuur hangen: een open
+  factuur met toevallig hetzelfde bedrag won van de (al op betaald gezette)
+  factuur waarvan het nummer en de naam in de omschrijving stonden. De
+  genoemde factuur gaat nu voor.
+- Een valutadatum in het volgende jaar (afschrift van 31 december, ingelezen
+  vóór de jaarwissel) werd 1927 in plaats van 2027.
+
+---
+
 ## [1.13.62] — 2026-11-25
 
 ### Nalopen: leesbaar, aanklikbaar, één stijl

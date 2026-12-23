@@ -304,6 +304,20 @@ describe('balansOp', () => {
     expect(b.vreemd).toBe(6050 + 1000 + 2100 + 1000)
     expect(b.eigenVermogen).toBe(b.activa - b.vreemd - b.kapitaal)
   })
+  it('de kas telt bij de activa; zonder kas verandert er niets', () => {
+    const basis = {
+      peildatum: '2026-09-30', vandaag: '2026-10-07', verkoopFacturen: [], inkoopFacturen: [], accijns: [],
+      kapitaalBoekingen: [], bankAfschriften: [], bankSaldi: { X: { iban: 'X', eindsaldo: 200, datum: '2026-09-15', geimporteerd_op: '' } },
+      btwCent: 0, voorraadCent: 0, altSchuldCent: 0,
+    }
+    const zonder = balansOp(basis)
+    const met = balansOp({ ...basis, kasCent: 23550 })
+    expect(zonder.kas).toBe(0)
+    expect(met.kas).toBe(23550)
+    expect(met.activa).toBe(zonder.activa + 23550)
+    // Contant geld dat nergens stond: het eigen vermogen (de sluitpost) was precies zoveel te laag.
+    expect(met.eigenVermogen).toBe(zonder.eigenVermogen + 23550)
+  })
 })
 
 describe('openstaande posten', () => {
@@ -376,5 +390,23 @@ describe('omzet per artikel', () => {
     expect(v.find(r => r.label === 'Oud bier')).toMatchObject({ netto_cent: 0, vorig_netto_cent: 500 })
     expect(v.find(r => r.label === 'Blond – Fles 33cl')!.vorig_netto_cent).toBe(0)
     expect(vergelijkOmzet(groepen, null).every(r => r.vorig_netto_cent === null)).toBe(true)
+  })
+})
+
+describe('kasverschil in het journaal en de W&V', () => {
+  const regels: any[] = [
+    { id: 1, boekstuk: 1, geboekt_op: '', datum: '2026-05-10', dagboek: 'inkoop', bron: 'inkoop_factuur', bron_id: 1, omschrijving: 'Stroom', kostensoort: 'Energie', netto_cent: 2000, btw_cent: 420, bruto_cent: 2420 },
+    { id: 2, boekstuk: 2, geboekt_op: '', datum: '2026-05-11', dagboek: 'memoriaal', bron: 'kas', bron_id: 9, omschrijving: 'Kasverschil', kostensoort: 'Kasverschil', netto_cent: 150, btw_cent: 0, bruto_cent: 150 },
+    { id: 3, boekstuk: 3, geboekt_op: '', datum: '2026-05-12', dagboek: 'inkoop', bron: 'inkoop_factuur', bron_id: 2, omschrijving: 'Mout', kostensoort: 'Grondstoffen', netto_cent: 5000, btw_cent: 450, bruto_cent: 5450 },
+  ]
+  const alle = journaalWeergave(regels, [], { van: '2026-05-01', tot: '2026-05-31' })
+  it('"overige kosten" in de W&V opent een lijst die het kasverschil meetelt', () => {
+    const overig = filterJournaal(alle, journaalFilterVoorWv('overig')!)
+    expect(overig.map(r => r.kostensoort).sort()).toEqual(['Energie', 'Kasverschil'])
+    expect(filterJournaal(alle, journaalFilterVoorWv('overig', 'Kasverschil')!).map(r => r.omschrijving)).toEqual(['Kasverschil'])
+  })
+  it('het dagboek Inkoop zelf blijft alleen inkoop', () => {
+    expect(filterJournaal(alle, { dagboek: 'inkoop' }).map(r => r.dagboek)).toEqual(['inkoop', 'inkoop'])
+    expect(filterJournaal(alle, { dagboek: 'memoriaal' }).map(r => r.omschrijving)).toEqual(['Kasverschil'])
   })
 })

@@ -121,6 +121,24 @@ describe('blokkeren en opheffen', () => {
     expect(deblokkeerIncident(na, 8, 'x')[0]).toEqual(na[0])
     expect(afvullingNietVrij(terug[0])).toBeNull()
   })
+  it('onterecht terwijl een tweede incident op hetzelfde lot openstaat: het bier blijft geblokkeerd', () => {
+    const eerste = veilig()
+    const tweede = veilig({ id: 8 })
+    let na = blokkeerVoorIncident(av, eerste)
+    na = blokkeerVoorIncident(na, tweede)              // het lot was al geblokkeerd: blijft op naam van #7
+    expect(na[0].geblokkeerd_incident_id).toBe(7)
+    const terug = deblokkeerIncident(na, 7, '2026-11-24T12:00:00Z', [{ ...eerste, status: 'afgesloten', onterecht: true }, tweede])
+    expect(terug[0].geblokkeerd).toBe(true)
+    expect(terug[0].geblokkeerd_incident_id).toBe(8)   // de blokkade gaat over op het open incident
+    expect(afvullingNietVrij(terug[0])).toBe('geblokkeerd')
+    // Wordt ook het tweede onterecht bevonden, dan komt het vrij.
+    const vrij = deblokkeerIncident(terug, 8, '2026-11-25T09:00:00Z', [{ ...tweede, status: 'afgesloten', onterecht: true }])
+    expect(afvullingNietVrij(vrij[0])).toBeNull()
+    // Een afgesloten, een kwaliteits- of een incident op een ander lot houdt niets vast.
+    for (const ander of [veilig({ id: 8, status: 'afgesloten' }), veilig({ id: 8, soort: 'kwaliteit' }), veilig({ id: 8, sessie_ids: [99] }), veilig({ id: 8, batch_id: 1 })]) {
+      expect(afvullingNietVrij(deblokkeerIncident(na, 7, 'x', [ander])[0])).toBeNull()
+    }
+  })
 })
 
 describe('de waarschuwing aan de afnemers', () => {

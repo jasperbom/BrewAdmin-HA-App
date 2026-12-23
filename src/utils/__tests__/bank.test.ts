@@ -19,6 +19,21 @@ const MT940_FIXTURE = [
 ].join('\n')
 
 describe('parseMT940', () => {
+  it('een datum in het volgende jaar is deze eeuw, niet 19xx', () => {
+    // Afschrift van 31 december met een valutadatum van 2 januari, ingelezen vóór de jaarwissel.
+    const jaar = new Date().getFullYear()
+    const nu = String(jaar % 100).padStart(2, '0')
+    const straks = String((jaar + 1) % 100).padStart(2, '0')
+    const p = parseMT940([
+      ':20:STMT', ':25:NL00BANK0123456789', ':28C:00001',
+      `:60F:C${nu}1230EUR1000,00`,
+      `:61:${straks}01021231C50,00NTRFNONREF`, ':86:/NAME/Klant A/REMI/F2026-0001',
+      `:62F:C${nu}1231EUR1050,00`, '-',
+    ].join('\r\n'))
+    expect(p.transacties[0].datum.startsWith('20')).toBe(true)
+    expect(p.transacties[0].datum.slice(0, 4)).not.toBe(String(1900 + ((jaar + 1) % 100)))
+  })
+
   const r = parseMT940(MT940_FIXTURE)
 
   it('leest kopvelden en saldi', () => {

@@ -4547,8 +4547,9 @@ const BatchFlowPage: React.FC<BatchFlowPageProps> = ({
     const paraaf = maakParaaf(whoami)
     const dicht = sluitIncident(inc, invoer, paraaf)
     setHaccpIncidenten((prev: HaccpIncident[]) => (prev || []).map(i => i.id === inc.id ? dicht : i))
-    // Onterecht vermoeden: alleen wat dít incident blokkeerde komt weer vrij.
-    if (invoer.onterecht) setAv((prev: any[]) => deblokkeerIncident(prev || [], inc.id, paraaf.tijdstip))
+    // Onterecht vermoeden: alleen wat dít incident blokkeerde komt weer vrij —
+    // en niet zolang een ander veiligheidsincident op hetzelfde lot openstaat.
+    if (invoer.onterecht) setAv((prev: any[]) => deblokkeerIncident(prev || [], inc.id, paraaf.tijdstip, haccpIncidenten || []))
     logAudit(auditLog, setAuditLog, {
       entiteit: 'Incident', entiteit_id: inc.id, actie: 'gewijzigd',
       omschrijving: `${kopTitel.titel}: ${invoer.onterecht ? 'afgesloten, vermoeden onterecht' : 'afgesloten'} — ${dicht.oorzaak}`,

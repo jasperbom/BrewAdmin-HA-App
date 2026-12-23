@@ -557,6 +557,15 @@ export function importLeaseVrij(
 }
 
 /**
+ * Moet een tabblad dat zijn lease nog nodig heeft die verlengen? Na de import
+ * gaan de automatische mails de deur uit; tot de laatste stempel gezet is
+ * mag geen ander tabblad importeren en dezelfde mail nog eens sturen. Verlengen
+ * zodra minder dan de helft over is; `leaseTot` 0 = dit tabblad heeft geen lease.
+ */
+export const leaseVerlengen = (leaseTot: number, nu: number): boolean =>
+  leaseTot > 0 && leaseTot - nu < WC_IMPORT_LEASE_MS / 2
+
+/**
  * Vangnet tegen dubbele webshoporders (twee tabbladen die precies tegelijk
  * importeerden vóór de lease van de ander zichtbaar was). Van twee
  * bestellingen met dezelfde `wc_order_id` blijft de oudste (laagste id)

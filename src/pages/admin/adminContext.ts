@@ -1,5 +1,6 @@
 import React from 'react'
 import type { AttentieDoel } from '../../utils/attentie'
+import type { KasBoeking } from '../../utils/kas'
 
 // ── Administratie: gedeelde context ─────────────────────────────────────────
 // De oude BoekhoudingPage (één component met zeven tabbladen) is opgedeeld in
@@ -57,6 +58,10 @@ export interface AdminContextWaarde {
   artikelen: any
   bankKoppelingen: any; setBankKoppelingen: any
   kapitaalBoekingen: any; setKapitaalBoekingen: any
+  /** De kas (utils/kas.ts). */
+  kasBoekingen: KasBoeking[]; setKasBoekingen: any
+  /** Voor een retour (utils/retour.ts): wat er op een bestelling is geleverd en waar het terug kan. */
+  bestellingPicks: any; locaties: any; setAfboekingen: any
   altRekeningen: any; setAltRekeningen: any
   accijnsAangiftes: any; setAccijnsAangiftes: any
   btwAangiftes: any; setBtwAangiftes: any
@@ -150,7 +155,7 @@ export function useAdmin(): AdminContextWaarde {
     en de secties moeten precies dezelfde sleutel maken. */
 export { txKey } from '../../utils/bank'
 
-// Lokale fmt functie — bewust anders dan globale fmt (geen € teken prefix style)
-export const fmt = (n: any) => '€ ' + Number(n).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.')
+// Eén bedragnotatie voor de hele app (utils/format.ts): "€ 1.234,56".
+export { fmt } from '../../utils/format'
 
 export const card = 'bg-white rounded-2xl shadow-sm border border-gray-100 p-5'

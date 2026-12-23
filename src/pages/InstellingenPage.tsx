@@ -3590,6 +3590,19 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             </button>
           ))}
         </div>
+        {/* Geen tweede persoon: de controlestap van BTW en accijns vervalt. */}
+        <label className="mt-4 pt-4 border-t flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+          <input type="checkbox" className="t-checkbox mt-0.5" checked={btwInst?.aangifte_alleen === true}
+            onChange={(e: any) => {
+              const aan = e.target.checked === true
+              setBtwInst((prev: any) => ({...prev, aangifte_alleen: aan}))
+              logAudit(auditLog, setAuditLog, {entiteit:'Instelling', entiteit_id:0, actie:'gewijzigd', omschrijving:`Aangiftes alleen doen → ${aan ? 'aan' : 'uit'}`})
+            }} />
+          <span>
+            <span className="font-medium">{t('settings_aangifte_alleen')}</span>
+            <span className="block text-xs text-gray-500">{t('settings_aangifte_alleen_uitleg')}</span>
+          </span>
+        </label>
       </div>
 
       {/* BTW tarieven */}
@@ -3732,15 +3745,15 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                 <div className="flex flex-wrap gap-4 text-xs text-gray-600 mt-3">
                   <div>
                     <span className="text-gray-400">{t('settings_excise_impact_old')}:</span>{' '}
-                    <strong>€{fmtAmt(impactModal.oudTarief.r1)}/hL×ABV%</strong>{' · '}
-                    <strong>€{fmtAmt(impactModal.oudTarief.r2)}/hL</strong>
-                    {impactModal.oudTarief.r3 != null && <> · <strong>€{fmtAmt(impactModal.oudTarief.r3)}/hL×Plato</strong></>}
+                    <strong>€ {fmtAmt(impactModal.oudTarief.r1)}/hL×ABV%</strong>{' · '}
+                    <strong>€ {fmtAmt(impactModal.oudTarief.r2)}/hL</strong>
+                    {impactModal.oudTarief.r3 != null && <> · <strong>€ {fmtAmt(impactModal.oudTarief.r3)}/hL×Plato</strong></>}
                   </div>
                   <div>
                     <span className="text-gray-400">{t('settings_excise_impact_new')}:</span>{' '}
-                    <strong>€{fmtAmt(impactModal.nieuwTarief.tarief_per_hl_abv)}/hL×ABV%</strong>{' · '}
-                    <strong>€{fmtAmt(impactModal.nieuwTarief.tarief_per_hl)}/hL</strong>
-                    {impactModal.nieuwTarief.tarief_per_hl_plato != null && <> · <strong>€{fmtAmt(impactModal.nieuwTarief.tarief_per_hl_plato)}/hL×Plato</strong></>}
+                    <strong>€ {fmtAmt(impactModal.nieuwTarief.tarief_per_hl_abv)}/hL×ABV%</strong>{' · '}
+                    <strong>€ {fmtAmt(impactModal.nieuwTarief.tarief_per_hl)}/hL</strong>
+                    {impactModal.nieuwTarief.tarief_per_hl_plato != null && <> · <strong>€ {fmtAmt(impactModal.nieuwTarief.tarief_per_hl_plato)}/hL×Plato</strong></>}
                   </div>
                 </div>
               </div>
@@ -3783,10 +3796,10 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                           <td className="px-2 py-1.5">{r.naam}{r.verpakking ? <span className="text-gray-400 text-xs ml-1">{r.verpakking}</span> : null}</td>
                           <td className="px-2 py-1.5 text-right text-gray-600">{r.liter.toFixed(1)}</td>
                           <td className="px-2 py-1.5 text-right text-gray-600">{r.abv.toFixed(2)}</td>
-                          <td className="px-2 py-1.5 text-right">€{fmtAmt(r.oudAccijns.toFixed(2))}</td>
-                          <td className="px-2 py-1.5 text-right">€{fmtAmt(r.nieuwAccijns.toFixed(2))}</td>
+                          <td className="px-2 py-1.5 text-right">€ {fmtAmt(r.oudAccijns.toFixed(2))}</td>
+                          <td className="px-2 py-1.5 text-right">€ {fmtAmt(r.nieuwAccijns.toFixed(2))}</td>
                           <td className={`px-2 py-1.5 text-right font-medium ${r.verschil > 0 ? 'text-red-600' : r.verschil < 0 ? 'text-green-600' : 'text-gray-500'}`}>
-                            {r.verschil > 0 ? '+' : ''}€{fmtAmt(r.verschil.toFixed(2))}
+                            {r.verschil > 0 ? '+' : ''}€ {fmtAmt(r.verschil.toFixed(2))}
                           </td>
                         </tr>
                       ))}
@@ -3794,10 +3807,10 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                     <tfoot>
                       <tr className="border-t-2 border-gray-300 font-semibold">
                         <td className="px-2 py-2" colSpan={6}>{t('settings_excise_impact_total_n').replace('{n}', String(impactModal.resultaat.rijen.length))}</td>
-                        <td className="px-2 py-2 text-right">€{fmtAmt(impactModal.resultaat.totaalOud.toFixed(2))}</td>
-                        <td className="px-2 py-2 text-right">€{fmtAmt(impactModal.resultaat.totaalNieuw.toFixed(2))}</td>
+                        <td className="px-2 py-2 text-right">€ {fmtAmt(impactModal.resultaat.totaalOud.toFixed(2))}</td>
+                        <td className="px-2 py-2 text-right">€ {fmtAmt(impactModal.resultaat.totaalNieuw.toFixed(2))}</td>
                         <td className={`px-2 py-2 text-right ${impactModal.resultaat.totaalVerschil > 0 ? 'text-red-600' : impactModal.resultaat.totaalVerschil < 0 ? 'text-green-600' : ''}`}>
-                          {impactModal.resultaat.totaalVerschil > 0 ? '+' : ''}€{fmtAmt(impactModal.resultaat.totaalVerschil.toFixed(2))}
+                          {impactModal.resultaat.totaalVerschil > 0 ? '+' : ''}€ {fmtAmt(impactModal.resultaat.totaalVerschil.toFixed(2))}
                         </td>
                       </tr>
                     </tfoot>

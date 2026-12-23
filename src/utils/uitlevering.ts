@@ -15,6 +15,7 @@
 import type { Afvulling, Batch, Locatie, Uitlevering, Verplaatsing, Afboeking } from '../types'
 import { voorraadPerLocatie, getAgpLocatie } from './calculations'
 import { verkoopUitAgpToegestaan } from './agp'
+import { afvullingVerkoopbaar } from './haccp'
 
 export interface VerkoopPick {
   id: number
@@ -51,6 +52,9 @@ export interface VerkoopResultaat {
   pickResult: Record<number, { uitlevering_ids: number[]; accijns_ids: number[] }>
   /** Stuks die niet geleverd konden worden (0 = alles past). */
   tekort: number
+  /** Afvullingen die niet verkocht mogen worden (geblokkeerd, in quarantaine,
+   *  etiket volgt): hun picks tellen als tekort en leveren niets uit. */
+  nietVrij: number[]
 }
 
 /** Volgorde waarin de locaties voor één pick aangesproken worden. */
@@ -86,10 +90,21 @@ export function bouwVerkoopUitleveringen(
   const pickResult: VerkoopResultaat['pickResult'] = {}
   let id = eersteId
   let tekort = 0
+  const nietVrij: number[] = []
 
   for (const pick of picks || []) {
     const afv: any = (ctx.afvullingen || []).find(a => a.id === pick.afvulling_id)
     if (!afv) { tekort += Number(pick.aantal || 0); continue }
+    // Een pick kan ouder zijn dan de blokkade: de picklijst reserveert bij het
+    // afdrukken, en daarna kan een incident, een afgekeurde sluitcontrole of
+    // de quarantaine het lot op slot zetten. De kiezer in de pickmodal toont
+    // zo'n lot niet meer, maar de reservering stond er al — en die leverde
+    // gewoon uit. Hier is de laatste plek waar dat tegen te houden is.
+    if (!afvullingVerkoopbaar(afv)) {
+      tekort += Number(pick.aantal || 0)
+      if (!nietVrij.includes(afv.id)) nietVrij.push(afv.id)
+      continue
+    }
     const batch: any = (ctx.batches || []).find(b => b.id === pick.batch_id)
     const inhoud = Number(afv.inhoud_per_eenheid || 0)
     pickResult[pick.id] = { uitlevering_ids: [], accijns_ids: [] }
@@ -133,7 +148,7 @@ export function bouwVerkoopUitleveringen(
     }
     tekort += rest
   }
-  return { uitleveringen, pickResult, tekort }
+  return { uitleveringen, pickResult, tekort, nietVrij }
 }
 
 // ── Picks terugdraaien ──────────────────────────────────────────────────────

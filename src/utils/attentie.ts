@@ -30,6 +30,8 @@ import { normaliseerStatus, verwachteAfvulDatum } from './volgendeStap'
 import { houdtestAanDeBeurt } from './houdtest'
 import { nvwaStand, openIncidenten } from './incident'
 import { middelenMetAandacht } from './reinigingsmiddelen'
+import { meetmiddelenMetAandacht, type Meetmiddel } from './kalibratie'
+import { leveringenTeLaat, nogVerwacht, type InkoopBestelling } from './inkoopBestelling'
 import { fmtD } from './format'
 import type { HaccpIncident, ReinigingsMiddel } from '../types'
 
@@ -125,6 +127,10 @@ export interface AttentieBron {
   nu?: Date
   /** De reinigingsmiddelen: een desinfectiemiddel zonder geldige toelating. */
   reinigingsmiddelen?: ReinigingsMiddel[]
+  /** De meetmiddelen van het kalibratieregister: afgekeurd, over de datum of nog nooit gecontroleerd. */
+  meetmiddelen?: Meetmiddel[]
+  /** Besteld en onderweg (utils/inkoopBestelling.ts): een levering die over zijn datum is. */
+  inkoopBestellingen?: InkoopBestelling[]
   batchTakenItems: any[]
   batchTakenGroepen: any[]
   schoonmaakTaken: any[]
@@ -384,6 +390,37 @@ const middelPost = (bron: AttentieBron): AttentiePost => {
   }
 }
 
+// Een meetmiddel dat gecontroleerd moet worden (utils/kalibratie.ts): per
+// instrument een regel, naar HACCP › Registers › Meetmiddelen. Oranje: het
+// gaat om het bewijs achter de meting, niet om iets dat op de fles fout is.
+const kalibratiePost = (bron: AttentieBron): AttentiePost => {
+  const lijst = meetmiddelenMetAandacht(bron.meetmiddelen, bron.vandaagIso)
+  const details: AttentieDetail[] = lijst.map(({ meetmiddel, status }) => ({
+    sleutel: `attentie_kalibratie_${status.stand}`, kortSleutel: 'attentie_kalibratie_kort',
+    params: { naam: meetmiddel.naam, datum: status.volgende ? fmtD(status.volgende) : '' },
+    doel: { pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen' },
+  }))
+  return {
+    id: 'kalibratie', sleutel: 'attentie_kalibratie', pagina: 'haccp', tab: 'registers', filter: 'meetmiddelen',
+    aantal: details.length, details,
+  }
+}
+
+// Een bestelling die over zijn verwachte dag is (utils/inkoopBestelling.ts):
+// per regel wat er nog moet komen en van wie, naar de lijst op Ingrediënten.
+const leveringPost = (bron: AttentieBron): AttentiePost => {
+  const details: AttentieDetail[] = leveringenTeLaat(bron.inkoopBestellingen, bron.vandaagIso).map(b => ({
+    sleutel: b.leverancier ? 'attentie_levering_detail' : 'attentie_levering_detail_zonder',
+    kortSleutel: 'attentie_levering_kort',
+    params: { naam: b.naam, hoeveelheid: `${nogVerwacht(b)} ${b.eenheid}`.trim(), leverancier: b.leverancier || '', datum: fmtD(b.verwacht_op || '') },
+    doel: { pagina: 'ingredienten', filter: 'onderweg' },
+  }))
+  return {
+    id: 'levering', sleutel: 'attentie_levering', pagina: 'ingredienten', filter: 'onderweg',
+    aantal: details.length, details,
+  }
+}
+
 const batchTakenPost = (bron: AttentieBron, producten: any[]): AttentiePost => {
   const recepten = bron.etiket?.recepten || []
   const details: AttentieDetail[] = openstaandeBatchTaken(bron.batches, bron.batchTakenItems, bron.batchTakenGroepen)
@@ -489,6 +526,8 @@ export function attentiePosten(bron: AttentieBron): Record<WerkruimteId, Attenti
       batchTakenPost(bron, producten),
       // Een desinfectiemiddel zonder geldige toelating (HACCP › Reiniging › Middelen).
       middelPost(bron),
+      kalibratiePost(bron),
+      leveringPost(bron),
       {
         // HACCP → tabblad Reiniging (schoonmaakschema, achterstallig = rood).
         id: 'schoonmaak', sleutel: 'attentie_schoonmaak', pagina: 'haccp', tab: 'reiniging',

@@ -30,6 +30,8 @@ import { inkoopFactuurBoeking, voegBoekingToe } from '../utils/journaal'
 import { inkoopRegelsMetCorrectie } from '../utils/centen'
 import { bouwInkoopRegels, bouwIngredientOntvangst, boekOnderdelenOntvangst } from '../utils/inkoopOntvangst'
 import { lotVoorraadTotaal, bfVoorraadHoeveelheid } from '../utils/ingredientVoorraad'
+import { ontvangstUitInkoop, verwerkOntvangst, materiaalTekorten, openBestellingen, bestelFout, bouwBestelling } from '../utils/inkoopBestelling'
+import OnderwegLijst, { hoeveelheidTekst } from '../components/inkoop/OnderwegLijst'
 
 interface Props {
   ing: any[]
@@ -64,6 +66,12 @@ interface Props {
       Eenmalig signaal — de pagina consumeert en wist het via onNavDoelConsumed. */
   navDoel?: AttentieDoel | null
   onNavDoelConsumed?: () => void
+  /** Besteld en onderweg (utils/inkoopBestelling.ts). */
+  inkoopBestellingen?: any[]
+  setInkoopBestellingen?: (fn: (prev: any[]) => any[]) => void
+  /** De batches die afgevuld gaan worden met het geschatte aantal stuks per verpakking. */
+  afvulVerwachtingen?: any[]
+  whoami?: { gebruiker?: string, rol?: string } | null
 }
 
 type ThtFilter = 'alle' | 'verlopen' | 'binnenkort'
@@ -81,7 +89,8 @@ const IngredientenPage: React.FC<Props> = ({
   bfCreds = null, auditLog = [], setAuditLog = () => {},
   btwInst = {}, btwAangiftes = [], bankKoppelingen = {},
   scanCorrecties = [], setScanCorrecties = () => {},
-  navDoel = null, onNavDoelConsumed = () => {}
+  navDoel = null, onNavDoelConsumed = () => {},
+  inkoopBestellingen = [], setInkoopBestellingen, afvulVerwachtingen = [], whoami = null,
 }) => {
   const btwPeriodeType = (btwInst?.periode === 'maand' ? 'maand' : 'kwartaal') as 'maand'|'kwartaal'
   const btwIngediendeKeys = React.useMemo(
@@ -110,11 +119,30 @@ const IngredientenPage: React.FC<Props> = ({
   // gebruiker via de attentie-badge binnen, dan staat hij hoe dan ook open
   // met het filter van die melding.
   const [thtOpenStore, setThtOpenStore] = useStore('ing_tht_open', true)
-  const [thtForceOpen, setThtForceOpen] = useState(!!navDoel?.filter || !!navDoel?.lotId)
+  const [thtForceOpen, setThtForceOpen] = useState(String(navDoel?.filter || '').startsWith('tht_') || !!navDoel?.lotId)
   const thtOpen = thtForceOpen || !!thtOpenStore
   const [thtFilter, setThtFilter] = useState<ThtFilter>(
     navDoel?.filter === 'tht_verlopen' ? 'verlopen' : navDoel?.filter === 'tht_binnenkort' ? 'binnenkort' : 'alle')
   const thtAlerts = React.useMemo(() => thtAlertLots(lots), [lots])
+  // Verpakkingsmateriaal dat de komende afvullingen vragen en dat nog niet besteld is.
+  const materiaalNogBestellen = React.useMemo(
+    () => materiaalTekorten(afvulVerwachtingen, verpakkingen, onderdelen, inkoopBestellingen).filter(m => m.nogBestellen > 0),
+    [afvulVerwachtingen, verpakkingen, onderdelen, inkoopBestellingen])
+  // "Besteld": het hele tekort, bij de leverancier van de vorige keer. Een
+  // andere datum of afsluiten kan daarna in de lijst erboven.
+  const bestelMateriaal = (m: { onderdeel_id: number, naam: string, nogBestellen: number }) => {
+    if (!setInkoopBestellingen) return
+    const od = (onderdelen || []).find((o: any) => o?.id === m.onderdeel_id)
+    const invoer = {
+      soort: 'onderdeel' as const, onderdeel_id: m.onderdeel_id, naam: m.naam, hoeveelheid: m.nogBestellen, eenheid: 'stuks',
+      leverancier: String(od?.leverancier || ''), besteld_op: tod(), door: whoami?.gebruiker || '',
+    }
+    if (bestelFout(invoer)) return
+    const nieuw = bouwBestelling(invoer, newId(inkoopBestellingen || []))
+    setInkoopBestellingen((prev: any[]) => [...(prev || []), nieuw])
+    logAudit(auditLog, setAuditLog, { entiteit: 'Inkoopbestelling', entiteit_id: nieuw.id, actie: 'aangemaakt',
+      omschrijving: `${nieuw.naam}: ${hoeveelheidTekst(nieuw.hoeveelheid, nieuw.eenheid)} besteld` })
+  }
   const thtRijen = React.useMemo(() => {
     const rijen = thtFilter === 'verlopen' ? thtAlerts.verlopen
       : thtFilter === 'binnenkort' ? thtAlerts.binnenkort
@@ -583,6 +611,13 @@ const IngredientenPage: React.FC<Props> = ({
       }
       setOnderdelen(na)
     }
+    // Wat hiervan besteld was, is nu binnen: de bestelregel sluit (een deellevering
+    // laat de rest open staan) — zelfde regel als bij een inkoopfactuur in Administratie.
+    const binnen = ontvangstUitInkoop(productLijst, verpakkingLijst)
+    if (binnen.length && setInkoopBestellingen) setInkoopBestellingen((prev: any[]) => {
+      const r = verwerkOntvangst(prev || [], binnen, { datum: tod(), leverancier: factuurForm?.leverancier, factuurNummer: factuurForm?.factuur })
+      return r.geraakt.length ? r.bestellingen : (prev || [])
+    })
     const verlegd = (factuurForm.btw_soort || 'binnenlands') !== 'binnenlands'
     // Factuurregels via dezelfde bouwer als Administratie (Facturen, Bank)
     // (utils/inkoopOntvangst.ts): het regelbedrag is de ingevoerde totaalprijs
@@ -651,6 +686,41 @@ const IngredientenPage: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      {/* Besteld en onderweg: wat er nog moet komen, en het verpakkingsmateriaal
+          dat de batches die eraan komen vragen (utils/inkoopBestelling.ts). */}
+      {(tab === 'ingredienten' || tab === 'verpakkingen') && (openBestellingen(inkoopBestellingen).length > 0 || materiaalNogBestellen.length > 0) && (
+        <div className="mb-4 space-y-3">
+          <OnderwegLijst bestellingen={inkoopBestellingen} setBestellingen={setInkoopBestellingen}
+            auditLog={auditLog} setAuditLog={setAuditLog}
+            kop={<div className="text-[15px] font-semibold text-gray-900">{t('ibst_onderweg_titel')}</div>} />
+          {materiaalNogBestellen.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-[15px] font-semibold text-gray-900">{t('ibst_materiaal_titel')}</div>
+              <p className="text-xs text-gray-500">{t('ibst_materiaal_uitleg')}</p>
+              <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+                {materiaalNogBestellen.map(m => (
+                  <li key={m.onderdeel_id} className="flex items-center gap-3 px-3 py-2.5 sm:px-4 min-w-0">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium text-gray-900 break-words">{m.naam}</div>
+                      <div className="text-xs text-gray-500">
+                        {t('ibst_materiaal_regel').replace('{nodig}', hoeveelheidTekst(m.nodig, '')).replace('{voorraad}', hoeveelheidTekst(m.opVoorraad, ''))
+                          .replace('{tekort}', hoeveelheidTekst(m.nogBestellen, ''))}
+                      </div>
+                    </div>
+                    {setInkoopBestellingen && (
+                      <button type="button" onClick={() => bestelMateriaal(m)}
+                        className="flex-shrink-0 px-3 min-h-tap sm:min-h-[30px] rounded-lg text-sm font-medium whitespace-nowrap bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
+                        {t('ibst_btn_besteld')}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       {tab === 'ingredienten' && (thtAlerts.verlopen.length > 0 || thtAlerts.binnenkort.length > 0) && (
         <div className="bg-white rounded-xl shadow-card overflow-hidden mb-4">

@@ -145,17 +145,31 @@ export const blokkeerVoorIncident = <T extends Afvulling>(
     : a)
 }
 
-/** Het vermoeden bleek onterecht: alleen wat dít incident blokkeerde komt vrij. */
+/**
+ * Het vermoeden bleek onterecht: alleen wat dít incident blokkeerde komt vrij.
+ *
+ * Loopt er op hetzelfde lot nog een ander veiligheidsincident (`andere`: geef
+ * alle incidenten mee), dan komt het bier NIET vrij: de blokkade gaat over op
+ * dat incident. Een tweede melding op een al geblokkeerd lot liet de blokkade
+ * op naam van de eerste staan — sloot je die als onterecht, dan was het bier
+ * weer te koop terwijl de tweede nog openstond.
+ */
 export const deblokkeerIncident = <T extends Afvulling>(
   afvullingen: readonly T[] | null | undefined,
   incidentId: number,
   op: string,
-): T[] =>
-  (afvullingen || []).map(a => {
+  andere?: readonly HaccpIncident[] | null,
+): T[] => {
+  const nogOpen = (andere || []).filter(i => i && i.soort === 'veiligheid' && i.status === 'open'
+    && !i.onterecht && Number(i.id) !== Number(incidentId))
+  return (afvullingen || []).map(a => {
     if (!a.geblokkeerd || a.geblokkeerd_reden !== 'incident' || Number(a.geblokkeerd_incident_id) !== Number(incidentId)) return a
+    const opvolger = nogOpen.find(i => incidentAfvullingen(i, [a]).length > 0)
+    if (opvolger) return {...a, geblokkeerd_incident_id: opvolger.id}
     const {geblokkeerd_reden: _r, geblokkeerd_incident_id: _i, ...rest} = a
     return {...rest, geblokkeerd: false, deblokkeerd_op: op} as T
   })
+}
 
 // ── Afnemers waarschuwen ────────────────────────────────────────────────────
 

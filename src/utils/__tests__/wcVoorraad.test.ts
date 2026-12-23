@@ -45,6 +45,64 @@ describe('wcVoorraadVoorArtikel — wat er naar de winkel gaat', () => {
   })
 })
 
+describe('SKU: hoofdletters, spaties en een gewijzigd artikelnummer', () => {
+  const skuData = (productArtikelen: any[]) => ({producten: [{id: 1, naam: 'Kadeblond'}], productArtikelen, artikelen: [], merchArtikelen: []})
+  const eenAfvulling = (sku: string) => [{id: 1, artikel_sku: sku, product_id: 1, verpakking_type: 'fles', hoeveelheid: 30}]
+
+  it('de webshop schrijft de SKU anders: de bestelling reserveert toch', () => {
+    // 24 besteld via de webshop ("kb33 "), 30 op voorraad: er mogen er 6 naar de winkel.
+    for (const sku of ['kb33', ' KB33 ', 'Kb33']) {
+      const res = [{sku, bier_naam: 'Kadeblond 33cl', verpakking_type: 'fles', aantal: 24}]
+      expect(wcVoorraadVoorArtikel(kadeblondFles, ctx({afvullingen: eenAfvulling('KB33'), reserveringen: res}))).toBe(6)
+    }
+    // En de SKU op de afvulling zelf mag ook anders geschreven zijn.
+    expect(wcVoorraadVoorArtikel(kadeblondFles, ctx({afvullingen: eenAfvulling('kb33')}))).toBe(30)
+  })
+
+  it('artikelnummer gewijzigd: de voorraad met de oude SKU telt nog mee', () => {
+    const nieuw = {...kadeblondFles, artikelnummer: 'NIEUW33'}
+    const data = skuData([{id: 1, product_id: 1, artikelnummer: 'NIEUW33', verpakking_type: 'fles'}])
+    // Was 0: de winkel stond op uitverkocht terwijl er 30 lagen.
+    expect(wcVoorraadVoorArtikel(nieuw, ctx({afvullingen: eenAfvulling('OUD33'), skuData: data}))).toBe(30)
+    // Een openstaande bestelling van vóór de wijziging blijft reserveren.
+    const res = [{sku: 'OUD33', bier_naam: 'Kadeblond', verpakking_type: 'fles', aantal: 10}]
+    expect(wcVoorraadVoorArtikel(nieuw, ctx({afvullingen: eenAfvulling('OUD33'), skuData: data, reserveringen: res}))).toBe(20)
+  })
+
+  it('de oude SKU hoort nog bij een ander artikel: dan telt de voorraad dáár', () => {
+    const data = skuData([
+      {id: 1, product_id: 1, artikelnummer: 'KB33', verpakking_type: 'fles'},
+      {id: 2, product_id: 1, artikelnummer: 'KB33-6PACK', verpakking_type: 'fles'},
+    ])
+    const av = eenAfvulling('KB33-6PACK')
+    expect(wcVoorraadVoorArtikel(kadeblondFles, ctx({afvullingen: av, skuData: data}))).toBe(0)
+    expect(wcVoorraadVoorArtikel({...kadeblondFles, artikelnummer: 'KB33-6PACK'}, ctx({afvullingen: av, skuData: data}))).toBe(30)
+    // Een bestelling voor het andere artikel reserveert hier niets.
+    const res = [{sku: 'KB33-6PACK', bier_naam: 'Kadeblond', verpakking_type: 'fles', aantal: 10}]
+    expect(wcVoorraadVoorArtikel(kadeblondFles, ctx({afvullingen: eenAfvulling('KB33'), skuData: data, reserveringen: res}))).toBe(30)
+  })
+
+  it('verweesde voorraad telt niet bij twee artikelen tegelijk', () => {
+    // Twee flesartikelen van hetzelfde bier: bij wie de oude voorraad hoort is niet te zeggen.
+    const data = skuData([
+      {id: 1, product_id: 1, artikelnummer: 'KB33', verpakking_type: 'fles'},
+      {id: 2, product_id: 1, artikelnummer: 'KB75', verpakking_type: 'fles'},
+    ])
+    const av = eenAfvulling('OUD')
+    expect(wcVoorraadVoorArtikel(kadeblondFles, ctx({afvullingen: av, skuData: data}))).toBe(0)
+    expect(wcVoorraadVoorArtikel({...kadeblondFles, artikelnummer: 'KB75'}, ctx({afvullingen: av, skuData: data}))).toBe(0)
+  })
+
+  it('verweesde voorraad van een ander product of een andere verpakking telt niet', () => {
+    const nieuw = {...kadeblondFles, artikelnummer: 'NIEUW33'}
+    const data = skuData([{id: 1, product_id: 1, artikelnummer: 'NIEUW33', verpakking_type: 'fles'}])
+    expect(wcVoorraadVoorArtikel(nieuw, ctx({afvullingen: [{id: 1, artikel_sku: 'OUD', product_id: 2, verpakking_type: 'fles', hoeveelheid: 30}], skuData: data}))).toBe(0)
+    expect(wcVoorraadVoorArtikel(nieuw, ctx({afvullingen: [{id: 1, artikel_sku: 'OUD', product_id: 1, verpakking_type: 'fust', hoeveelheid: 30}], skuData: data}))).toBe(0)
+    // Zonder artikellijst is niet te zeggen of de SKU verweesd is: dan telt hij niet (het oude gedrag).
+    expect(wcVoorraadVoorArtikel(nieuw, ctx({afvullingen: eenAfvulling('OUD')}))).toBe(0)
+  })
+})
+
 describe('wcVoorraadLijst / gewijzigdeVoorraad', () => {
   const producten = [{id: 1, naam: 'Kadeblond'}]
   const productArtikelen = [

@@ -1164,6 +1164,8 @@ export interface BewaardeBankTransactie {
   gekoppeldFactuurId?: number | null
   gekoppeldInkoopId?: number | null
   gekoppeldKapitaalId?: number | null
+  /** De afstorting of opname in `kas_boekingen` (utils/kas.ts). */
+  gekoppeldKasId?: number | null
   gekoppeldBtwPeriode?: string
   gekoppeldSndPeriode?: string
   gekoppeldAccijnsMaand?: string
@@ -1302,7 +1304,15 @@ export interface VerkoopFactuur {
   // Zelfde rollover als bij inkoop (InkoopFactuur.btw_periode): alleen gezet
   // wanneer de factuurdatum in een al ingediende of betaalde BTW-periode valt.
   // De omzet-BTW telt dan mee in de lopende aangifte, niet in de ingediende.
+  // Tweede gebruik (1.13.64): de factuur van een webshoporder die al in een
+  // ingediende aangifte zat (betaald in het vorige kwartaal, later afgerond)
+  // draagt die ingediende periode — hij telt daar en niet nog eens op zijn
+  // eigen datum (`btwPeriodeVoorOrderFactuur` in utils/btw.ts).
   btw_periode?: string
+  // "Telt in deze periode": de gebruiker heeft bij een indiening van vóór
+  // 1.13.64 aangegeven dat de webshoporder toen niet is aangegeven
+  // (`mogelijkDubbelAangegeven`); de vraag komt dan niet terug.
+  btw_periode_beoordeeld?: boolean
   // Overgenomen van de WooCommerce-order: wanneer en waarmee de klant betaald
   // heeft. Stuurt de betaalde-factuurmail en het "voldaan"-blok op de PDF.
   wc_betaald_datum?: string
@@ -2559,6 +2569,7 @@ export type JournaalBron =
   | 'inkoop_factuur'
   | 'accijns_aangifte'
   | 'btw_aangifte'
+  | 'kas'
 
 export interface JournaalRegel {
   id: number
