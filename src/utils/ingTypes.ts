@@ -83,3 +83,26 @@ export const ingredientenVoorType = <T extends {naam?: string, type?: string}>(
       return String(a.naam || '').localeCompare(String(b.naam || ''), 'nl')
     })
 }
+
+// ── Hernoemen (Instellingen → Categorieën) ───────────────────────────────────
+// De naam ís de sleutel: ingrediënten, de standaard-BTW en de standaardtoevoeging
+// verwijzen ernaar, dus die gaan mee. De ingebouwde typen (Mout, Hop, Gist …)
+// staan vast: de berekeningen (IBU, schalen, allergenen) herkennen ze aan hun naam.
+
+export const isVastIngType = (typ: string): boolean => BUILTIN_ING_TYPES.includes(typ)
+
+/** De lijst met de nieuwe naam; `null` = niet toegestaan (leeg, vast of dubbel). */
+export function hernoemIngType(types: readonly string[], oud: string, nieuw: string): string[] | null {
+  const naam = nieuw.trim()
+  if (!naam || naam === oud || isVastIngType(oud) || types.includes(naam) || !types.includes(oud)) return null
+  return types.map(x => x === oud ? naam : x)
+}
+
+/** Een tabel per type (BTW, toevoeging): de waarde verhuist mee. */
+export function hernoemSleutel<T>(tabel: Record<string, T> | null | undefined, oud: string, nieuw: string): Record<string, T> {
+  const uit = { ...(tabel || {}) }
+  if (!(oud in uit)) return uit
+  uit[nieuw] = uit[oud]
+  delete uit[oud]
+  return uit
+}

@@ -31,7 +31,7 @@
 
 import {
   besteMatch, scoreMatch, gekoppeldeFactuurIds, isGekoppeld, isPspTransactie,
-  isBelastingdienstTransactie, pspKandidaten, zoekPspCombinatie, txKey,
+  isBelastingdienstTransactie, isBetaaldViaBank, isInkoopBetaaldViaBank, pspKandidaten, zoekPspCombinatie, txKey,
   type MatchKandidaat, type MatchTransactie,
 } from './bank'
 import { isVerkoopFactuurOpen, openInkoopFacturen } from './facturen'
@@ -202,10 +202,9 @@ function bereidVoor(ctx: VoorstelContext): Voorbereid {
   return {
     ctx,
     verkoopOpen: verkoop.filter(isVerkoopFactuurOpen).map(vk),
-    // Voldaan door een creditnota (utils/retour.ts): daar hoort geen bijschrijving bij.
-    verkoopBetaald: verkoop.filter((f: any) => f.status === 'betaald' && f.betaald_door_creditnota == null).map(vk),
+    verkoopBetaald: verkoop.filter(isBetaaldViaBank).map(vk),
     inkoopOpen: openIn.map((f: any) => ik(f)),
-    inkoopBetaald: inkoop.filter((f: any) => f.status === 'betaald').map((f: any) => ik(f)),
+    inkoopBetaald: inkoop.filter(isInkoopBetaaldViaBank).map((f: any) => ik(f)),
     creditnotasOpen: openIn.filter((f: any) => (Number(f.totaal_bruto) || 0) < 0).map((f: any) => ik(f, true)),
     bezetVerkoop: gekoppeldeFactuurIds(koppelingen, 'verkoop'),
     bezetInkoop: gekoppeldeFactuurIds(koppelingen, 'inkoop'),

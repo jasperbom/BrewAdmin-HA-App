@@ -185,7 +185,7 @@ const VoorraadKaart: React.FC<VoorraadKaartProps> = (p) => {
   const groepKop = (g: VoorraadVerpakking) => (
     <div className={`px-4 py-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 ${telefoon ? '' : 'bg-gray-50 border-t border-gray-100'}`}>
       {telefoon
-        ? <h4 className="w-full text-[15px] font-semibold text-gray-900">{g.naam || t('lbl_onbekend')}</h4>
+        ? <h2 className="w-full text-[15px] font-semibold text-gray-900">{g.naam || t('lbl_onbekend')}</h2>
         : <span className="text-sm font-semibold text-gray-900">{g.naam || t('lbl_onbekend')}</span>}
       <span className="text-sm">{groepRegel(g, p.dekking[g.sleutel] ?? null)}</span>
       <span className={telefoon ? '' : 'ml-auto'}><TekortChip g={g} /></span>

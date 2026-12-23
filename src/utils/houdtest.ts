@@ -21,7 +21,7 @@ import type { AfvulSessie, Afvulling, EtiketControle, HaccpInst, Paraaf, Verkoop
 import {
   haccpInst, sessieHoudtestDagen, sessieEtiketteren, type BlokkadeReden,
 } from './haccp'
-import { fmtDagMaand } from './format'
+import { fmtDagMaand, lokaleDag } from './format'
 
 // ── Datums ───────────────────────────────────────────────────────────────────
 
@@ -87,15 +87,19 @@ export const laatsteVerkoopVrijgave = (
 export const houdtestVoorBatch = (
   batchId: number,
   sessies: AfvulSessie[] | null | undefined,
-  vrijgaven: VerkoopVrijgave[] | null | undefined
+  vrijgaven: VerkoopVrijgave[] | null | undefined,
+  afvullingen?: Array<Partial<Afvulling>> | null
 ): HoudtestStand | null => {
+  // Een afgebroken sessie telt alleen als er al bier uit kwam: dat staat in
+  // quarantaine en moet langs de houdtest, anders komt het er nooit meer uit.
+  const gevuld = (s: AfvulSessie) => (afvullingen || []).some(a => a && a.sessie_id === s.id && a.in_quarantaine)
   const eigen = (sessies || [])
-    .filter(s => s && s.batch_id === batchId && s.status !== 'afgebroken' && sessieHoudtestDagen(s) > 0)
+    .filter(s => s && s.batch_id === batchId && sessieHoudtestDagen(s) > 0 && (s.status !== 'afgebroken' || gevuld(s)))
     .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')))
   if (!eigen.length) return null
   // De houdtestflessen komen uit één sessie: die bepaalt de dag en de SG.
   const bron = eigen.find(s => s.houdtest_flessen) || eigen[0]
-  const afgevuld_op = String(bron.start || '').slice(0, 10)
+  const afgevuld_op = lokaleDag(bron.start)
   const dagen = Math.max(...eigen.map(sessieHoudtestDagen))
   const sg = sgGetal(bron.sg_afvullen) ?? eigen.map(s => sgGetal(s.sg_afvullen)).find(x => x != null) ?? null
   const vrijgave = laatsteVerkoopVrijgave(batchId, vrijgaven)
@@ -185,7 +189,7 @@ export const bouwVerkoopVrijgave = (
 ): VerkoopVrijgave => ({
   id,
   batch_id: stand.batch_id,
-  datum: String(paraaf.tijdstip || '').slice(0, 10),
+  datum: lokaleDag(paraaf.tijdstip),
   afgevuld_op: stand.afgevuld_op,
   houdtest_dagen: stand.dagen,
   ...(stand.sg_afvullen != null ? {sg_afvullen: stand.sg_afvullen} : {}),
@@ -270,7 +274,7 @@ export const teEtiketteren = (
   afvullingen: Array<Partial<Afvulling>> | null | undefined
 ): Array<{sessie: AfvulSessie; aantal: number}> =>
   (sessies || [])
-    .filter(s => s && s.batch_id === batchId && sessieEtiketteren(s) === 'na_vrijgave' && s.status !== 'afgebroken')
+    .filter(s => s && s.batch_id === batchId && sessieEtiketteren(s) === 'na_vrijgave')
     .map(sessie => ({
       sessie,
       aantal: (afvullingen || [])
@@ -285,11 +289,12 @@ export const houdtestAanDeBeurt = (
   batches: Array<{id: number; status?: string}> | null | undefined,
   sessies: AfvulSessie[] | null | undefined,
   vrijgaven: VerkoopVrijgave[] | null | undefined,
-  vandaag: string
+  vandaag: string,
+  afvullingen?: Array<Partial<Afvulling>> | null
 ): number[] =>
   (batches || []).filter(b => {
     if (!b) return false
-    const h = houdtestVoorBatch(b.id, sessies, vrijgaven)
+    const h = houdtestVoorBatch(b.id, sessies, vrijgaven, afvullingen)
     if (!h || h.stand !== 'quarantaine') return false
     const nog = dagenTot(vandaag, h.klaar_op)
     return nog != null && nog <= 0

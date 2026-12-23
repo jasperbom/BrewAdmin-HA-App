@@ -4,6 +4,125 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.76] — 2026-12-23
+
+### PDF-lezer bijgewerkt
+
+- `pdfjs-dist` van 3.11 naar 5.4: het bekende lek waarmee een kwaadaardige PDF
+  code kon uitvoeren is dicht (het riskante deel stond al uit). In de onderdelen
+  die de app gebruikt zijn geen bekende lekken meer.
+- Facturen, uitbetalingsverslagen en scans zien er hetzelfde uit en leveren
+  dezelfde tekst; ook scans in JPEG 2000, JBIG2 en faxformaat.
+- De app is ruim 1 MB kleiner.
+
+### Samengevoegd met 1.13.63 t/m 1.13.73
+
+Twee controles van de hele app liepen naast elkaar. Waar ze hetzelfde oplosten
+geldt de strengste regel:
+
+- Een doorverwijzing van een winkel of dienst wordt alleen nog gevolgd binnen
+  dezelfde host en poort, en nooit van https naar http. Naar een ander adres gaat
+  geen verzoek meer (1.13.63 stuurde het zonder sleutel door).
+- Houdt een ander veiligheidsincident hetzelfde bier tegen, dan blijft het dicht,
+  ook als dat incident al is afgesloten met het gevaar bevestigd.
+- Een contant betaalde bon, een factuur die door een creditnota is voldaan en een
+  inkoop uit de kas worden nooit aan een banktransactie gekoppeld.
+- Een bijlage wordt pas verwijderd nadat de wijziging is opgeslagen, en alleen met
+  een geldige bestandsnaam.
+- Opslaan bij het sluiten van de app vergelijkt id's op dezelfde manier als de rest
+  (`1` en `1.0` zijn hetzelfde record).
+
+---
+
+## [1.13.75] — 2026-12-23
+
+### Bier vrijgeven na een afgekeurde sluitcontrole
+
+- Bier dat door een afgekeurde sluitcontrole (CCP 2) geblokkeerd is, staat
+  bovenaan de batch, per lotcode met het aantal dat er nog is. *Vrijgeven* vraagt
+  een onderbouwing en legt die met je paraaf vast als afwijking. Dat kon eerder
+  nergens, terwijl de app het wel beloofde.
+- Rust er ook een veiligheidsincident op het bier, is de houdtest afgekeurd of
+  loopt de quarantaine nog, dan blijft het daarvoor dicht.
+- Uitslaan van bier dat nog niet vrij is: de melding noemt niet meer altijd de
+  sluitcontrole, maar ook quarantaine en het etiket.
+
+---
+
+## [1.13.74] — 2026-12-22
+
+### Hele app nagelopen: fouten, veiligheid en leesbaarheid
+
+**Gegevens gaan niet meer verloren**
+
+- Is de server bij het openen even weg (herstart, 502), dan zegt de app dat en
+  laadt vanzelf opnieuw. Eerder telde een mislukte lading soms als "leeg".
+- De app sluiten binnen de vijf seconden van "Ongedaan maken": de handeling
+  wordt nu ook echt opgeslagen. Staat er nog iets onverzonden, dan vraagt de
+  browser het eerst.
+- Een tekst met een halve emoji hield het opslaan van die hele lijst tegen.
+- Excel-backup: tekens als `&amp;` en `_x000D_` komen ongewijzigd terug, ook
+  uit oudere backups.
+- Serverbackup: een bijlage die niet veranderde staat nog maar één keer op
+  schijf. In `/backup/brewadmin` staan de bijlagen in de map `bijlagen`, naast
+  de ZIP's. Bij een volle schijf wordt er toch opgeruimd.
+- "Alle data wissen" vergat onder meer tankstatussen, reinigingen en merch.
+
+**Verkoop en webshop**
+
+- De voorraad gaat alleen naar de winkel na een verse import én met de laatste
+  stand van andere tabbladen; ook bij "Push alles".
+- Een afwijkend verzendadres staat op de bestelling en op de pakbon.
+- Een gast met dezelfde naam als een andere klant (ander e-mailadres) komt niet
+  meer op diens kaart; de order houdt zijn eigen adres en e-mail.
+- Meer picken dan besteld kan niet meer. Een leeg telveld bij merch wordt geen 0.
+- Statiegeld retour: niet meer dan er uitstaat, en dubbelklikken maakt geen
+  tweede creditnota.
+- Een creditnota krijgt zijn eigen mailtekst in plaats van de factuurtekst.
+
+**Boekhouding**
+
+- Een MT940-bestand met meer rekeningen wordt per rekening ingelezen.
+- Bij een factuur waar al een bijschrijving aan hangt, biedt de app geen
+  herinnering meer aan.
+- Een bijlage wordt pas verwijderd als niets er meer naar verwijst.
+- Een ingrediënttype hernoemen neemt de ingrediënten, de standaard-BTW en de
+  standaardtoevoeging mee. De ingebouwde typen staan vast.
+
+**Productie en HACCP**
+
+- Bij een open veiligheidsincident is ook bier geblokkeerd dat daarna nog wordt
+  afgevuld, en een houdtest of een ander incident heft die blokkade niet op.
+- Bij CCP 2-afkeur telt ook mee wat in dezelfde minuut is gevuld.
+- Data (brouwdag, afvuldag) volgen de dag van hier, niet die van UTC.
+- Een tank verwijderen heeft vijf seconden terugweg.
+
+**Veiligheid**
+
+- Alleen het eigen script van de app mag draaien: een script dat via een
+  productomschrijving of layout binnenkomt, start niet.
+- De doorgang naar WooCommerce, Brewfather en Home Assistant laat alleen de
+  aanroepen door die de app gebruikt. Sleutels gaan niet mee bij een
+  doorverwijzing naar een andere server.
+- Een stilgevallen verbinding houdt de server niet meer bezet; een onverwachte
+  fout geeft een nette melding.
+- Wie in Home Assistant is verwijderd of uitgezet, verliest zijn sessie op de
+  directe poort.
+- `dompurify`, `semver` en `brace-expansion` bijgewerkt.
+
+**Schermen**
+
+- Lichtgrijze en oranje tekst is overal minstens 4,5:1.
+- HACCP, Ingrediënten en Statiegeld hebben dezelfde tabbladen, op een telefoon
+  op één regel en groot genoeg om te tikken.
+- Statiegeld en Instellingen passen op een telefoon.
+- Vergistingsgrafiek: letters 11 px, datum als dag-maand, geen lege drukas en de
+  zoomhint alleen met een muis.
+- Ruim 160 invoervelden hebben een naam voor een schermlezer; koppen staan in
+  volgorde.
+- Loopt de app zelf vast, dan staat er een melding met *Herladen* in plaats van
+  een wit scherm.
+
 ## [1.13.73] — 2026-12-02
 
 ### Retour en deelcreditnota

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { t } from '../i18n'
 import { newId, volgendFactuurNummer } from '../utils/api'
 import { fmt, fmtD, fmtQty, tod } from '../utils/format'
+import StatusChips from '../components/ui/StatusChips'
 import Btn from '../components/ui/Btn'
 import Inp from '../components/ui/Inp'
 import Sel from '../components/ui/Sel'
@@ -119,13 +120,31 @@ const StatiegeldPage: React.FC<Props> = ({
     setRetourFor(klant)
   }
 
+  // Het nummer ophalen duurt even: een tweede klik in die tijd maakte een
+  // tweede creditnota, met eigen nummer en journaalboeking.
+  const retourBezigRef = React.useRef(false)
+  const [retourBezig, setRetourBezig] = useState(false)
   const saveRetour = async () => {
+    if (retourBezigRef.current) return
+    retourBezigRef.current = true
+    setRetourBezig(true)
+    try { await maakRetour() } finally { retourBezigRef.current = false; setRetourBezig(false) }
+  }
+  const maakRetour = async () => {
     if (!retourFor) return
     setRetourFout('')
     const items = Object.entries(retourQty)
       .map(([vpId, qStr]) => ({ vpId: Number(vpId), aantal: Number(qStr || 0) }))
       .filter(it => it.aantal > 0)
     if (items.length === 0) { setRetourFout(t('statiegeld_err_geen_aantal')); return }
+    // Niet meer terug dan er uitstaat: anders krijgt de klant statiegeld terug
+    // dat hij nooit betaalde.
+    const teVeel = items.find(it => it.aantal > Number(retourFor.perVerpakking?.[it.vpId]?.aantal || 0))
+    if (teVeel) {
+      const p = retourFor.perVerpakking?.[teVeel.vpId]
+      setRetourFout(t('statiegeld_err_te_veel').replace('{naam}', p?.naam || '').replace('{n}', String(p?.aantal || 0)))
+      return
+    }
 
     // Originele factuurdata zoeken voor klantgegevens
     const refFact = (verkoopFacturen || []).find((f: any) =>
@@ -194,25 +213,17 @@ const StatiegeldPage: React.FC<Props> = ({
     setRetourQty({})
   }
 
-  const tabBtn = (key: Tab, label: string) => (
-    <button
-      key={key}
-      onClick={() => setTab(key)}
-      className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === key ? 't-tab font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <div>
       <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center gap-x-1 gap-y-2 flex-wrap min-w-0">
           <h2 className="text-xl font-bold text-gray-800 mr-4">{t('nav_statiegeld')}</h2>
-          {tabBtn('config', t('statiegeld_tab_config'))}
-          {tabBtn('snd', t('statiegeld_tab_snd'))}
-          {tabBtn('fust', t('statiegeld_tab_fust'))}
-          {tabBtn('mutaties', t('statiegeld_tab_mutaties'))}
+          <StatusChips<Tab> label={t('nav_statiegeld')} waarde={tab} onKies={setTab} cls="w-full sm:w-auto" chips={[
+            {id: 'config', label: t('statiegeld_tab_config')},
+            {id: 'snd', label: t('statiegeld_tab_snd')},
+            {id: 'fust', label: t('statiegeld_tab_fust')},
+            {id: 'mutaties', label: t('statiegeld_tab_mutaties')},
+          ]} />
         </div>
       </div>
 
@@ -223,11 +234,11 @@ const StatiegeldPage: React.FC<Props> = ({
             <p className="text-sm text-gray-600 mb-3 max-w-prose">{t('statiegeld_config_help')}</p>
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-500">
+                <thead className="hidden sm:table-header-group bg-gray-50 text-xs text-gray-500">
                   <tr>
                     <th className="px-3 py-2 text-left">{t('lbl_name')}</th>
-                    <th className="px-3 py-2 text-left">{t('lbl_type')}</th>
-                    <th className="px-3 py-2 text-right">{t('packaging_content')}</th>
+                    <th className="px-3 py-2 text-left hidden sm:table-cell">{t('lbl_type')}</th>
+                    <th className="px-3 py-2 text-right hidden sm:table-cell">{t('packaging_content')}</th>
                     <th className="px-3 py-2 text-left">{t('statiegeld_soort')}</th>
                     <th className="px-3 py-2 text-right">{t('statiegeld_bedrag')}</th>
                   </tr>
@@ -237,13 +248,17 @@ const StatiegeldPage: React.FC<Props> = ({
                     <tr><td colSpan={5} className="px-3 py-8 text-center text-gray-400">{t('msg_no_packaging')}</td></tr>
                   )}
                   {(verpakkingen || []).map((v: any) => (
-                    <tr key={v.id} className="border-t">
-                      <td className="px-3 py-2 font-medium text-gray-800">{v.naam}</td>
-                      <td className="px-3 py-2 text-gray-500">{v.type || '—'}</td>
-                      <td className="px-3 py-2 text-right text-gray-500">{Number(v.inhoud_liter || 0)}L</td>
-                      <td className="px-3 py-2">
+                    <tr key={v.id} className="border-t grid grid-cols-[minmax(0,1fr)_auto] items-center py-1 sm:table-row sm:py-0">
+                      <td className="col-span-2 px-0 sm:px-3 py-2 font-medium text-gray-800">
+                        {v.naam}
+                        <span className="block text-xs font-normal text-gray-500 sm:hidden">{[v.type, `${Number(v.inhoud_liter || 0)} L`].filter(Boolean).join(' · ')}</span>
+                      </td>
+                      <td className="px-3 py-2 text-gray-500 hidden sm:table-cell">{v.type || '—'}</td>
+                      <td className="px-3 py-2 text-right text-gray-500 hidden sm:table-cell">{Number(v.inhoud_liter || 0)} L</td>
+                      <td className="px-0 sm:px-3 pb-2 sm:py-2">
                         <select
-                          className="t-input rounded border border-gray-300 px-2 py-1 text-sm"
+                          aria-label={`${t('statiegeld_soort')}, ${v.naam}`}
+                          className="t-input rounded border border-gray-300 px-2 py-1 text-sm min-h-tap sm:min-h-0 w-full sm:w-auto"
                           value={v.statiegeld_soort || ''}
                           onChange={(e) => updateVerpakking(v.id, { statiegeld_soort: e.target.value || null })}
                         >
@@ -252,11 +267,14 @@ const StatiegeldPage: React.FC<Props> = ({
                           <option value="fust">{t('statiegeld_fust')}</option>
                         </select>
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="pl-3 pr-0 sm:px-3 pb-2 sm:py-2 text-right whitespace-nowrap">
+                        <span className="text-gray-500 mr-1" aria-hidden="true">€</span>
                         <input
                           type="number"
                           step="0.01"
-                          className="t-input rounded border border-gray-300 px-2 py-1 text-sm w-24 text-right"
+                          min="0"
+                          aria-label={`${t('statiegeld_bedrag')}, ${v.naam}`}
+                          className="t-input rounded border border-gray-300 px-2 py-1 text-sm w-24 text-right min-h-tap sm:min-h-0"
                           value={v.statiegeld_bedrag != null ? String(v.statiegeld_bedrag) : ''}
                           onChange={(e) => updateVerpakking(v.id, { statiegeld_bedrag: Number(e.target.value || 0) })}
                           placeholder="0.00"
@@ -349,7 +367,7 @@ const StatiegeldPage: React.FC<Props> = ({
                     <th className="px-3 py-2 text-left">{t('statiegeld_uit')}</th>
                     <th className="px-3 py-2 text-right">{t('statiegeld_stuks')}</th>
                     <th className="px-3 py-2 text-right">{t('statiegeld_waarde_uit')}</th>
-                    <th className="px-3 py-2" />
+                    <th className="px-3 py-2"><span className="sr-only">{t('lbl_acties')}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -409,7 +427,7 @@ const StatiegeldPage: React.FC<Props> = ({
                       </td>
                       <td className="px-3 py-2 text-gray-600 text-xs">{r.omschrijving}</td>
                       <td className="px-3 py-2 text-right text-gray-700">{fmtQty(r.hoeveelheid)}</td>
-                      <td className="px-3 py-2 text-right font-semibold" style={{ color: r.netto < 0 ? 'rgb(220 38 38)' : 'var(--t-accent)' }}>€ {fmt(r.netto)}</td>
+                      <td className="px-3 py-2 text-right font-semibold" style={{ color: r.netto < 0 ? 'rgb(220 38 38)' : 'var(--t-accent-text, var(--t-accent))' }}>€ {fmt(r.netto)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -444,7 +462,7 @@ const StatiegeldPage: React.FC<Props> = ({
             {retourFout && <p role="alert" className="text-sm text-red-600 mt-1">{retourFout}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Btn v="secondary" onClick={() => setRetourFor(null)}>{t('btn_cancel')}</Btn>
-              <Btn onClick={saveRetour}>{t('statiegeld_creditnota_aanmaken')}</Btn>
+              <Btn onClick={saveRetour} disabled={retourBezig}>{t('statiegeld_creditnota_aanmaken')}</Btn>
             </div>
           </div>
         </Modal>

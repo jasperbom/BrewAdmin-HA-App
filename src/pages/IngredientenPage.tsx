@@ -10,6 +10,7 @@ import { verpakkingKostenPerStuk } from '../utils/verpakkingKosten'
 import { verpakkingVoorraad } from '../utils/verpakkingVoorraad'
 import { convertEenheid, compatibeleEenheden, BUILTIN_ING_TYPES, BUILTIN_KOSTEN_SOORTEN, EENHEDEN, ONDERDEEL_TYPES, onderdeelTypeLabel, VERPAKKING_DEFAULTS, LOT_BREW_FIELDS_PER_TYPE, BREW_PROP_UNITS } from '../utils/constants'
 import { getEffectiveBrewProps, getEffectiveBrewProp, stripEmptyBrewProps, formatBrewValue } from '../utils/brewProps'
+import StatusChips from '../components/ui/StatusChips'
 import Modal from '../components/ui/Modal'
 import Btn from '../components/ui/Btn'
 import Inp from '../components/ui/Inp'
@@ -255,6 +256,8 @@ const IngredientenPage: React.FC<Props> = ({
   // ophalen en de voorraad terugsturen staan elk apart aan of uit.
   const bfIngLezen = bfMag(bfCreds, 'ingredienten', 'lezen')
   const bfVoorraadSchrijven = bfMag(bfCreds, 'voorraad', 'schrijven')
+  const ingRef = React.useRef(ing)
+  ingRef.current = ing
   const runBfIngSync = async () => {
     if (!bfIngLezen) {
       setBfMsg('⚠ ' + t('settings_brewfather_section')); return
@@ -262,7 +265,10 @@ const IngredientenPage: React.FC<Props> = ({
     setBfSyncing(true); setBfMsg('')
     try {
       const { fermentables, hops, yeasts, miscs } = await bfGetIngredients()
-      let updated = [...ing]
+      // Op de lijst zoals hij bij het opslaan is: het ophalen duurt even, en wat er
+      // intussen is vastgelegd (allergenen, een nieuw ingrediënt) mag niet verdwijnen.
+      const voegSamen = (lijst: any[]) => {
+      let updated = [...lijst]
       let nieuw = 0, gekoppeld = 0
       const processItem = (bfItem: any, appType: string, cat: string) => {
         const naam = (bfItem.name || '').trim()
@@ -287,7 +293,10 @@ const IngredientenPage: React.FC<Props> = ({
       hops.forEach((h: any) => processItem(h, 'Hop', 'hops'))
       yeasts.forEach((y: any) => processItem(y, 'Gist', 'yeasts'))
       miscs.forEach((m: any) => processItem(m, 'Overig', 'miscs'))
-      setIng(updated)
+      return { updated, nieuw, gekoppeld }
+      }
+      const { nieuw, gekoppeld } = voegSamen(ingRef.current || [])
+      setIng((prev: any[]) => voegSamen(prev || []).updated)
       logAudit(auditLog, setAuditLog, { entiteit: 'Ingrediënt', entiteit_id: 0, actie: 'gewijzigd', omschrijving: `Brewfather ingrediënt sync: ${nieuw} nieuw, ${gekoppeld} gekoppeld` })
       setBfMsg(t('msg_bf_ing_sync_success').replace('{n}', String(nieuw)).replace('{m}', String(gekoppeld)))
     } catch (e: any) { setBfMsg(t('msg_bf_sync_failed').replace('{msg}', e.message || String(e))) }
@@ -375,6 +384,9 @@ const IngredientenPage: React.FC<Props> = ({
       setLotBezig(false)
     }
     const cleanBrewProps = stripEmptyBrewProps(lotEdit.bf_props)
+    const oudeQty = Number(showLot.hoeveelheid) || 0
+    const nieuweQty = Number(lotEdit.hoeveelheid) || 0
+    const qtyGewijzigd = nieuweQty !== oudeQty
     setLots((prev: any[]) => prev.map((l: any) => {
       if (l.id !== showLot.id) return l
       const next: any = {
@@ -384,11 +396,12 @@ const IngredientenPage: React.FC<Props> = ({
         factuur_nummer: lotEdit.factuur_nummer,
         aankoop_datum: lotEdit.aankoop_datum,
         eenheid: lotEdit.eenheid,
-        hoeveelheid: Number(lotEdit.hoeveelheid) || 0,
+        // Alleen als hij hier gewijzigd is: anders zette het opslaan van een THT
+        // de voorraad terug naar de stand van toen het venster openging.
+        ...(qtyGewijzigd ? { hoeveelheid: Number(lotEdit.hoeveelheid) || 0, beschikbaar: (Number(lotEdit.hoeveelheid) || 0) > 0 } : {}),
         houdbaarheid: lotEdit.houdbaarheid || null,
         prijs_per_eenheid: lotEdit.prijs_per_eenheid !== '' ? Number(lotEdit.prijs_per_eenheid) : null,
         gn_code: lotEdit.gn_code || undefined,
-        beschikbaar: (Number(lotEdit.hoeveelheid) || 0) > 0,
       }
       if (Object.keys(cleanBrewProps).length > 0) next.bf_props = cleanBrewProps
       else delete next.bf_props
@@ -398,9 +411,7 @@ const IngredientenPage: React.FC<Props> = ({
     // Mutatielog sluitend houden (ERP-plan 0.7): een voorraadwijziging via het
     // bewerkformulier is een correctie en hoort — net als doCorrectie — in
     // voorraad_log, anders ontstaat een niet-verklaard verschil in het verloop.
-    const oudeQty = Number(showLot.hoeveelheid) || 0
-    const nieuweQty = Number(lotEdit.hoeveelheid) || 0
-    if (nieuweQty !== oudeQty) {
+    if (qtyGewijzigd) {
       addLog({
         ingredient_id: showLot.ingredient_id,
         ingredient_naam: ing.find((i: any) => i.id === showLot.ingredient_id)?.naam || '',
@@ -649,24 +660,19 @@ const IngredientenPage: React.FC<Props> = ({
 
   const verpakkingLeegChip = <span className="text-xs font-semibold text-red-700 bg-red-100 rounded px-1.5 py-0.5">{t('ing_verpakking_leeg_chip')}</span>
 
-  const tabBtn = (tabId: string, label: string, badge?: React.ReactNode) => (
-    <button onClick={() => setTab(tabId)}
-      className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors inline-flex items-center gap-1.5 ${tab === tabId ? 't-tab font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
-      {label}{badge}
-    </button>
-  )
-
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 min-w-0">
           <h2 className="text-xl font-bold text-gray-800 mr-4 flex items-center gap-1.5">
             {tab === 'verpakkingen' ? t('ing_tab_packaging') : tab === 'mutaties' ? t('ing_tab_mutations') : t('ing_tab_ingredients')}
             {tab === 'verpakkingen' && verpakkingen.some((v: any) => Number(v.voorraad || 0) === 0) && verpakkingLeegChip}
           </h2>
-          {tabBtn('ingredienten', t('ing_tab_ingredients'))}
-          {tabBtn('verpakkingen', t('ing_tab_packaging'), verpakkingen.some((v: any) => Number(v.voorraad || 0) === 0) ? verpakkingLeegChip : undefined)}
-          {tabBtn('mutaties', t('ing_tab_mutations'))}
+          <StatusChips label={t('ing_tab_ingredients')} waarde={tab} onKies={setTab} cls="w-full sm:w-auto" chips={[
+            {id: 'ingredienten', label: t('ing_tab_ingredients')},
+            {id: 'verpakkingen', label: t('ing_tab_packaging'), extra: verpakkingen.some((v: any) => Number(v.voorraad || 0) === 0) ? verpakkingLeegChip : undefined},
+            {id: 'mutaties', label: t('ing_tab_mutations')},
+          ]} />
         </div>
         {tab === 'ingredienten' && (
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -756,7 +762,7 @@ const IngredientenPage: React.FC<Props> = ({
                       <th className="px-3 py-2 text-left">{t('lbl_lot_short')}</th>
                       <th className="px-3 py-2 text-right">{t('lbl_quantity_short')}</th>
                       <th className="px-3 py-2 text-left">{t('lbl_tht')}</th>
-                      <th className="px-3 py-2 text-left"></th>
+                      <th className="px-3 py-2 text-left"><span className="sr-only">{t('lbl_acties')}</span></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -980,7 +986,7 @@ const IngredientenPage: React.FC<Props> = ({
                     <th className="px-3 py-2 text-left">{t('packaging_components')}</th>
                     <th className="px-3 py-2 text-right">{t('packaging_available')}</th>
                     <th className="px-3 py-2 text-right font-semibold text-gray-600">{t('packaging_cost_per_unit')}</th>
-                    <th className="px-3 py-2"></th>
+                    <th className="px-3 py-2"><span className="sr-only">{t('lbl_acties')}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -993,7 +999,7 @@ const IngredientenPage: React.FC<Props> = ({
                         <td className="px-3 py-2.5 font-medium">{v.naam}{v.type && <span className="ml-1.5 text-xs text-gray-400 capitalize">{v.type}</span>}</td>
                         <td className="px-3 py-2.5 text-right text-gray-500">{Number(v.inhoud_liter || 0)}L</td>
                         <td className="px-3 py-2.5 text-xs text-gray-500">
-                          {(Array.isArray(v.onderdelen) ? v.onderdelen : []).length === 0 ? <span className="text-gray-300">{t('packaging_no_components')}</span> : (Array.isArray(v.onderdelen) ? v.onderdelen : []).map((o: any) => { const od = onderdelen.find((d: any) => d.id === o.onderdeel_id); return od ? <span key={o.onderdeel_id} className="inline-block mr-2">{o.aantal}× {od.naam}</span> : null })}
+                          {(Array.isArray(v.onderdelen) ? v.onderdelen : []).length === 0 ? <span className="text-gray-400">{t('packaging_no_components')}</span> : (Array.isArray(v.onderdelen) ? v.onderdelen : []).map((o: any) => { const od = onderdelen.find((d: any) => d.id === o.onderdeel_id); return od ? <span key={o.onderdeel_id} className="inline-block mr-2">{o.aantal}× {od.naam}</span> : null })}
                         </td>
                         <td className="px-3 py-2.5 text-right">
                           <span className={`font-mono font-semibold ${stock === 0 ? 'text-red-600' : stock <= 5 ? 'text-yellow-600' : 'text-gray-800'}`}>{stock}</span>
@@ -1030,7 +1036,7 @@ const IngredientenPage: React.FC<Props> = ({
                     <th className="px-3 py-2 text-left">{t('onderdeel_type')}</th>
                     <th className="px-3 py-2 text-right">{t('lbl_stock')}</th>
                     <th className="px-3 py-2 text-right">{t('packaging_cost_per_unit')}</th>
-                    <th className="px-3 py-2"></th>
+                    <th className="px-3 py-2"><span className="sr-only">{t('lbl_acties')}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -1147,7 +1153,7 @@ const IngredientenPage: React.FC<Props> = ({
                 <div>
                   <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_quantity')}</label>
                   <div className="flex gap-2">
-                    <input type="number" className="flex-1 border rounded px-2 py-1.5 text-sm" value={le('hoeveelheid')} onChange={e => setLe('hoeveelheid', e.target.value)} placeholder="0" />
+                    <input aria-label={t('lbl_quantity')} type="number" className="flex-1 border rounded px-2 py-1.5 text-sm" value={le('hoeveelheid')} onChange={e => setLe('hoeveelheid', e.target.value)} placeholder="0" />
                     <select className="border rounded px-2 py-1.5 text-sm" value={le('eenheid')} onChange={e => setLe('eenheid', e.target.value)}>
                       {EENHEDEN.map((e: string) => <option key={e} value={e}>{t('unit_' + e.toLowerCase())}</option>)}
                     </select>
@@ -1188,7 +1194,7 @@ const IngredientenPage: React.FC<Props> = ({
                             return (
                               <div key={fld.key}>
                                 <label className="block text-xs font-medium text-gray-600 mb-1">{labelWithUnit}</label>
-                                <select value={String(val)} onChange={e => setBp(fld.key, e.target.value)}
+                                <select aria-label={labelWithUnit} value={String(val)} onChange={e => setBp(fld.key, e.target.value)}
                                   className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm t-input focus:outline-none">
                                   <option value="">—</option>
                                   {(fld.options || []).map((o: string) => <option key={o} value={o}>{o}</option>)}
@@ -1348,7 +1354,7 @@ const IngredientenPage: React.FC<Props> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('lbl_bestaand_onderdeel')}</label>
-                <select className="w-full border rounded px-2 py-1.5 text-sm" value={odAddForm.od_id} onChange={e => { const od = onderdelen.find((o: any) => o.id === Number(e.target.value)); od ? setOdAddForm((f: any) => ({ ...f, od_id: String(od.id), naam: od.naam, type: od.type || '' })) : setOdAddForm((f: any) => ({ ...f, od_id: '', naam: '', type: '' })) }}>
+                <select aria-label={t('lbl_bestaand_onderdeel')} className="w-full border rounded px-2 py-1.5 text-sm" value={odAddForm.od_id} onChange={e => { const od = onderdelen.find((o: any) => o.id === Number(e.target.value)); od ? setOdAddForm((f: any) => ({ ...f, od_id: String(od.id), naam: od.naam, type: od.type || '' })) : setOdAddForm((f: any) => ({ ...f, od_id: '', naam: '', type: '' })) }}>
                   <option value="">— {t('lbl_or_new_ingredient')} —</option>
                   {[...onderdelen].sort((a: any, b: any) => a.naam.localeCompare(b.naam, 'nl')).map((o: any) => <option key={o.id} value={String(o.id)}>{o.naam}</option>)}
                 </select>

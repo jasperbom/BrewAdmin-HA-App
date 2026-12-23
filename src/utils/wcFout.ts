@@ -20,6 +20,7 @@ export type WcOorzaak =
   | 'dns'          // hostnaam niet te resolven
   | 'verbinding'   // verbinding geweigerd/verbroken
   | 'netwerk'      // overige netwerkfout richting de winkel
+  | 'doorverwijzing' // de winkel verwijst door naar een ander adres; dat volgen we niet
   | 'auth'         // 401/403: API-sleutels ontbreken of geven geen toegang
   | 'niet_gevonden'// 404
   | 'winkel'       // 5xx afkomstig van WooCommerce zelf
@@ -35,7 +36,7 @@ export interface WcFout {
 }
 
 const _OORZAKEN: readonly string[] = [
-  'timeout', 'certificaat', 'tls', 'dns', 'verbinding', 'netwerk',
+  'timeout', 'certificaat', 'tls', 'dns', 'verbinding', 'netwerk', 'doorverwijzing',
 ]
 
 /** Leid uit status + body af wat er misging. */

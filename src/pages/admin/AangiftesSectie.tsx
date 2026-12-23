@@ -168,6 +168,10 @@ function AangiftesSectie() {
   }, [tab, btwTelling, accAlle, jaar])
 
   // ── Webshopverkopen ophalen (WooCommerce) ────────────────────────────────
+  // Welk jaar er nu gekozen is: wissel je tijdens het laden, dan zijn de orders
+  // van het vorige jaar niet meer waar je naar kijkt.
+  const jaarRef = React.useRef(jaar)
+  jaarRef.current = jaar
   const haalWebshop = async (j: number) => {
     if (!wcCreds?.enabled || !wcCreds.storeUrl) { setWcFout(t('msg_wc_not_active_settings')); return }
     setWcBezig(true); setWcFout('')
@@ -175,15 +179,19 @@ function AangiftesSectie() {
       const alle: any[] = []
       let pg = 1
       while (true) {
-        const qs = `orders?per_page=100&page=${pg}&status=any&after=${j}-01-01T00:00:00&before=${j}-12-31T23:59:59&orderby=date&order=desc`
+        // Een maand eerder beginnen: de winkel filtert op besteldatum, de aangifte
+        // telt op betaaldatum. Een order van oudejaarsavond die in januari betaald
+        // werd viel anders in geen enkel jaar.
+        const qs = `orders?per_page=100&page=${pg}&status=any&after=${j - 1}-11-30T23:59:59&before=${j}-12-31T23:59:59&orderby=date&order=desc`
         const batch = await wcGet(qs)
+        if (jaarRef.current !== j) return
         alle.push(...batch)
         if (batch.length < 100) break
         pg++
       }
       setWcOrders(alle)
       setWcGeladen(true)
-    } catch (e: any) { setWcFout(t('msg_fetch_error') + wcFoutMelding(e, t)) }
+    } catch (e: any) { if (jaarRef.current === j) setWcFout(t('msg_fetch_error') + wcFoutMelding(e, t)) }
     finally { setWcBezig(false) }
   }
 
@@ -451,7 +459,7 @@ function AangiftesSectie() {
   const webshopMelding = tab === 'btw' && (wcFout || wcGeladen) ? (
     wcFout
       ? <p role="alert" className="text-sm text-red-700">{wcFout}</p>
-      : <p className="text-xs text-green-700">{t('msg_aangifte_loaded').replace('{n}', String(wcOrders.length)).replace('{year}', String(jaar))}</p>
+      : <p className="text-xs text-green-700">{t('msg_aangifte_loaded').replace('{n}', String(wcOrders.filter(o => String(o?.date_created || '').startsWith(String(jaar))).length)).replace('{year}', String(jaar))}</p>
   ) : null
 
   // ── Detail van de gekozen periode ────────────────────────────────────────

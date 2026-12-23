@@ -13,6 +13,12 @@ describe('parseWcFout', () => {
     expect(f.detail).toBe('')
   })
 
+  it('kent een doorverwijzing van de winkel, met een eigen melding', () => {
+    const f = parseWcFout(502, {oorzaak: 'doorverwijzing'})
+    expect(f.oorzaak).toBe('doorverwijzing')
+    expect(wcFoutTekst(f, t)).toContain('wc_fout_doorverwijzing')
+  })
+
   it('negeert een onbekende oorzaakscode en valt terug op de status', () => {
     expect(parseWcFout(502, {oorzaak: 'onzin'}).oorzaak).toBe('winkel')
   })

@@ -33,7 +33,7 @@ import { crafteryMeta } from '../utils/craftery'
 import { bierInvulVelden, bierInfoVoorArtikel } from '../utils/bierinfo'
 import { htmlToPdfBase64 } from '../utils/pdf'
 import { qrDataUrl } from '../utils/qr'
-import { importeerWcOrders, pasImportToe, importAuditRegels, importMelding } from '../utils/wcOrderImport'
+import { metVerzendadres, verzendAdresTekst } from '../utils/adres'
 import { wcTerugschrijfPlan, wcSyncVelden, WcSyncDoel } from '../utils/wcTerugschrijven'
 import { afhaalLink, afhaalmomentLabel, wilVerzendbevestiging, afhaalmomentVerstreken, wachtOpAfhaalmoment, MailKnop,
   afhaalHerinneringenVerstuurd, afhaalTermijnDatum, afhaalTermijnVoorbij, afhaalMomentNaTermijn, afhaalLaatsteDag } from '../utils/levering'
@@ -159,7 +159,8 @@ interface BestellingenPageProps {
   navDoel?: AttentieDoel | null
   onNavDoelConsumed?: () => void
   /** Order-meta van het vinkje "mail na je bestelling" (utils/naAankoopMail.ts); leeg = niet lezen. */
-  mailVinkjeMeta?: string
+  /** Webshoporders nu ophalen (App.tsx, met de import-lease); geeft de schermtekst. */
+  importeerWc?: () => Promise<string>
 }
 
 // Een orderregel die met "Verwijderen" uit beeld gaat: vijf seconden terugweg
@@ -194,7 +195,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   merchVoorraadLog=[], setMerchVoorraadLog=()=>{},
   navDoel=null, onNavDoelConsumed=()=>{},
   verkoopCtx: verkoopCtxProp = null,
-  mailVinkjeMeta = '',
+  importeerWc,
 }) => {
   // De geopende bestelling. De route is de bron (App.tsx): een bestelling
   // openen of sluiten wijzigt de URL, zodat de terugknop van het toestel, een
@@ -307,7 +308,16 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   const [manualFout, setManualFout] = useState('')
   const [regelFout, setRegelFout] = useState('')
 
-  const selectedOrder = (bestellingen||[]).find((b: any) => b.id === selectedId)
+  // Een regel die met "Verwijderen" op de UndoBar wacht telt al niet meer mee:
+  // niet in beeld, niet in het totaal en ook niet op een factuur of pakbon die in
+  // die vijf seconden gemaakt wordt.
+  const selectedOrder = React.useMemo(() => {
+    const o = (bestellingen||[]).find((b: any) => b.id === selectedId)
+    const voor = `${REGEL_UNDO}${o?.id}-`
+    const actie = String(undo.actie?.id || '')
+    if (!o || !actie.startsWith(voor)) return o
+    return {...o, regels: (o.regels||[]).filter((r: any) => String(r.id) !== actie.slice(voor.length))}
+  }, [bestellingen, selectedId, undo.actie?.id])
 
   React.useEffect(() => { setUitleveringForm(emptyUitleveringForm) }, [selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -323,9 +333,9 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   // niet naar een klant te herleiden (handboek hoofdstuk 11).
   const afnemerVanOrder = String(resolvedSelectedOrder?.klant_bedrijf
     || resolvedSelectedOrder?.klant_naam || selectedOrder?.klant_naam || '').trim()
-  const adresVanOrder = [resolvedSelectedOrder?.klant_straat,
-    resolvedSelectedOrder?.klant_huisnummer, resolvedSelectedOrder?.klant_postcode,
-    resolvedSelectedOrder?.klant_stad].filter(Boolean).join(' ')
+  const bezorgVan = metVerzendadres(resolvedSelectedOrder)
+  const adresVanOrder = [bezorgVan?.klant_straat, bezorgVan?.klant_huisnummer, bezorgVan?.klant_postcode,
+    bezorgVan?.klant_stad].filter(Boolean).join(' ')
 
   // Lijst: statuschip én zoektekst, nieuwste eerst (utils/bestelling).
   // De afhaaltermijn (utils/orderMail → afhaalSchema) voor de chip "Over de afhaaltermijn".
@@ -548,30 +558,13 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
   }
 
   // --- WooCommerce import ---
-  // De import zelf staat in utils/wcOrderImport.ts, zodat App.tsx hem ook
-  // periodiek kan draaien; hier alleen de knop, de melding en het logboek.
+  // De import zelf draait in App.tsx (utils/wcOrderImport.ts), met de lease die
+  // tabbladen uit elkaar houdt; hier alleen de knop en de melding.
   const importWcOrders = async () => {
     if (!wcCreds?.enabled || !wcCreds?.storeUrl) { setWcMsg(t('error_no_woocommerce')); return }
+    if (!importeerWc) return
     setWcImporting(true); setWcMsg('')
-    try {
-      const refs = {artikelen, productArtikelen, producten, bat, standaardBtw: stdBtw, btwTarieven,
-        merch: merchArtikelen}
-      // Met de picks: een order die in de winkel geannuleerd is en hier nog
-      // niet gepickt, annuleert de import zelf (utils/wcOrderImport).
-      const r = await importeerWcOrders({wcGet, refs, bestellingen: bestellingen || [], klanten: klanten || [], wcCreds, t,
-        bestellingPicks: bestellingPicks || [], mailVinkjeMeta})
-      if (r.nieuw.length || Object.keys(r.updates).length) {
-        setBestellingen((prev: any[]) => pasImportToe(prev, r))
-        importAuditRegels(r).forEach(a => logAudit(auditLog, setAuditLog, {entiteit: 'Bestelling', ...a}))
-        // Automatisch versturen aan: de bevestiging, alleen voor wat hier echt
-        // nieuw binnenkwam (`pasImportToe` slaat een bekende order over).
-        const bekend = new Set((bestellingen || []).map((b: any) => b?.wc_order_id).filter((id: any) => id != null))
-        bevestigAutomatisch(r.nieuw.filter((b: any) => !bekend.has(b.wc_order_id)))
-      }
-      setWcMsg(importMelding(r, t))
-    } catch(e: any) {
-      setWcMsg(t('msg_wc_import_failed').replace('{msg}', wcFoutMelding(e, t)))
-    }
+    setWcMsg(await importeerWc())
     setWcImporting(false)
     setTimeout(() => setWcMsg(''), 8000)
   }
@@ -954,6 +947,15 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
         if (!p.aantal || p.aantal <= 0) continue
         const afvItem = (av||[]).find((a: any) => a.id === p.afvulling_id)
         if (afvItem && !afvullingVerkoopbaar(afvItem)) { setPickFout(t('err_verkoop_niet_vrij')); return }
+      }
+    }
+    // Nooit meer dan er besteld is: het meerdere ging wel van de voorraad af,
+    // maar stond op geen factuur.
+    for (const r of (selectedOrder.regels||[]).filter(isPickRegel)) {
+      const n = ((draftPicks as any)[r.id] || []).reduce((s: number, p: any) => s + (Number(p.aantal) || 0), 0)
+      if (n > Number(r.aantal || 0)) {
+        setPickFout(t('err_pick_meer_dan_besteld').replace('{bier}', String(r.bier_naam || '')).replace('{n}', String(n)).replace('{besteld}', String(r.aantal || 0)))
+        return
       }
     }
     // Valideer voorraad per afvulling voordat picks opgeslagen worden
@@ -1806,7 +1808,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     const artikel = (merchArtikelen || []).find((m: MerchArtikel) => m.id === merchMutatieForm.merch_id)
     if (!artikel) return
     const ruw = Number(String(merchMutatieForm.aantal).replace(',', '.'))
-    if (!Number.isFinite(ruw)) { setMerchMutatieFout(t('err_merch_aantal')); return }
+    if (!String(merchMutatieForm.aantal).trim() || !Number.isFinite(ruw)) { setMerchMutatieFout(t('err_merch_aantal')); return }
     setMerchMutatieFout('')
     const reden = merchMutatieForm.reden
     // Bij inkoop/retour telt het aantal op, bij een afboeking eraf; een telling
@@ -2184,12 +2186,8 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     const naarProduct = gaNaar ? (id: number) => gaNaar({pagina: 'producten', id}) : undefined
     const naarBatch = gaNaar ? (id: number) => gaNaar({pagina: 'batches', id}) : undefined
 
-    // Een regel die met "Verwijderen" op de UndoBar wacht, staat al niet meer
-    // in beeld (en telt niet meer mee in de totalen).
-    const wachtendeRegel = String(undo.actie?.id || '').startsWith(`${REGEL_UNDO}${selectedOrder.id}-`)
-      ? String(undo.actie!.id).slice(`${REGEL_UNDO}${selectedOrder.id}-`.length) : null
-    const regels = (selectedOrder.regels||[]).filter((r: any) => wachtendeRegel == null || String(r.id) !== wachtendeRegel)
-    const totalen = totalenVan({...selectedOrder, regels})
+    const regels = selectedOrder.regels || []
+    const totalen = totalenVan(selectedOrder)
     const regelIds = new Set(regels.map((r: any) => r.id))
     const losPicks = picks.filter((p: any) => !regelIds.has(p.regel_id))
 
@@ -2296,6 +2294,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
     const afhaalUrl = afhalen ? afhaalLink(wcCreds?.storeUrl, selectedOrder.wc_order_id, selectedOrder.wc_order_key) : ''
     const pd = pakbonDatumVoor(selectedOrder)
     const infoRegels: Array<[string, React.ReactNode]> = []
+    if (selectedOrder.verzend_adres) infoRegels.push([t('orders_verzendadres'), verzendAdresTekst(selectedOrder.verzend_adres)])
     if (pd && pd !== selectedOrder.datum) infoRegels.push([t('orders_pick_date'), fmtD(pd)])
     if (selectedOrder.verzend_datum) infoRegels.push([t('factuur_delivery_date'), fmtD(selectedOrder.verzend_datum)])
     if (selectedOrder.factuur_nummer) infoRegels.push([t('factuur_number'), <span className="font-mono">{selectedOrder.factuur_nummer}</span>])
@@ -3396,7 +3395,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs text-gray-500 mb-0.5">{t('manual_order_beer')} *</label>
-                    <select value={regelForm.bier_naam}
+                    <select aria-label={`${t('manual_order_beer')} *`} value={regelForm.bier_naam}
                       onChange={e => {
                         const bier = e.target.value
                         const art = artikelVoorKeuze(bier, regelForm.verpakking_type)
@@ -3412,7 +3411,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs text-gray-500 mb-0.5">{t('manual_order_packaging')} *</label>
-                    <select value={regelForm.verpakking_type}
+                    <select aria-label={`${t('manual_order_packaging')} *`} value={regelForm.verpakking_type}
                       onChange={e => {
                         const vp = e.target.value
                         const art = artikelVoorKeuze(regelForm.bier_naam, vp)
@@ -3486,7 +3485,7 @@ const BestellingenPage: React.FC<BestellingenPageProps> = ({
 
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">{t('lbl_opmerkingen')}</label>
-              <textarea value={manualForm.opmerkingen} onChange={e => setManualForm((f: any) => ({...f, opmerkingen: e.target.value}))}
+              <textarea aria-label={t('lbl_opmerkingen')} value={manualForm.opmerkingen} onChange={e => setManualForm((f: any) => ({...f, opmerkingen: e.target.value}))}
                 className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" rows={2} placeholder={t('ph_optionele_opmerkingen')} />
             </div>
           </div>

@@ -15,6 +15,7 @@ import decimal
 import email.message
 import email.policy
 import email.utils
+import functools
 import gzip
 import hashlib
 import hmac
@@ -139,7 +140,7 @@ WC_POGINGEN     = 2
 WC_RETRY_PAUZE  = 1.0
 # Oorzaakscodes die de verbindingstest aan de app doorgeeft (zie _wc_oorzaak;
 # de app vertaalt ze via utils/wcFout.ts). Alleen deze — nooit vrije tekst.
-_WC_TEST_OORZAKEN = ('timeout', 'certificaat', 'tls', 'dns', 'verbinding', 'netwerk')
+_WC_TEST_OORZAKEN = ('timeout', 'certificaat', 'tls', 'dns', 'verbinding', 'netwerk', 'doorverwijzing')
 
 # Website-telemetrie: brouwerijcijfers naar de plugin Craftery Brouwerij op de
 # webshop (zie _website_tick). Zelfde sleutel als de WooCommerce-API; de route
@@ -223,18 +224,22 @@ MAIL_EMAIL_RE            = _MailEmailRe
 # Whitelist van toegestane HA service-calls. Houdt de attack-surface klein:
 # alleen schrijfacties die de UI expliciet aanbiedt zijn toegestaan. Voeg een
 # nieuwe service pas toe als er ook een UI-knop of automatisering voor bestaat.
+#
+# Per service staat hier ook welke velden mee mogen naast `entity_id`. HA kent
+# in de payload ook `area_id`, `device_id`, `floor_id` en `label_id`: daarmee
+# schakelde één aanroep voor een tanklamp alle lampen van een hele ruimte.
 HA_ALLOWED_SERVICES = {
-    ('climate', 'set_temperature'),
-    ('climate', 'set_hvac_mode'),
-    ('climate', 'set_preset_mode'),
-    ('climate', 'turn_on'),
-    ('climate', 'turn_off'),
-    ('light',   'turn_on'),
-    ('light',   'turn_off'),
-    ('light',   'toggle'),
-    ('switch',  'turn_on'),
-    ('switch',  'turn_off'),
-    ('switch',  'toggle'),
+    ('climate', 'set_temperature'): ('temperature', 'hvac_mode', 'target_temp_low', 'target_temp_high'),
+    ('climate', 'set_hvac_mode'):   ('hvac_mode',),
+    ('climate', 'set_preset_mode'): ('preset_mode',),
+    ('climate', 'turn_on'):         (),
+    ('climate', 'turn_off'):        (),
+    ('light',   'turn_on'):         ('brightness_pct', 'brightness'),
+    ('light',   'turn_off'):        (),
+    ('light',   'toggle'):          (),
+    ('switch',  'turn_on'):         (),
+    ('switch',  'turn_off'):        (),
+    ('switch',  'toggle'):          (),
 }
 
 # HA-domeinen die via het list-endpoint uit te filteren zijn. Onbekende waarden
@@ -298,16 +303,20 @@ _SEC_HEADERS = [
 
 # Extra headers only on the HTML page. De build is volledig single-file
 # (alles geïnlined door vite-plugin-singlefile), dus externe CDN's zijn niet
-# nodig — alleen 'unsafe-inline' voor de bundle en blob: voor workers. Elke
-# extra whitelisted host zou een XSS toestaan om willekeurige scripts na te
-# laden, dus houd deze lijst leeg.
+# nodig — alleen het eigen script en blob: voor workers. Elke extra
+# whitelisted host zou een XSS toestaan om willekeurige scripts na te laden, dus
+# houd deze lijst leeg. Het eigen script staat er met zijn hash in
+# (`_csp_voor`): een script of `onerror=` dat via gegevens in de pagina belandt
+# (een winkelomschrijving, een eigen factuurlayout) draait dan niet.
+# `'wasm-unsafe-eval'` staat alleen het compileren van WebAssembly toe (de JPEG
+# 2000-decoder van pdf.js in zijn worker), geen `eval` van JavaScript.
 # `img-src` bevat bewust geen `https:`: een externe afbeelding is bij een XSS
 # een uitlekkanaal (beacon), terwijl `connect-src` op 'self' staat. Externe
 # afbeeldingen (zoals WooCommerce-productfoto's) toont de app daarom niet
 # inline, alleen als link (WcProductModal, `veiligeAfbeeldingUrl`).
 _CSP = (
     "default-src 'none'; "
-    "script-src 'unsafe-inline'; "
+    "script-src {script} 'wasm-unsafe-eval'; "
     "style-src 'unsafe-inline'; "
     "worker-src blob:; "
     "connect-src 'self'; "
@@ -318,7 +327,22 @@ _CSP = (
     "base-uri 'self'; "
     "form-action 'self'"
 )
-_HTML_EXTRA = [('Content-Security-Policy', _CSP), ('Cache-Control', 'no-cache, must-revalidate')]
+_SCRIPT_RE = re.compile(rb'<script\b[^>]*>(.*?)</script\s*>', re.IGNORECASE | re.DOTALL)
+
+
+def _csp_voor(html: bytes) -> str:
+    """De CSP voor deze pagina, met de hash van elk inline script erin. Zonder
+    scripts (een onverwachte build) de oude, ruimere regel: liever een pagina die
+    werkt dan een wit scherm."""
+    hashes = []
+    for m in _SCRIPT_RE.finditer(html):
+        # De browser hasht de tekst na het gelijktrekken van de regeleinden.
+        inhoud = m.group(1).replace(b'\r\n', b'\n').replace(b'\r', b'\n')
+        hashes.append("'sha256-" + base64.b64encode(hashlib.sha256(inhoud).digest()).decode() + "'")
+    return _CSP.format(script=' '.join(hashes) or "'unsafe-inline'")
+
+
+_HTML_EXTRA = [('Cache-Control', 'no-cache, must-revalidate')]
 
 
 _TRUSTED_ORIGINS = frozenset((
@@ -345,7 +369,7 @@ def _trusted_origin(origin: str) -> str | None:
 # Per thema één variant (`themas`): het opgeslagen thema (`nav_theme`) gaat
 # al in de <head> mee — zie `_pas_thema_toe`. De ruwe velden `body`/`gzip`/
 # `etag` blijven de ongewijzigde build (terugval en tests).
-_static_cache: dict = {'mtime': None, 'body': b'', 'gzip': b'', 'etag': '', 'themas': {}}
+_static_cache: dict = {'mtime': None, 'body': b'', 'gzip': b'', 'etag': '', 'csp': '', 'themas': {}}
 _static_cache_lock = threading.Lock()
 
 # Spiegel van NAV_THEMES in src/utils/constants.ts (alleen wat de eerste
@@ -430,6 +454,8 @@ def _laad_static(thema: str = _THEMA_STANDAARD) -> dict:
             _static_cache['body'] = body
             _static_cache['gzip'] = gzip.compress(body, compresslevel=6)
             _static_cache['etag'] = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            # Het thema verandert alleen stijl en meta, nooit het script.
+            _static_cache['csp'] = _csp_voor(body)
             _static_cache['themas'] = {}
         entry = _static_cache['themas'].get(naam)
         if entry is None:
@@ -441,7 +467,7 @@ def _laad_static(thema: str = _THEMA_STANDAARD) -> dict:
                          'gzip': gzip.compress(body, compresslevel=6),
                          'etag': '"' + hashlib.sha256(body).hexdigest()[:32] + '"'}
             _static_cache['themas'][naam] = entry
-        return dict(entry)
+        return {**entry, 'csp': _static_cache['csp']}
 
 
 # Wanneer de app als HA-addon draait (SUPERVISOR_TOKEN aanwezig) mag alleen de
@@ -517,68 +543,112 @@ def _extract_upload_filename(path: str, prefix: str) -> str | None:
     return filename if _valid_upload_filename(filename) else None
 
 
-def _pad_blijft_binnen_route(path: str) -> bool:
-    """True als een proxy-subpad binnen zijn route blijft: geen `.`/`..`-deel
-    in het pad vóór de query, ook niet percent-gecodeerd (`%2e%2e`, `..%2f`),
-    geen backslash en geen pad dat met `/` begint.
+# Subpad van een proxyverzoek. Het pad zelf bestaat uit gewone segmenten: geen
+# `..`, geen `//`, geen procentcodes en alleen ASCII. Anders klopt de controle
+# op het pad (de richting per onderdeel, de toegestane routes) niet meer met wat
+# de andere server ervan maakt.
+_PROXY_PAD_RE = re.compile(r'[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*')
+# Namen in de query: beginnen met een letter, plus `_fields`. Bewust streng:
+# WordPress leest `?_method=DELETE` als een andere HTTP-methode, ook bij een GET.
+# Daarmee kon een alleen-lezen-gebruiker producten en bestellingen uit de winkel
+# verwijderen. PHP maakt van een punt of spatie in een naam een `_`, dus alles
+# wat geen gewone naam is valt af.
+_PROXY_NAAM_RE = re.compile(r'(?:[a-z][a-z0-9_]*(?:\[[0-9]*\])?|_fields)')
 
-    De tekens zelf waren al beperkt, maar `.` en `/` zijn nodig — en daarmee
-    kon `orders/../../../wp/v2/users` de WooCommerce-route verlaten: de proxy
-    stuurde het verzoek dan naar een willekeurige REST-route van de winkel
-    (GET voor elke rol, PUT/POST voor elke schrijvende rol). Zelfde regel als
-    `proxyPadVeilig` in src/utils/apiPad.ts."""
-    route = path.split('?', 1)[0]
-    if not route or route.startswith('/'):
+
+def _proxy_subpad_ok(path: str, tekens: str) -> bool:
+    """Is dit een gewoon subpad + query voor een externe API? `tekens` = wat er
+    naast letters en cijfers in de query mag staan."""
+    pad, _, query = (path or '').partition('?')
+    if not _PROXY_PAD_RE.fullmatch(pad):
         return False
-    for vorm in (route, urllib.parse.unquote(route)):
-        if '\\' in vorm or any(deel in ('.', '..') for deel in vorm.split('/')):
-            return False
-    return True
+    if not all((c.isascii() and c.isalnum()) or c in tekens for c in query):
+        return False
+    return all(_PROXY_NAAM_RE.fullmatch(urllib.parse.unquote_plus(deel.split('=', 1)[0]))
+               for deel in query.split('&') if deel)
 
 
 def _valid_bf_path(path: str) -> bool:
-    """Allow only safe characters in a Brewfather sub-path + query string."""
-    return (bool(path) and all(c.isalnum() or c in '-_/?=&.' for c in path)
-            and _pad_blijft_binnen_route(path))
+    """Een Brewfather-subpad + query, en alleen de onderdelen die de app gebruikt."""
+    return (_proxy_subpad_ok(path, '-_=&.')
+            and re.split(r'[/?]', path, maxsplit=1)[0] in _BF_ONDERDELEN)
 
 
 def _valid_wc_path(path: str) -> bool:
-    """Allow safe characters for a WooCommerce API sub-path + query string."""
-    return (bool(path) and all(c.isalnum() or c in '-_/?=&.:%+,[]@' for c in path)
-            and _pad_blijft_binnen_route(path))
+    """Een WooCommerce-subpad + query."""
+    return _proxy_subpad_ok(path, "-_=&.:%+,[]@~!*'()/")
 
 
-class _VeiligeRedirect(urllib.request.HTTPRedirectHandler):
-    """Volgt een doorverwijzing, maar neemt inloggegevens niet mee naar een
-    andere host. urllib stuurt de Authorization-kop standaard ook naar het
-    adres waarnaar wordt doorverwezen: verwijst een winkel (of een gekaapte
-    DNS-naam) door naar elders, dan gingen de WooCommerce-sleutel, de
-    Brewfather-sleutel of het Supervisor-token daar ook heen."""
+# De onderdelen van de Brewfather-API die de app leest of schrijft.
+_BF_ONDERDELEN = frozenset({'recipes', 'inventory', 'batches'})
 
-    _GEHEIME_KOPPEN = ('authorization', 'x-api-key', 'cookie', 'proxy-authorization')
+# Wat de app in de winkel doet, per methode. De API-sleutel van de winkel kan
+# veel meer (terugbetalingen, klanten, betaalinstellingen mét hun sleutels);
+# via deze proxy kan alleen dit. Nieuwe aanroep in de app = een regel erbij.
+_WC_TOEGESTAAN = {
+    'GET': (
+        r'products', r'products/\d+', r'products/(?:categories|tags|shipping_classes)',
+        r'orders', r'orders/\d+', r'settings/advanced',
+    ),
+    'PUT': (r'products/\d+', r'orders/\d+'),
+    'POST': (r'products', r'products/(?:categories|tags)', r'orders/\d+/notes'),
+}
+
+
+def _wc_toegestaan(methode: str, subpad: str) -> bool:
+    """Mag deze aanroep via de proxy naar de winkel?"""
+    pad = (subpad or '').partition('?')[0]
+    return any(re.fullmatch(patroon, pad) for patroon in _WC_TOEGESTAAN.get(methode, ()))
+
+
+def _ha_veld_ok(v) -> bool:
+    """Eén waarde in een HA-service-aanroep: een korte tekst of een eindig getal."""
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return math.isfinite(v)
+    return isinstance(v, str) and len(v) <= 64
+
+
+# ── Doorverwijzingen bij aanroepen met een sleutel ─────────────────────────
+# urllib volgt een doorverwijzing vanzelf, stuurt de Authorization-kop dan mee
+# naar het nieuwe adres (ook een ander domein) en maakt van een POST een GET
+# zonder inhoud. Een verlopen of overgenomen winkeldomein kreeg zo de
+# API-sleutels, en "product aanmaken" leek gelukt zonder dat er iets gebeurde.
+class _VeiligeDoorverwijzing(urllib.request.HTTPRedirectHandler):
+    """Volgt een doorverwijzing alleen bij een GET en binnen dezelfde host
+    (met of zonder `www.`, zelfde poort) en nooit van https terug naar http.
+    De rest komt terug als 3xx: naar een ander domein gaat geen verzoek en dus
+    ook geen sleutel, en een dienst op internet kan de server niet naar een
+    intern adres sturen (de Supervisor, een andere addon)."""
+
+    @staticmethod
+    def _host(delen) -> str:
+        host = (delen.hostname or '').lower()
+        return host[4:] if host.startswith('www.') else host
+
+    @classmethod
+    def _mag(cls, van: str, naar: str) -> bool:
+        a, b = urllib.parse.urlsplit(van), urllib.parse.urlsplit(naar)
+        standaard = {'http': 80, 'https': 443}
+        if b.scheme not in standaard or (a.scheme == 'https' and b.scheme != 'https'):
+            return False
+        try:
+            poorten = (a.port or standaard.get(a.scheme), b.port or standaard[b.scheme])
+        except ValueError:
+            return False
+        return (cls._host(a) == cls._host(b)
+                and (poorten[0] == poorten[1] or poorten == (80, 443)))
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        nieuw = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if nieuw is None:
+        if req.get_method() != 'GET' or not self._mag(req.full_url, newurl):
             return None
-        oud_host = urllib.parse.urlsplit(req.full_url).netloc.lower()
-        nieuw_host = urllib.parse.urlsplit(newurl).netloc.lower()
-        if oud_host != nieuw_host:
-            # Een dienst op internet die naar een intern adres doorverwijst
-            # (de Supervisor, een andere addon, deze server zelf) laat de
-            # server daar namens hem aankloppen. Van intern naar intern mag:
-            # een winkel op het eigen netwerk is een gewone opstelling.
-            if _is_private_url(newurl) and not _is_private_url(req.full_url):
-                raise urllib.error.HTTPError(newurl, code, 'doorverwijzing naar een intern adres geweigerd',
-                                             headers, fp)
-            for verzameling in (nieuw.headers, nieuw.unredirected_hdrs):
-                for kop in [k for k in verzameling if k.lower() in self._GEHEIME_KOPPEN]:
-                    del verzameling[kop]
-        return nieuw
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-# Voor élke urlopen() in dit bestand (proxies, HA, meldingen).
-urllib.request.install_opener(urllib.request.build_opener(_VeiligeRedirect))
+# Voor élke `urlopen` in dit proces: er is geen aanroep die naar een ander
+# domein doorverwezen hoort te worden.
+urllib.request.install_opener(urllib.request.build_opener(_VeiligeDoorverwijzing()))
 
 
 def _load_wc_creds() -> dict | None:
@@ -652,6 +722,11 @@ def _wc_request(creds: dict, method: str, subpath: str, body: bytes | None = Non
             with urllib.request.urlopen(req, timeout=WC_TIMEOUT) as resp:
                 return resp.status, resp.read()
         except urllib.error.HTTPError as e:
+            # Een doorverwijzing die we niet volgen (`_VeiligeDoorverwijzing`):
+            # de aanroep is dus níét uitgevoerd, en dat moet de app zeggen.
+            if 300 <= e.code < 400:
+                oorzaak = 'doorverwijzing'
+                break
             # Een echt antwoord van de winkel (401, 404, 500 …) — doorgeven,
             # niet opnieuw proberen: dat verandert het antwoord niet.
             return e.code, e.read() or b'{}'
@@ -1178,6 +1253,7 @@ def _bf_request(uid: str, api_key: str, url: str, method: str = 'GET',
 # ZIP-backups daar nog. Bestaat de map niet (addon zonder mapping, lokale
 # dev), dan wordt de off-volume stap stil overgeslagen.
 OFFSITE_BACKUP_DIR = Path('/backup/brewadmin')
+OFFSITE_BIJLAGEN_MAP = 'bijlagen'
 
 
 _backup_run_lock = threading.Lock()
@@ -1243,27 +1319,80 @@ def _run_backup_ronde() -> str:
              level=logging.ERROR)
     # Upload-bijlagen (factuur-PDF's/afbeeldingen) horen bij de administratie
     # en vallen onder dezelfde bewaarplicht — meenemen in de backup.
+    vorige = _vorige_dagmap(today)
     if UPLOAD_DIR.is_dir():
-        shutil.copytree(UPLOAD_DIR, dest / UPLOAD_DIR.name, dirs_exist_ok=True)
+        _kopieer_map(UPLOAD_DIR, dest / UPLOAD_DIR.name,
+                     vorige / UPLOAD_DIR.name if vorige else None)
     # Server-audit (ERP-plan 1.5) hoort óók bij de administratie.
     if AUDIT_DIR.is_dir():
-        shutil.copytree(AUDIT_DIR, dest / AUDIT_DIR.name, dirs_exist_ok=True)
+        _kopieer_map(AUDIT_DIR, dest / AUDIT_DIR.name,
+                     vorige / AUDIT_DIR.name if vorige else None)
     _offsite_backup(dest, today)
     return today
+
+
+def _vorige_dagmap(today: str) -> 'Path | None':
+    """De nieuwste dagmap van vóór vandaag, of None."""
+    mappen = [m for m in BACKUP_DIR.iterdir()
+              if m.is_dir() and re.fullmatch(r'\d{4}-\d{2}-\d{2}', m.name) and m.name < today]
+    return max(mappen, key=lambda m: m.name) if mappen else None
+
+
+def _zelfde_bestand(a: Path, b: Path) -> bool:
+    try:
+        sa, sb = a.stat(), b.stat()
+    except OSError:
+        return False
+    return sa.st_size == sb.st_size and sa.st_mtime_ns == sb.st_mtime_ns
+
+
+def _kopieer_map(bron: Path, doel: Path, vorige: 'Path | None') -> None:
+    """Kopie van een map in de dagmap. Een bestand dat in de vorige dagmap al zo
+    stond wordt een harde link in plaats van een nieuwe kopie: de bijlagen
+    veranderen nooit, en elke dag opnieuw kopiëren liet de schijf vollopen (de
+    database staat op dezelfde). Elke dagmap blijft op zichzelf compleet, en
+    een map opruimen haalt alleen zijn eigen verwijzing weg."""
+    for f in sorted(bron.rglob('*')):
+        if not f.is_file():
+            continue
+        rel = f.relative_to(bron)
+        naar = doel / rel
+        if _zelfde_bestand(f, naar):
+            continue
+        naar.parent.mkdir(parents=True, exist_ok=True)
+        # Nooit in een bestaand bestand schrijven: dat kan een gedeelde link zijn.
+        naar.unlink(missing_ok=True)
+        if vorige is not None and _zelfde_bestand(f, vorige / rel):
+            try:
+                os.link(vorige / rel, naar)
+                continue
+            except OSError:
+                pass  # bestandssysteem zonder harde links
+        shutil.copy2(f, naar)
 
 
 def _offsite_backup(dest: Path, today: str) -> None:
     """Schrijf de dag-backup als ZIP naar de HA /backup-map (ander volume).
     Atomair via tmp+rename; fouten alleen loggen zodat de lokale backup
-    nooit faalt door een ontbrekende/volle backup-map."""
+    nooit faalt door een ontbrekende/volle backup-map.
+
+    De bijlagen (factuur-PDF's, foto's) staan niet in elke ZIP maar één keer in
+    `bijlagen/` ernaast: ze veranderen nooit, en alle ZIP's samen werden anders
+    vele malen zo groot als de administratie zelf. Uit die map verdwijnt niets
+    vanzelf (bewaarplicht)."""
     if not OFFSITE_BACKUP_DIR.parent.is_dir():
         return
+    tmp = OFFSITE_BACKUP_DIR / f'.brewadmin_backup_{today}.zip.tmp'
     try:
         OFFSITE_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = OFFSITE_BACKUP_DIR / f'.brewadmin_backup_{today}.zip.tmp'
+        bijlagen = dest / UPLOAD_DIR.name
+        if bijlagen.is_dir():
+            apart = OFFSITE_BACKUP_DIR / OFFSITE_BIJLAGEN_MAP
+            apart.mkdir(mode=0o700, exist_ok=True)
+            _kopieer_map(bijlagen, apart, None)
         with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
             for f in sorted(dest.rglob('*')):
-                if f.is_file():
+                if f.is_file() and bijlagen not in f.parents:
                     zf.write(f, str(f.relative_to(dest)))
             # De credentials in de dagmap zijn al versleuteld; het commentaar
             # zegt dat tegen _versleutel_bestaande_backups.
@@ -1272,6 +1401,11 @@ def _offsite_backup(dest: Path, today: str) -> None:
         os.chmod(tmp, 0o600)
         os.replace(tmp, OFFSITE_BACKUP_DIR / f'brewadmin_backup_{today}.zip')
     except OSError as exc:
+        # Een halve ZIP op een volle schijf neemt alleen plaats in.
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
         _log('backup', f'offsite backup failed: {exc}', level=logging.ERROR)
 
 
@@ -1783,6 +1917,8 @@ _MIN_AUDIT_BEWAREN = 3
 
 def _cleanup_backups() -> None:
     """Remove backup directories that no longer meet the retention policy."""
+    if not BACKUP_DIR.is_dir():
+        return
     today = datetime.date.today()
     mappen = []
     for entry in sorted(BACKUP_DIR.iterdir()):
@@ -1805,15 +1941,49 @@ def _cleanup_backups() -> None:
 def _backup_loop(interval: float = 86400.0) -> None:
     """Background loop: run backup + cleanup once per day."""
     while True:
-        try:
-            _run_backup()
-            _cleanup_backups()
-            _cleanup_offsite_backups()
-            _versleutel_bestaande_backups()
-            _cleanup_audit()
-        except Exception as exc:
-            _log('backup', f'error: {exc}', level=logging.ERROR)
+        _backup_ronde_alles()
         time.sleep(interval)
+
+
+def _delta_vorm_ok(delta) -> bool:
+    """Vorm van een delta in een commit: dezelfde eisen als `/api/delta/<key>`."""
+    if not isinstance(delta, dict):
+        return False
+    upserts, deletes = delta.get('upsert'), delta.get('delete')
+    if not isinstance(upserts, list) or not isinstance(deletes, list):
+        return False
+    if any(not isinstance(r, dict) or r.get('id') is None for r in upserts):
+        return False
+    if any(isinstance(d, (dict, list)) or d is None for d in deletes):
+        return False
+    ids = [_record_id_tekst(r['id']) for r in upserts]
+    return len(set(ids)) == len(ids) and not set(ids) & {_record_id_tekst(d) for d in deletes}
+
+
+def _pas_delta_toe(huidig, delta: dict) -> 'list | None':
+    """De lijst ná de delta; None als de opgeslagen lijst zich er niet voor leent
+    (geen lijst, records zonder id of met een dubbele id)."""
+    if not isinstance(huidig, list):
+        return None
+    ids = [_record_id_tekst(r['id']) for r in huidig if isinstance(r, dict) and r.get('id') is not None]
+    if len(ids) != len(huidig) or len(set(ids)) != len(ids):
+        return None
+    nieuw = {_record_id_tekst(r['id']): r for r in delta['upsert']}
+    weg = {_record_id_tekst(d) for d in delta['delete']}
+    uit = [nieuw.pop(rid, r) for rid, r in zip(ids, huidig) if rid not in weg]
+    return uit + list(nieuw.values())
+
+
+def _backup_ronde_alles() -> None:
+    """Opruimen en backup, elke stap los: op een volle schijf mislukt de backup,
+    en juist dan moet het opruimen doorgaan (het stond erna en werd overgeslagen,
+    elke dag opnieuw). Daarom ook eerst opruimen."""
+    for stap in (_cleanup_backups, _cleanup_offsite_backups, _run_backup,
+                 _versleutel_bestaande_backups, _cleanup_audit):
+        try:
+            stap()
+        except Exception as exc:
+            _log('backup', f'{stap.__name__}: {exc}', level=logging.ERROR)
 
 
 # ── Automatische gistmetingen ─────────────────────────────────────────────
@@ -1909,11 +2079,25 @@ def _json_compact(waarde) -> str:
     het vangnet voor een servertick die er toch één aanlevert: die waarde
     wordt null, net als bij JSON.stringify, in plaats van een schrijffout."""
     try:
-        return json.dumps(waarde, ensure_ascii=False, separators=(',', ':'),
-                          allow_nan=False)
+        tekst = json.dumps(waarde, ensure_ascii=False, separators=(',', ':'),
+                           allow_nan=False)
     except ValueError:
-        return json.dumps(_zonder_niet_eindig(waarde), ensure_ascii=False,
-                          separators=(',', ':'), allow_nan=False)
+        tekst = json.dumps(_zonder_niet_eindig(waarde), ensure_ascii=False,
+                           separators=(',', ':'), allow_nan=False)
+    return _zonder_los_surrogaat(tekst)
+
+
+def _zonder_los_surrogaat(tekst: str) -> str:
+    """Een halve emoji (een tekst die middenin is afgeknipt) is geen geldige
+    UTF-8: het opslaan liep daarop stuk en de app bleef het eindeloos opnieuw
+    proberen. Zo'n half teken wordt het vervangteken."""
+    if tekst.isascii():
+        return tekst
+    try:
+        tekst.encode('utf-8')
+        return tekst
+    except UnicodeEncodeError:
+        return tekst.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
 
 
 def _weiger_niet_eindig(token: str):
@@ -2951,6 +3135,41 @@ def _ha_gebruikerslijst() -> list[dict] | None:
             'eigenaar': bool(u.get('is_owner')),
         })
     return gebruikers
+
+
+def _sessies_controleer() -> int:
+    """Beëindig de sessies van gebruikers die in HA verwijderd of uitgezet zijn.
+    Een sessie schuift bij gebruik vanzelf door; zonder deze controle hield een
+    vertrokken medewerker met 'onthoud mij' toegang zolang hij de app maar
+    opende. Is de gebruikerslijst niet te lezen, dan blijft alles staan.
+    Geeft het aantal beëindigde sessies."""
+    with _sessie_lock:
+        if not _sessies:
+            return 0
+    lijst = _ha_gebruikerslijst()
+    actief = {_normaliseer_gebruiker(g['gebruikersnaam']) for g in lijst or () if g['gebruikersnaam']}
+    if not actief:
+        return 0
+    with _sessie_lock:
+        weg = [(tok, s['gebruiker']) for tok, s in _sessies.items()
+               if _normaliseer_gebruiker(s['gebruiker']) not in actief]
+        for tok, _ in weg:
+            del _sessies[tok]
+    if weg:
+        _sessies_bewaar(force=True)
+        for gebruiker in sorted({g for _, g in weg}):
+            _audit_write('sessie_ingetrokken', '-', gebruiker=gebruiker)
+        _log('sessie', f'{len(weg)} sessie(s) beëindigd: gebruiker bestaat niet meer in HA of staat uit')
+    return len(weg)
+
+
+def _sessie_controle_loop(interval: float = 900.0) -> None:
+    while True:
+        time.sleep(interval)
+        try:
+            _sessies_controleer()
+        except Exception as exc:
+            _log('sessie', f'sessiecontrole mislukt: {exc}', level=logging.ERROR)
 
 
 def _addon_opties() -> dict:
@@ -7625,6 +7844,7 @@ class BrouwerijServer(http.server.ThreadingHTTPServer):
             tls = self.tls_context.wrap_socket(request, server_side=True)
         except OSError:  # ssl.SSLError, timeout, verbroken verbinding
             return  # process_request_thread ruimt de socket op
+        # De handler zet zijn eigen (ruimere) timeout in setup().
         tls.settimeout(None)
         try:
             super().finish_request(tls, client_address)
@@ -7632,22 +7852,79 @@ class BrouwerijServer(http.server.ThreadingHTTPServer):
             self.shutdown_request(tls)
 
 
+class _BrokkenSchrijver:
+    """Schrijft een antwoord in brokken. De sockettimeout geldt voor één
+    `sendall` als geheel: in één keer zou een grote pagina of backup-ZIP over
+    een trage verbinding halverwege afgebroken worden, terwijl er gewoon
+    voortgang is."""
+    BROK = 64 * 1024
+
+    def __init__(self, wfile):
+        self._wfile = wfile
+
+    def write(self, data) -> int:
+        view = memoryview(data)
+        for i in range(0, len(view), self.BROK):
+            self._wfile.write(view[i:i + self.BROK])
+        return len(view)
+
+    def __getattr__(self, naam):
+        return getattr(self._wfile, naam)
+
+
+def _foutgrens(methode):
+    """Vangnet om een do_*-methode. Een onverwachte fout sloot de verbinding
+    zonder antwoord: de app zag "netwerkfout" en probeerde het opnieuw. Nu komt
+    er een 500 en een regel in het log. Een verbroken of stilgevallen verbinding
+    is geen fout van de server."""
+    @functools.wraps(methode)
+    def omhuld(self):
+        try:
+            methode(self)
+        except (ConnectionError, TimeoutError, ssl.SSLError):
+            self.close_connection = True
+        except Exception as exc:
+            _log('server', f'{self.command} {self.path.split("?")[0][:120]} mislukt: '
+                           f'{type(exc).__name__}: {str(exc)[:200]}', level=logging.ERROR)
+            self.close_connection = True
+            if self._kop_verstuurd:
+                return
+            self._headers_buffer = []
+            try:
+                self._json(500, {'error': 'internal error'})
+            except OSError:
+                pass
+    return omhuld
+
+
 class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
 
-    # Zonder tijdslimiet hield elke verbinding die niets stuurt een thread en
-    # een bestandsnummer vast, voor altijd — op de directe poort zonder login.
-    # Een paar honderd stille verbindingen legden zo ook de ingress plat. De
-    # limiet geldt per lees-/schrijfactie op de verbinding van de browser, niet
-    # voor het werk daartussen (een scan via Claude mag gerust drie minuten
-    # duren); een keep-alive-verbinding die zo lang stil is, sluit gewoon.
-    timeout = 120
+    # Hoe lang een verbinding stil mag vallen (per lees- of schrijfactie).
+    # Zonder grens hield elke half verstuurde aanvraag een thread vast, op de
+    # directe poort ook zonder in te loggen.
+    timeout = 60
+    _kop_verstuurd = False
+    # Geen Python-versie in de Server-kop (ook op de loginpagina te lezen).
+    server_version = 'BrewAdmin'
+    sys_version = ''
+
+    def setup(self):
+        super().setup()
+        self.wfile = _BrokkenSchrijver(self.wfile)
+
+    def flush_headers(self):
+        if getattr(self, '_headers_buffer', None):
+            self._kop_verstuurd = True
+        super().flush_headers()
 
     # ── helpers ────────────────────────────────────────────────────────────
 
-    def _add_security_headers(self, html: bool = False) -> None:
+    def _add_security_headers(self, csp: str = '') -> None:
+        """`csp` = dit is een pagina (`_csp_voor`)."""
         for name, value in _SEC_HEADERS:
             self.send_header(name, value)
-        if html:
+        if csp:
+            self.send_header('Content-Security-Policy', csp)
             for name, value in _HTML_EXTRA:
                 self.send_header(name, value)
         # Restrict CORS to trusted origins only (removes the old wildcard *)
@@ -7767,7 +8044,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', len(body))
-        self._add_security_headers(html=True)
+        self._add_security_headers(csp=_csp_voor(body))
         self.end_headers()
         self.wfile.write(body)
         return False
@@ -7883,6 +8160,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
 
     # ── request routing ────────────────────────────────────────────────────
 
+    @_foutgrens
     def do_HEAD(self):
         """Alleen voor het app-icoon: sommige clients (icoon-fetchers)
         checken eerst met HEAD; zonder handler gaf dat een 501."""
@@ -7895,6 +8173,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         self._add_security_headers()
         self.end_headers()
 
+    @_foutgrens
     def do_OPTIONS(self):
         if not self._is_direct() and not _client_allowed(self.client_address[0]):
             self._json(403, {'error': 'forbidden'})
@@ -7911,6 +8190,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
 
+    @_foutgrens
     def do_GET(self):
         if not self._rate_check():
             return
@@ -8032,7 +8312,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
                 self.send_response(304)
                 self.send_header('ETag', etag)
                 self.send_header('Vary', 'Accept-Encoding')
-                self._add_security_headers(html=True)
+                self._add_security_headers(csp=cache['csp'])
                 self.end_headers()
                 return
             gzip_ok = 'gzip' in self.headers.get('Accept-Encoding', '')
@@ -8044,13 +8324,14 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             self.send_header('Vary', 'Accept-Encoding')
             if gzip_ok:
                 self.send_header('Content-Encoding', 'gzip')
-            self._add_security_headers(html=True)
+            self._add_security_headers(csp=cache['csp'])
             self.end_headers()
             self.wfile.write(body)
         except FileNotFoundError:
             self.send_response(500)
             self.end_headers()
 
+    @_foutgrens
     def do_POST(self):
         if not self._rate_check():
             return
@@ -8383,13 +8664,27 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
 
     # ── WooCommerce proxy ──────────────────────────────────────────────────
 
+    def _wc_pad_ok(self, methode: str, subpad: str) -> bool:
+        """Controleer het pad van een winkelaanroep; False = er is geantwoord.
+        Wat de app zelf nooit doet (`_WC_TOEGESTAAN`) krijgt 403 + een
+        auditregel."""
+        if not _valid_wc_path(subpad):
+            self._json(400, {'error': 'invalid path'})
+            return False
+        if not _wc_toegestaan(methode, subpad):
+            _audit_write('woocommerce_geweigerd', f'{methode} {subpad[:110]}',
+                         ip=self.client_address[0], rol=self._rol(),
+                         gebruiker=self._ingress_user())
+            self._json(403, {'error': 'woocommerce_niet_toegestaan'})
+            return False
+        return True
+
     def _wc_proxy_get(self):
         """Proxy a GET request to the WooCommerce REST API."""
         full = self.path
         idx  = full.find(WC_PROXY_PREFIX)
         wc_subpath = full[idx + len(WC_PROXY_PREFIX):]
-        if not _valid_wc_path(wc_subpath):
-            self._json(400, {'error': 'invalid path'})
+        if not self._wc_pad_ok('GET', wc_subpath):
             return
         creds = _load_wc_creds()
         if creds is None:
@@ -8420,8 +8715,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         full = self.path
         idx  = full.find(prefix)
         wc_subpath = full[idx + len(prefix):]
-        if not _valid_wc_path(wc_subpath):
-            self._json(400, {'error': 'invalid path'})
+        if not self._wc_pad_ok(method, wc_subpath):
             return
         creds = _load_wc_creds()
         if creds is None:
@@ -8872,6 +9166,13 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         if not entity_id.startswith(domain + '.'):
             self._json(400, {'error': f'entity_id domain mismatch: expected {domain}.*'})
             return
+        # Alleen de velden die bij deze service horen, en alleen losse waarden.
+        velden = HA_ALLOWED_SERVICES[(domain, service)]
+        vreemd = sorted(str(k) for k, v in payload.items()
+                        if k != 'entity_id' and (k not in velden or not _ha_veld_ok(v)))
+        if vreemd:
+            self._json(400, {'error': f'field not allowed: {", ".join(vreemd)[:120]}'})
+            return
         token = os.environ.get('SUPERVISOR_TOKEN', '')
         if not token:
             self._json(503, {'error': 'SUPERVISOR_TOKEN not available — app must run as HA addon'})
@@ -8995,14 +9296,12 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', kop[len('data:'):] or 'image/png')
         self.send_header('Content-Length', len(inhoud))
-        self.send_header('Cache-Control', 'public, max-age=3600')
-        self.send_header('ETag', etag)
-        # Een SVG-logo kan script bevatten. Als <img> draait dat nooit, maar
-        # wie het adres rechtstreeks opent krijgt een document op de origin
-        # van de app (op de directe poort zelfs zonder login). `sandbox` +
-        # geen script-src: het blijft een plaatje.
+        # Een SVG-logo is een document: rechtstreeks geopend zou een script erin
+        # op onze eigen origin draaien (deze route is zonder inloggen te openen).
         self.send_header('Content-Security-Policy',
                          "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        self.send_header('Cache-Control', 'public, max-age=3600')
+        self.send_header('ETag', etag)
         self._add_security_headers()
         self.end_headers()
         if self.command != 'HEAD':
@@ -9510,6 +9809,11 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
     def _handle_commit(self):
         """POST /api/commit — schrijf meerdere data-keys atomair (ERP-plan 1.1).
         Body: {"data": {key: waarde, ...}, "versions": {key: versie, ...}}.
+        Optioneel {"deltas": {key: {"upsert": [records], "delete": [ids]}}}: alleen
+        de gewijzigde records van een lijst, met verplichte versie. De app gebruikt
+        dat als de pagina sluit (een `keepalive`-verzoek mag niet groot zijn). De
+        nieuwe stand wordt onder het slot berekend en gaat daarna door precies
+        dezelfde controles als een hele key.
         Alle meegegeven versies moeten kloppen (optimistic locking), anders
         409 met de conflicterende keys en niets geschreven. Het schrijven is
         één SQLite-transactie (ERP-plan 4.1): een fout halverwege rolt
@@ -9524,15 +9828,25 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             return
         data = req.get('data') if isinstance(req, dict) else None
         versions = req.get('versions') if isinstance(req, dict) else None
-        if not isinstance(data, dict) or not data:
+        deltas = (req.get('deltas') if isinstance(req, dict) else None) or {}
+        if not isinstance(data, dict) or not isinstance(deltas, dict) or not (data or deltas):
             self._json(400, {'error': 'invalid commit: data ontbreekt'})
             return
         if not isinstance(versions, dict):
             versions = {}
-        if len(data) > COMMIT_MAX_KEYS:
+        for key, delta in deltas.items():
+            if key in data or not _valid_key(key) or key in _SECURE_FIELDS \
+                    or not isinstance(versions.get(key), str) or not _delta_vorm_ok(delta):
+                self._json(400, {'error': 'invalid delta', 'key': key})
+                return
+        if len(data) + len(deltas) > COMMIT_MAX_KEYS:
             self._json(400, {'error': f'too many keys (max {COMMIT_MAX_KEYS})'})
             return
         rol = self._rol()
+        for key in deltas:
+            if not _rol_mag_key(rol, key):
+                self._rol_geweigerd(rol, key)
+                return
         for key, value in data.items():
             if not _valid_key(key):
                 self._json(400, {'error': f'invalid key: {key}'})
@@ -9552,7 +9866,7 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             conn = _db()
             conflicts = {}
             vorige_versies = {}
-            for key in data:
+            for key in (*data, *deltas):
                 current = _data_version(key)
                 vorige_versies[key] = current
                 expected = versions.get(key)
@@ -9561,6 +9875,20 @@ class BrouwerijHandler(http.server.BaseHTTPRequestHandler):
             if conflicts:
                 self._json(409, {'error': 'conflict', 'conflicts': conflicts})
                 return
+            for key, delta in deltas.items():
+                value = _pas_delta_toe(_read_json(key), delta)
+                if value is None:
+                    self._json(400, {'error': 'delta not supported for this key', 'key': key})
+                    return
+                if not _payload_geldig(key, value):
+                    self._json(422, {'error': 'invalid payload', 'key': key,
+                                     'expected': _KEY_TYPES.get(key)})
+                    return
+                guard = _key_guard_fout(key, value, self._ingress_user())
+                if guard:
+                    self._json(422, guard)
+                    return
+                data[key] = value
             for key, value in data.items():
                 if not _append_only_ok(key, value):
                     self._json(422, {'error': 'append-only', 'key': key})
@@ -9982,6 +10310,8 @@ if __name__ == '__main__':
             _threads['ssl_reload'].start()
         _threads['direct_poort'] = threading.Thread(target=direct_server.serve_forever, daemon=True)
         _threads['direct_poort'].start()
+        _threads['sessies'] = threading.Thread(target=_sessie_controle_loop, daemon=True)
+        _threads['sessies'].start()
         _log('server', f'Directe-toegangspoort gestart op {DIRECT_PORT} '
                        f'({"HTTPS" if direct_ctx else "HTTP"}, HA-login vereist)')
 

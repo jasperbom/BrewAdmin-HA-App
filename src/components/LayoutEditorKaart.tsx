@@ -46,7 +46,7 @@ export default function LayoutEditorKaart({
         </span>
       </div>
       <label className="block text-sm font-medium text-gray-700 mb-1">{t('settings_factuur_template_html')}</label>
-      <textarea value={html} rows={14} spellCheck={false}
+      <textarea aria-label={t('settings_factuur_template_html')} value={html} rows={14} spellCheck={false}
         onChange={(e) => onZet({html: e.target.value})}
         className="w-full border border-gray-300 rounded px-3 py-2 text-xs font-mono t-input" />
       {html.trim() && (
@@ -55,7 +55,7 @@ export default function LayoutEditorKaart({
         </p>
       )}
       <label className="block text-sm font-medium text-gray-700 mb-1 mt-3">{t('settings_factuur_template_css')}</label>
-      <textarea value={css} rows={8} spellCheck={false}
+      <textarea aria-label={t('settings_factuur_template_css')} value={css} rows={8} spellCheck={false}
         onChange={(e) => onZet({css: e.target.value})}
         className="w-full border border-gray-300 rounded px-3 py-2 text-xs font-mono t-input" />
       <div className="flex flex-wrap items-center gap-2 mt-3">

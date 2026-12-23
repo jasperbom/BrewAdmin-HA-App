@@ -172,3 +172,51 @@ export function wcAdres(order: any): AdresDelen {
   const {straat, huisnummer} = wcAdresVolledig(order)
   return {straat, huisnummer}
 }
+
+/** Een bezorgadres dat afwijkt van het factuuradres (een cadeau, het werk). */
+export interface VerzendAdres {
+  naam?: string
+  bedrijf?: string
+  straat: string
+  huisnummer?: string
+  postcode?: string
+  stad?: string
+}
+
+/**
+ * Het verzendadres van een WooCommerce-order als het echt een ander adres is dan
+ * dat op de order (`wcAdresVolledig`); anders null. Alleen hoofdletters, spaties
+ * of een ontbrekend huisnummer aan één kant telt niet als ander adres.
+ */
+export function wcVerzendAdres(order: any): VerzendAdres | null {
+  const v = kantAdres(order, 'shipping')
+  if (!v.straat) return null
+  const f = wcAdresVolledig(order)
+  const zelfdePostcode = !v.postcode || !f.postcode || postcodeSleutel(v.postcode) === postcodeSleutel(f.postcode)
+  const zelfdeNummer = !v.huisnummer || !f.huisnummer || normaal(v.huisnummer) === normaal(f.huisnummer)
+  if (zelfdePostcode && zelfdeNummer && normaal(v.straat) === normaal(f.straat)) return null
+  const naam = schoon(`${schoon(order?.shipping?.first_name)} ${schoon(order?.shipping?.last_name)}`)
+  const bedrijf = schoon(order?.shipping?.company)
+  return {
+    ...(naam ? {naam} : {}), ...(bedrijf ? {bedrijf} : {}), straat: v.straat,
+    ...(v.huisnummer ? {huisnummer: v.huisnummer} : {}), ...(v.postcode ? {postcode: v.postcode} : {}), ...(v.stad ? {stad: v.stad} : {}),
+  }
+}
+
+/** De bestelling zoals hij op de pakbon hoort: naar het verzendadres als dat
+ *  afwijkt. De factuur houdt het factuuradres. */
+export const metVerzendadres = (order: any): any => {
+  const v = order?.verzend_adres
+  if (!v || !v.straat) return order
+  return {
+    ...order,
+    klant_naam: v.naam || order.klant_naam, klant_bedrijf: v.bedrijf || '',
+    klant_straat: v.straat, klant_huisnummer: v.huisnummer || '',
+    klant_postcode: v.postcode || '', klant_stad: v.stad || '',
+  }
+}
+
+/** "Jan Jansen, Dorpsstraat 4, 1234 AB Elders" */
+export const verzendAdresTekst = (v: VerzendAdres | null | undefined): string =>
+  !v ? '' : [v.bedrijf, v.naam, [v.straat, v.huisnummer].filter(Boolean).join(' '), [v.postcode, v.stad].filter(Boolean).join(' ')]
+    .filter(Boolean).join(', ')

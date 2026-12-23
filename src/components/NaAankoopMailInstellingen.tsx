@@ -137,7 +137,7 @@ export default function NaAankoopMailInstellingen(p: NaAankoopMailInstellingenPr
         {inst.modus === 'proef' && (
           <div className="max-w-md">
             <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_proef_adres')}</label>
-            <input type="email" value={inst.proef_adres} placeholder={p.breweryDetails?.email || ''}
+            <input aria-label={t('na_aankoop_proef_adres')} type="email" value={inst.proef_adres} placeholder={p.breweryDetails?.email || ''}
               onChange={(e) => zet({proef_adres: e.target.value})} className={INPUT} />
           </div>
         )}
@@ -153,7 +153,7 @@ export default function NaAankoopMailInstellingen(p: NaAankoopMailInstellingenPr
         <p className="text-xs text-gray-500 mt-2">{t(`na_aankoop_grondslag_${inst.grondslag}_uitleg`)}</p>
         <div className="mt-3 max-w-md">
           <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_vinkje_meta')}</label>
-          <input type="text" value={inst.vinkje_meta} placeholder="_mijn_mail_vinkje"
+          <input aria-label={t('na_aankoop_vinkje_meta')} type="text" value={inst.vinkje_meta} placeholder="_mijn_mail_vinkje"
             onChange={(e) => zet({vinkje_meta: e.target.value})} className={`${INPUT} font-mono`} />
           <p className="text-xs text-gray-400 mt-1">{t(`na_aankoop_vinkje_meta_uitleg_${inst.grondslag}`)}</p>
         </div>
@@ -173,13 +173,13 @@ export default function NaAankoopMailInstellingen(p: NaAankoopMailInstellingenPr
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_dagen')}</label>
-            <input type="number" min={min} max={max} value={inst.dagen}
+            <input aria-label={t('na_aankoop_dagen')} type="number" min={min} max={max} value={inst.dagen}
               onChange={(e) => zet({dagen: e.target.value === '' ? '' : Number(e.target.value)})}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm w-24 t-input bg-white" />
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_vanaf')}</label>
-            <select value={inst.vanaf} onChange={(e) => zet({vanaf: e.target.value})}
+            <select aria-label={t('na_aankoop_vanaf')} value={inst.vanaf} onChange={(e) => zet({vanaf: e.target.value})}
               className="border border-gray-300 rounded px-3 py-1.5 text-sm t-input bg-white">
               <option value="bestelling">{t('na_aankoop_vanaf_bestelling')}</option>
               <option value="geleverd">{t('na_aankoop_vanaf_geleverd')}</option>
@@ -190,12 +190,12 @@ export default function NaAankoopMailInstellingen(p: NaAankoopMailInstellingenPr
         <div className="flex flex-col gap-2 mt-3">
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">{t('settings_mail_subject')}</label>
-            <input type="text" value={tpl.subject || ''} placeholder={naAankoopTekst({}, 'subject')}
+            <input aria-label={t('settings_mail_subject')} type="text" value={tpl.subject || ''} placeholder={naAankoopTekst({}, 'subject')}
               onChange={(e) => zetTpl('subject', e.target.value)} className={INPUT} />
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">{t('settings_mail_body')}</label>
-            <textarea value={tpl.body || ''} placeholder={naAankoopTekst({}, 'body')} rows={8}
+            <textarea aria-label={t('settings_mail_body')} value={tpl.body || ''} placeholder={naAankoopTekst({}, 'body')} rows={8}
               onChange={(e) => zetTpl('body', e.target.value)} className={`${INPUT} font-mono`} />
           </div>
           <p className="text-xs text-gray-400">{t(`settings_mail_vars_${NA_AANKOOP_SOORT}`)}</p>
@@ -206,13 +206,13 @@ export default function NaAankoopMailInstellingen(p: NaAankoopMailInstellingenPr
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_review_url')}</label>
-          <input type="url" value={inst.review_url} placeholder="https://g.page/r/…/review"
+          <input aria-label={t('na_aankoop_review_url')} type="url" value={inst.review_url} placeholder="https://g.page/r/…/review"
             onChange={(e) => zet({review_url: e.target.value})} className={INPUT} />
           <p className="text-xs text-gray-400 mt-1">{t('na_aankoop_review_url_uitleg')}</p>
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">{t('na_aankoop_afmeld_url')}</label>
-          <input type="text" value={inst.afmeld_url} placeholder="{winkel}/?afmelden={id}&sleutel={sleutel}"
+          <input aria-label={t('na_aankoop_afmeld_url')} type="text" value={inst.afmeld_url} placeholder="{winkel}/?afmelden={id}&sleutel={sleutel}"
             onChange={(e) => zet({afmeld_url: e.target.value})} className={`${INPUT} font-mono`} />
           <p className="text-xs text-gray-400 mt-1">{t('na_aankoop_afmeld_url_uitleg').replace('{email}', afmeldAdres || '—')}</p>
         </div>

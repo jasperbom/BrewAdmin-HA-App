@@ -46,6 +46,7 @@ const AfwijkingModal: React.FC<Props> = ({blok, titel, onBevestig, onClose}) => 
             {t('haccp_afw_onderbouwing')}<span className="text-red-500 ml-0.5">*</span>
           </label>
           <textarea
+            aria-label={t('haccp_afw_onderbouwing')}
             value={tekst}
             onChange={e => setTekst(e.target.value)}
             rows={4}

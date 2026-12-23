@@ -22,7 +22,7 @@ import type {
   AfvulSessie, SluitControle, ControleResultaat, CorrigierendeActie, Ccp2Soort, Etiketteren,
 } from '../types'
 import { DEFAULT_HACCP_INST } from './constants'
-import { fmtDagMaand } from './format'
+import { fmtDagMaand, lokaleDag } from './format'
 import { ingredientVoorBatchRegel } from './batchIngredienten'
 import type { LotKoppeling } from './batchIngredienten'
 
@@ -330,7 +330,7 @@ export const bouwVrijgave = (
 ): HaccpVrijgave => ({
   id,
   batch_id: batchId,
-  datum: (paraaf.tijdstip || new Date().toISOString()).slice(0, 10),
+  datum: lokaleDag(paraaf.tijdstip || new Date().toISOString()),
   methode: 'ff_paar',
   ff_uitgevoerd: b.ff_sg != null,
   ff_dichtheid_tank: b.tank?.sg,
@@ -599,15 +599,19 @@ export const afvullingenSindsLaatsteGoedkeuring = (
     .filter(c => c.sessie_id === sessie.id && c.resultaat === 'goedgekeurd')
     .filter(c => controleTs(c) <= new Date(afkeurTijdstip).getTime())
     .sort((a, b) => controleTs(a) - controleTs(b))
-  const vanaf = eerder.length
+  // Een afvulling draagt een tijd op de minuut, een controle op de seconde. Naar
+  // het begin van de minuut: anders viel wat in dezelfde minuut als de laatste
+  // goedkeuring gevuld is erbuiten.
+  const vanaf = Math.floor((eerder.length
     ? controleTs(eerder[eerder.length - 1])
-    : new Date(sessie.start || 0).getTime()
+    : new Date(sessie.start || 0).getTime()) / 60000) * 60000
   const tot = new Date(afkeurTijdstip).getTime()
   return (afvullingen || [])
     .filter(a => a.sessie_id === sessie.id)
     .filter(a => {
       const ts = new Date(`${a.datum || ''}T${a.tijd || '00:00'}`).getTime()
-      return isFinite(ts) && ts >= vanaf && ts <= tot
+      // Zonder bruikbare tijd is niet te zeggen dat hij vóór de goedkeuring zat.
+      return !isFinite(ts) || (ts >= vanaf && ts <= tot)
     })
     .map(a => a.id)
 }
@@ -895,7 +899,7 @@ export const bouwAfwijking = (
   if (!onderbouwingGeldig(onderbouwing)) return null
   return {
     id,
-    datum: (paraaf.tijdstip || new Date().toISOString()).slice(0, 10),
+    datum: lokaleDag(paraaf.tijdstip || new Date().toISOString()),
     bron,
     blokkade_codes: blok.redenen.map(r => r.code),
     blokkade_omschrijving: omschrijving,

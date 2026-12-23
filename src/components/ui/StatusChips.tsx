@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { t } from '../../i18n'
 import { useSmalScherm } from './useSmalScherm'
 
@@ -11,6 +12,8 @@ export interface StatusChip<T extends string> {
   nadruk?: boolean
   disabled?: boolean
   title?: string
+  /** Iets achter het label, bijv. een waarschuwing. */
+  extra?: ReactNode
 }
 
 export interface StatusChipsProps<T extends string> {
@@ -68,22 +71,23 @@ function StatusChips<T extends string>({ chips, waarde, onKies, label, altijdSch
             key={c.id}
             type="button"
             aria-pressed={aan}
-            aria-label={heeftAantal ? t('fb_chip_aantal').replace('{label}', c.label).replace('{n}', String(c.aantal)) : undefined}
             disabled={c.disabled}
             title={c.title}
             onClick={() => onKies(c.id)}
-            className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 min-h-tap md:min-h-[32px] text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)] disabled:opacity-40 disabled:cursor-not-allowed ${
+            // relative: houdt de sr-only tekst binnen de schuivende regel (zie index.css).
+            className={`relative flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 min-h-tap md:min-h-[32px] text-sm whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)] disabled:opacity-40 disabled:cursor-not-allowed ${
               aan
                 ? 'font-semibold t-accent-text bg-[color:var(--t-pale)] border-[color:var(--t-accent-edge,var(--t-accent))]'
                 : 'font-medium text-gray-700 bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
             }`}
           >
-            <span>{c.label}</span>
+            <span>{c.label}{heeftAantal && <span className="sr-only">: </span>}</span>
             {heeftAantal && (
               <span className={`tabular-nums text-xs font-semibold ${c.nadruk && Number(c.aantal) > 0 ? 'text-red-700' : aan ? '' : 'text-gray-500'}`}>
                 {c.aantal}
               </span>
             )}
+            {c.extra}
           </button>
         )
       })}

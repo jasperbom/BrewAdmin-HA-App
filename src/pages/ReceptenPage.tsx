@@ -254,6 +254,8 @@ function ReceptenPage({
   // (utils/bfRichting.ts). Staan ze uit, dan is er ook geen knop.
   const bfReceptenLezen = bfMag(bfCreds, 'recepten', 'lezen')
   const bfReceptenUit = bfKoppelingAan(bfCreds) && !bfReceptenLezen
+  const receptenRef = React.useRef(recepten)
+  receptenRef.current = recepten
   const runSync = async () => {
     if (!bfReceptenLezen) {
       setMsg('⚠ ' + t('settings_brewfather_section')); return
@@ -266,8 +268,10 @@ function ReceptenPage({
       // een in de app gecorrigeerd hopschema (`_lokaal`) en een recept waar een
       // batch of product nog naar verwijst blijven staan — zie
       // utils/receptSync.ts.
-      const { recepten: merged, behouden, bewaard } = voegReceptSyncSamen(recepten, recs, { batches: bat, producten })
-      setRecepten(merged)
+      const { recepten: merged, behouden, bewaard } = voegReceptSyncSamen(receptenRef.current, recs, { batches: bat, producten })
+      // Op de verse lijst: wat er tijdens het ophalen is vastgelegd (vastgepind,
+      // kosten, hopschema) blijft staan.
+      setRecepten((prev: any[]) => prev === receptenRef.current ? merged : voegReceptSyncSamen(prev, recs, { batches: bat, producten }).recepten)
       const parentCount = recs.filter((r: any) => r.is_huidige !== false).length
       // Het begin van deze regel (`RECEPT_SYNC_AUDIT`) is ook "Laatste sync" in de kop.
       const auditMsg = (versionsSupported

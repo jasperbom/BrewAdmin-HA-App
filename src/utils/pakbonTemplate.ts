@@ -20,6 +20,7 @@ import { fmtDatumDoc } from './format'
 import { onGepickteRegels, herkomstVanPick, orderNummer } from './picking'
 import type { PickHerkomstData } from './picking'
 import type { TemplateContext } from './template'
+import { metVerzendadres } from './adres'
 import { brouwerijVelden, klantVelden, cssTekst, langeDatum } from './factuurTemplate'
 
 /** Standaardlayout van de pakbon (de opmaak is `DOC_CSS` in PakbonExport.tsx). */
@@ -197,7 +198,7 @@ export const bouwPakbonContext = (bronnen: PakbonTemplateBronnen): TemplateConte
 
   return {
     ...brouwerijVelden(brewery, appName, factuurLogo),
-    ...klantVelden(order),
+    ...klantVelden(metVerzendadres(order)),
     doc_titel: t('lbl_pakbon_document'),
     pakbonnummer,
     pakbonnummer_css: cssTekst(pakbonnummer),

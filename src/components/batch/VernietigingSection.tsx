@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { t } from '../../i18n'
-import { newId, ADDON_BASE } from '../../utils/api'
+import { newId } from '../../utils/api'
 import { fmtD, tod } from '../../utils/format'
 import { VERLIES_BRONNEN } from '../../utils/constants'
 import { logAudit } from '../../utils/audit'
@@ -79,7 +79,7 @@ const VernietigingSection: React.FC<{
   }
   const doVerliesRemoveBijlage = (idx: number) => {
     const b = verliesForm.bijlagen?.[idx]
-    if (b?.bestand) verwijderBijlage(b.bestand)
+    verwijderBijlage(b?.bestand)
     setVerliesForm((f: any) => ({...f, bijlagen: (f.bijlagen||[]).filter((_: any, i: number) => i !== idx)}))
   }
   const doVernBewijsUpload = async (files: FileList | null) => {
@@ -98,7 +98,7 @@ const VernietigingSection: React.FC<{
   }
   const doVernBewijsRemove = (idx: number) => {
     const b = vernReviewForm.bewijsBijlagen?.[idx]
-    if (b?.bestand) verwijderBijlage(b.bestand)
+    verwijderBijlage(b?.bestand)
     setVernReviewForm((f: any) => ({...f, bewijsBijlagen: (f.bewijsBijlagen||[]).filter((_: any, i: number) => i !== idx)}))
   }
   const openVernReview = (reg: any) => {
@@ -209,7 +209,7 @@ const VernietigingSection: React.FC<{
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('verlies_vern_datum_indiening')} <span className="text-red-400">*</span></label>
-                <input type="date" value={verliesForm.verklaring_ingediend_op}
+                <input aria-label={t('verlies_vern_datum_indiening')} type="date" value={verliesForm.verklaring_ingediend_op}
                   onChange={e => { setVerliesForm((f: any) => ({...f, verklaring_ingediend_op: e.target.value})); setVerliesError('') }}
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
               </div>
@@ -259,7 +259,7 @@ const VernietigingSection: React.FC<{
                     <th className="px-2 py-1.5 text-left font-medium">{t('lbl_bron')}</th>
                     <th className="px-2 py-1.5 text-right font-medium">L</th>
                     <th className="px-2 py-1.5 text-left font-medium text-gray-400">{t('batch_verlies_notitie')}</th>
-                    <th className="px-2 py-1.5"></th>
+                    <th className="px-2 py-1.5"><span className="sr-only">{t('lbl_acties')}</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -335,13 +335,13 @@ const VernietigingSection: React.FC<{
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 mb-1">{t('verlies_vern_datum_toestemming')} <span className="text-red-400">*</span></label>
-                      <input type="date" value={vernReviewForm.toestemming_ontvangen_op}
+                      <input aria-label={t('verlies_vern_datum_toestemming')} type="date" value={vernReviewForm.toestemming_ontvangen_op}
                         onChange={e => { setVernReviewForm((f: any) => ({...f, toestemming_ontvangen_op: e.target.value})); setVernReviewError('') }}
                         className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 mb-1">{t('verlies_vern_kenmerk_optioneel')}</label>
-                      <input type="text" value={vernReviewForm.kenmerk_douane}
+                      <input aria-label={t('verlies_vern_kenmerk_optioneel')} type="text" value={vernReviewForm.kenmerk_douane}
                         onChange={e => setVernReviewForm((f: any) => ({...f, kenmerk_douane: e.target.value}))}
                         placeholder={t('verlies_vern_kenmerk_ph')}
                         className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
@@ -355,7 +355,7 @@ const VernietigingSection: React.FC<{
                   <p className="text-xs font-semibold text-green-700">{t('verlies_vern_stap3_titel')}</p>
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">{t('verlies_vern_datum_uitvoering')} <span className="text-red-400">*</span></label>
-                    <input type="date" value={vernReviewForm.uitgevoerd_op}
+                    <input aria-label={t('verlies_vern_datum_uitvoering')} type="date" value={vernReviewForm.uitgevoerd_op}
                       onChange={e => { setVernReviewForm((f: any) => ({...f, uitgevoerd_op: e.target.value})); setVernReviewError('') }}
                       className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                   </div>

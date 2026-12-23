@@ -120,6 +120,8 @@ export interface AttentieBron {
   /** Afvulsessies en de beoordelingen van de houdtest: welke batch zijn
       houdtest heeft (utils/houdtest.ts). Zonder valt de post `houdtest` weg. */
   afvulSessies?: any[]
+  /** De afvullingen: ook een afgebroken sessie waar bier uit kwam moet langs de houdtest. */
+  afvullingen?: any[]
   verkoopVrijgaven?: any[]
   /** "Er is iets mis": open klachten en incidenten (utils/incident.ts). */
   incidenten?: HaccpIncident[]
@@ -324,7 +326,7 @@ const etiketPost = (
 const houdtestPost = (bron: AttentieBron, producten: any[]): AttentiePost => {
   const recepten = bron.etiket?.recepten || []
   const ids = bron.afvulSessies
-    ? houdtestAanDeBeurt(bron.batches, bron.afvulSessies, bron.verkoopVrijgaven, bron.vandaagIso) : []
+    ? houdtestAanDeBeurt(bron.batches, bron.afvulSessies, bron.verkoopVrijgaven, bron.vandaagIso, bron.afvullingen) : []
   const details: AttentieDetail[] = ids.map(id => {
     const batch = (bron.batches || []).find((b: any) => b && b.id === id)
     const nr = String(batch?.batch_nummer ?? '').replace(/^#/, '').trim()

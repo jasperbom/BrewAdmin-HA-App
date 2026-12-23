@@ -6,7 +6,7 @@ import RowActions from './ui/RowActions'
 import type { RowActie } from './ui/RowActions'
 import SectionHeader from './ui/SectionHeader'
 import { useUndo } from './ui/UndoBar'
-import { ADDON_BASE, _wachtOpVerzending, inboxOphalen, inboxStatus } from '../utils/api'
+import { inboxOphalen, inboxStatus } from '../utils/api'
 import { fmtD } from '../utils/format'
 import { bijlageUrl, verwijderBijlage } from '../utils/bijlage'
 import {
@@ -111,8 +111,6 @@ export default function InkoopInbox({ items, setItems, actief, onVerwerk, vernie
       onAudit?.(`"${i.bijlage.naam}" verwijderd`, i.id, 'verwijderd')
       // De server weigert een bijlage waar nog een record naar wijst; dus pas
       // weghalen zodra het verwijderen van het item daar is aangekomen.
-      await new Promise(r => setTimeout(r, 1500))
-      await _wachtOpVerzending()
       verwijderBijlage(i.bijlage.bestand)
     })
   }

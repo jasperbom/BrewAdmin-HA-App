@@ -33,11 +33,11 @@ import type { MailKnop, AfhaalSchema } from './levering'
 
 export type OrderMailSoort =
   | 'bestelling' | 'verzending' | 'afhaal_herinnering' | 'afhaal_gemist' | 'annulering' | 'pakbon' | 'factuur'
-  | 'factuur_betaald'
+  | 'factuur_betaald' | 'creditnota'
 
 /** De sjablonen in de volgorde van de bestelling (Instellingen → E-mailtemplates). */
 export const ORDER_MAIL_SOORTEN: OrderMailSoort[] =
-  ['bestelling', 'verzending', 'afhaal_herinnering', 'afhaal_gemist', 'annulering', 'pakbon', 'factuur', 'factuur_betaald']
+  ['bestelling', 'verzending', 'afhaal_herinnering', 'afhaal_gemist', 'annulering', 'pakbon', 'factuur', 'factuur_betaald', 'creditnota']
 
 /** De handeling waarbij een mail automatisch verstuurd kan worden; `wachttijd` =
  * na een aantal dagen, bij de automatische webshopimport. */
@@ -53,6 +53,7 @@ export const MAIL_HANDELING: Record<OrderMailSoort, MailHandeling | null> = {
   pakbon: 'afgerond',
   factuur: 'factuur',
   factuur_betaald: 'factuur',
+  creditnota: null,
 }
 
 /** Waar de automaat-instelling en de verzendstempel van een mail staan:
@@ -219,6 +220,7 @@ const AUDIT_NAAM: Record<OrderMailSoort, string> = {
   pakbon: 'Pakbon',
   factuur: 'Factuur',
   factuur_betaald: 'Factuur',
+  creditnota: 'Creditnota',
 }
 
 /** De regel in het logboek van de bestelling. */
@@ -275,7 +277,7 @@ const mail = (soort: OrderMailSoort, order: any, ctx: OrderMailContext, vars: Re
  * pagina; de factuurmail zelf bouwt `bouwFactuurMail`.
  */
 export function bouwOrderMail(
-  soort: Exclude<OrderMailSoort, 'factuur' | 'factuur_betaald'>,
+  soort: Exclude<OrderMailSoort, 'factuur' | 'factuur_betaald' | 'creditnota'>,
   order: any,
   ctx: OrderMailContext,
   extra: {credit?: AnnuleringCredit | null} = {},

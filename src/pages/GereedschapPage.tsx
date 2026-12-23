@@ -13,6 +13,7 @@ import {
 } from '../utils/waterprofiel'
 import type { WaterIonen, WaterRapportResultaat } from '../utils/waterprofiel'
 import type { WaterProfiel, WaterDoelprofielEigen } from '../types'
+import Segment from '../components/ui/Segment'
 import Inp from '../components/ui/Inp'
 import Sel from '../components/ui/Sel'
 import Btn from '../components/ui/Btn'
@@ -57,24 +58,14 @@ const PhCorrectieTool: React.FC = () => {
   // ~80% vooraf doseren, daarna meten en bijdoseren (gangbare praktijk)
   const vooraf = res ? res.ml * 0.8 : 0
 
-  const TabKnop = ({m, label}: {m: PhModus, label: string}) => (
-    <button
-      onClick={() => setModus(m)}
-      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${modus === m ? 't-tab text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-      style={modus === m ? {backgroundColor: 'var(--t-accent)'} : undefined}
-    >
-      {label}
-    </button>
-  )
-
   return (
     <div className="bg-white rounded-xl shadow-card overflow-hidden t-card-l">
       <SectionHeader solid title={t('tool_ph_titel')} />
       <div className="p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <TabKnop m="maisch" label={t('tool_ph_modus_maisch')} />
-          <TabKnop m="water" label={t('tool_ph_modus_water')} />
-        </div>
+        <Segment<PhModus> label={t('tool_ph_titel')} waarde={modus} onKies={setModus} opties={[
+          {v: 'maisch', l: t('tool_ph_modus_maisch')},
+          {v: 'water', l: t('tool_ph_modus_water')},
+        ]} />
 
         <p className="text-sm text-gray-600 max-w-prose">
           {modus === 'maisch' ? t('tool_ph_uitleg_maisch') : t('tool_ph_uitleg_water')}

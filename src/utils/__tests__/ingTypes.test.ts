@@ -2,7 +2,7 @@
 // staat in Brewfather in de fermentables-lijst (de moutlijst van de app) maar
 // ligt in de voorraad als 'Suiker' — die twee moeten elkaar vinden.
 import { describe, it, expect } from 'vitest'
-import { bfFermType, canoniekIngType, verwanteIngTypes, ingTypeMatcht, ingredientenVoorType } from '../ingTypes'
+import { bfFermType, canoniekIngType, verwanteIngTypes, ingTypeMatcht, ingredientenVoorType, hernoemIngType, hernoemSleutel, isVastIngType } from '../ingTypes'
 import { bfMapRecipe } from '../api'
 import { scaleRecipeNeeds, aggregateBatchNeeds } from '../calculations'
 
@@ -120,5 +120,22 @@ describe('planning: suiker uit de moutlijst telt in dezelfde categorie', () => {
     const suiker = agg.filter(a => a.naam === 'Kandijsuiker donker')
     expect(suiker).toHaveLength(1)
     expect(suiker[0]).toMatchObject({categorie: 'overig', totaal: 4})
+  })
+})
+
+describe('Ingrediënttype hernoemen', () => {
+  const types = ['Mout', 'Hop', 'Fruit', 'Kruiden']
+  it('hernoemt een eigen type op zijn plek', () => {
+    expect(hernoemIngType(types, 'Fruit', ' Vers fruit ')).toEqual(['Mout', 'Hop', 'Vers fruit', 'Kruiden'])
+  })
+  it('weigert een ingebouwd type, een lege, gelijke of dubbele naam', () => {
+    expect(isVastIngType('Hop')).toBe(true)
+    for (const [oud, nieuw] of [['Hop', 'Hopbellen'], ['Fruit', ' '], ['Fruit', 'Fruit'], ['Fruit', 'Kruiden'], ['Weg', 'X']])
+      expect(hernoemIngType(types, oud, nieuw)).toBeNull()
+  })
+  it('neemt de BTW en de toevoeging mee, ook een 0', () => {
+    expect(hernoemSleutel({ Fruit: 0, Hop: 21 }, 'Fruit', 'Vers fruit')).toEqual({ 'Vers fruit': 0, Hop: 21 })
+    expect(hernoemSleutel({ Hop: 21 }, 'Fruit', 'X')).toEqual({ Hop: 21 })
+    expect(hernoemSleutel(null, 'Fruit', 'X')).toEqual({})
   })
 })

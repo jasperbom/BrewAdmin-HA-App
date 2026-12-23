@@ -134,8 +134,11 @@ describe('blokkeren en opheffen', () => {
     // Wordt ook het tweede onterecht bevonden, dan komt het vrij.
     const vrij = deblokkeerIncident(terug, 8, '2026-11-25T09:00:00Z', [{ ...tweede, status: 'afgesloten', onterecht: true }])
     expect(afvullingNietVrij(vrij[0])).toBeNull()
-    // Een afgesloten, een kwaliteits- of een incident op een ander lot houdt niets vast.
-    for (const ander of [veilig({ id: 8, status: 'afgesloten' }), veilig({ id: 8, soort: 'kwaliteit' }), veilig({ id: 8, sessie_ids: [99] }), veilig({ id: 8, batch_id: 1 })]) {
+    // Afgesloten met het gevaar bevestigd: dat houdt het bier net zo goed vast.
+    const bevestigd = deblokkeerIncident(na, 7, 'x', [veilig({ id: 8, status: 'afgesloten' })])
+    expect(bevestigd[0]).toMatchObject({ geblokkeerd: true, geblokkeerd_incident_id: 8 })
+    // Een onterecht, een kwaliteits- of een incident op een ander lot houdt niets vast.
+    for (const ander of [veilig({ id: 8, status: 'afgesloten', onterecht: true }), veilig({ id: 8, soort: 'kwaliteit' }), veilig({ id: 8, sessie_ids: [99] }), veilig({ id: 8, batch_id: 1 })]) {
       expect(afvullingNietVrij(deblokkeerIncident(na, 7, 'x', [ander])[0])).toBeNull()
     }
   })

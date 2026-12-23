@@ -81,7 +81,7 @@ const IngredientSectie: React.FC<IngredientSectieProps> = ({ titel, cat, items, 
                 <th className="px-3 py-2 text-left font-medium">{t('recipe_use')}</th>
                 <th className="px-3 py-2 text-right font-medium">{t('stock_available')}</th>
                 <th className="px-3 py-2 text-center font-medium w-8">●</th>
-                <th className="px-3 py-2 w-6"></th>
+                <th className="px-3 py-2 w-6"><span className="sr-only">{t('lbl_acties')}</span></th>
               </tr>
             </thead>
             <tbody>

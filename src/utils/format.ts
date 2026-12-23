@@ -101,3 +101,12 @@ export const ymd = (d: Date): string =>
   `${d.getFullYear()}-${_pad2(d.getMonth() + 1)}-${_pad2(d.getDate())}`
 
 export const tod = (): string => ymd(new Date())
+
+/** De lokale dag van een tijdstip (ISO). Het voorstuk van de ISO-tekst is de
+ *  UTC-dag: een registratie van 00:30 's nachts kreeg dan de datum van gisteren. */
+export const lokaleDag = (iso: string | null | undefined): string => {
+  const s = String(iso || '')
+  if (!s.includes('T')) return s.slice(0, 10)
+  const d = new Date(s)
+  return isNaN(d.getTime()) ? s.slice(0, 10) : ymd(d)
+}

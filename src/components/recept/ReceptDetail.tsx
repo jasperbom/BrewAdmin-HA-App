@@ -133,7 +133,7 @@ const ReceptDetail: React.FC<ReceptDetailProps> = (p) => {
       {/* Kop: naam, stijl en de ketenchip; rechts Brouwen (bureau) en ⋯. */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-xl md:text-[22px] leading-tight font-bold text-gray-900 break-words">{recept?.naam || t('lbl_naamloos')}</h3>
+          <h2 className="text-xl md:text-[22px] leading-tight font-bold text-gray-900 break-words">{recept?.naam || t('lbl_naamloos')}</h2>
           {subregel && <p className="text-sm text-gray-500 mt-1 break-words">{subregel}</p>}
           <div className="flex flex-wrap items-center gap-1.5 mt-2">
             {(gebruik?.producten || []).map(ref => (
@@ -174,7 +174,7 @@ const ReceptDetail: React.FC<ReceptDetailProps> = (p) => {
       {heeftIngredienten && (
         <div className="mt-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h4 className="text-base font-semibold text-gray-900">{t('recept_ingredienten')}</h4>
+            <h3 className="text-base font-semibold text-gray-900">{t('recept_ingredienten')}</h3>
             <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${voorraadChip.cls}`}>{voorraadChip.tekst}</span>
           </div>
           {SECTIES.map(cat => (

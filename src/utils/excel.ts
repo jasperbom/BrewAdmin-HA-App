@@ -261,6 +261,38 @@ export const bouwBackupWerkboek = (data: any): XLSX.WorkBook => {
     return wb
 }
 
+// SheetJS leest een tekst die ín de cel staat (`t="str"`, zo schreef de app haar
+// backups) en ontcijfert de XML-tekens twee keer. Stond er `&quot;` in de tekst,
+// zoals in een webshopomschrijving, dan werd dat een los aanhalingsteken midden in
+// de JSON: een orderregellijst kwam terug als tekst en elke pagina bleef wit.
+// Schrijven gaat daarom met een tekstentabel (`bookSST`); die leest hij één keer.
+export const schrijfWerkboek = (wb: any): ArrayBuffer => XLSX.write(wb, {bookType: 'xlsx', type: 'array', bookSST: true})
+
+const CEL_TEKST = /(<c\b[^>]*\bt="str"[^>]*>\s*<v\b[^>]*>)([^<]*)(<\/v>)/g
+
+/** Een werkboek lezen. Backups van vóór 1.13.74 hebben de teksten in de cel: die
+ *  krijgen eerst een extra `&amp;`, zodat ze na twee keer ontcijferen kloppen. */
+export const leesWerkboek = (data: ArrayBuffer | Uint8Array): any => {
+  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+  try {
+    const zip = XLSX.CFB.read(bytes, {type: 'array'})
+    let anders = false
+    zip.FullPaths.forEach((pad: string, i: number) => {
+      const bestand = zip.FileIndex[i]
+      if (!/\/worksheets\/[^/]+\.xml$/.test(pad) || !bestand?.content) return
+      const xml = new TextDecoder().decode(new Uint8Array(bestand.content as any))
+      if (!xml.includes('t="str"') || !xml.includes('&')) return
+      const nieuw = xml.replace(CEL_TEKST, (_m, a, tekst, b) => a + tekst.replace(/&/g, '&amp;') + b)
+      if (nieuw === xml) return
+      anders = true
+      bestand.content = new TextEncoder().encode(nieuw) as any
+      bestand.size = (bestand.content as any).length
+    })
+    if (anders) return XLSX.read(XLSX.CFB.write(zip, {type: 'array', fileType: 'zip'}), {type: 'array'})
+  } catch (e) { /* geen zip (oud .xls): gewoon lezen */ }
+  return XLSX.read(bytes, {type: 'array'})
+}
+
 // ── Export ────────────────────────────────────────────────────────────────────
 // Verwacht hetzelfde object als de JSON-backup (alle app-data).
 export const excelExport = (data: any) => {
@@ -268,7 +300,7 @@ export const excelExport = (data: any) => {
     const wb = bouwBackupWerkboek(data)
 
     // Genereer buffer en download via Blob URL
-    const buf = XLSX.write(wb, {bookType: 'xlsx', type: 'array'})
+    const buf = schrijfWerkboek(wb)
     const blob = new Blob([buf], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -478,7 +510,7 @@ export const excelImport = (file: File, cb: (data: any) => void, onError?: (msg?
   const r = new FileReader()
   r.onload = e => {
     try {
-      cb(parseBackupWerkboek(XLSX.read((e.target as any).result, {type: 'array'})))
+      cb(parseBackupWerkboek(leesWerkboek((e.target as any).result)))
     } catch (err) {
       // Diagnostiek i.p.v. stil falen (ERP-plan 0.8): de foutdetails gaan
       // naar de console én naar de melding, zodat een kapotte backup te

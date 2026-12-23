@@ -4,14 +4,16 @@
  * Een factuur die al voldaan is (webshoporder die in WooCommerce is
  * afgerekend, kassaverkoop, handmatig afgevinkt) krijgt een eigen mailtekst:
  * vragen om geld dat al binnen is, is de kortste weg naar een verwarde klant.
- * Deze module bepaalt het template-kind (`factuur` of `factuur_betaald`) en
+ * Een creditnota ook: daar krijgt de klant juist geld van terug.
+ * Deze module bepaalt het template-kind (`factuur`, `factuur_betaald` of
+ * `creditnota`) en
  * levert de betaalvariabelen ({betaalregel}, {betaaldatum}, {betaalwijze})
  * voor de mailtekst — één implementatie voor de boekhoud- én de
  * bestellingenpagina.
  */
 import { t } from '../i18n'
 
-export type FactuurMailKind = 'factuur' | 'factuur_betaald'
+export type FactuurMailKind = 'factuur' | 'factuur_betaald' | 'creditnota'
 
 /** De velden van een verkoopfactuur die de mailtekst nodig heeft. */
 export interface FactuurBetaalVelden {
@@ -40,7 +42,7 @@ export const isFactuurBetaald = (factuur: FactuurBetaalVelden | null | undefined
   factuur?.status === 'betaald'
 
 export const factuurMailKind = (factuur: FactuurBetaalVelden | null | undefined): FactuurMailKind =>
-  isFactuurBetaald(factuur) ? 'factuur_betaald' : 'factuur'
+  factuur?.status === 'credit' ? 'creditnota' : isFactuurBetaald(factuur) ? 'factuur_betaald' : 'factuur'
 
 /** Datum in de notatie van de overige mailvariabelen (dd-mm-jjjj). */
 export function formatBetaalDatum(datum: string | null | undefined): string {

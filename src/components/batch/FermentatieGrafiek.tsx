@@ -1,6 +1,7 @@
 import React from 'react'
 import { t } from '../../i18n'
 import { useBreedte } from '../ui/useBreedte'
+import { fmtD, fmtDagMaand } from '../../utils/format'
 import { metingWaarde, metingWaarden, kiesHoverMeting } from '../../utils/metingen'
 import { asBereik, GRAFIEK_KLEUR, type GrafiekLijn, type Trap } from '../../utils/grafiekLijnen'
 
@@ -103,6 +104,9 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
   // blijven de letters dan leesbaar in plaats van tot een paar pixels te krimpen.
   const [vlakRef, vlakBreedte] = useBreedte<HTMLDivElement>()
 
+  // Scrollen om te zoomen kan alleen met een muis: op een aanraakscherm geen hint.
+  const aanraken = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+
   const zie = (l: Teken) => !uit.includes(GROEP[l])
 
   const sorted = React.useMemo(() => [...metingen].sort((a,b) =>
@@ -112,7 +116,8 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
   // De assen rechts: temperatuur (met setpoint) en druk (met setpoint); pH
   // alleen als er geen van beide staat. Twee assen = meer ruimte rechts.
   const tempAs = zie('temp') || zie('setpoint')
-  const drukAs = zie('druk') || zie('druk_setpoint')
+  // Zonder drukmeting en zonder doeldruk geen lege drukas.
+  const drukAs = (zie('druk') && sorted.some(m => metingWaarde(m?.druk) != null)) || (zie('druk_setpoint') && drukSetpoint.length > 0)
   const phAs = !tempAs && !drukAs && zie('ph')
   const rechts: ('temp' | 'druk' | 'ph')[] = [
     ...(tempAs ? ['temp' as const] : []), ...(drukAs ? ['druk' as const] : []), ...(phAs ? ['ph' as const] : []),
@@ -121,8 +126,8 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
   const W = Math.max(320, Math.min(760, vlakBreedte ?? 760))
   const smal = W < 520
   const H = smal ? 240 : 280
-  const asKolom = smal ? 36 : 40
-  const PAD = {l: smal ? 44 : 58, r: rechts.length >= 2 ? (smal ? 80 : 96) : (smal ? 40 : 56), t:20, b: smal ? 34 : 44}
+  const asKolom = smal ? 42 : 46
+  const PAD = {l: smal ? 44 : 58, r: rechts.length >= 2 ? (smal ? 92 : 108) : (smal ? 46 : 58), t:20, b: smal ? 34 : 44}
   const CW = W - PAD.l - PAD.r, CH = H - PAD.t - PAD.b
 
   const tsAll = sorted.map(m => new Date(`${m.datum}T${m.tijd||'00:00'}`).getTime())
@@ -300,13 +305,13 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
   const xLabels: {x: number, label: string}[] = []
   const seenDates = new Set<string>()
   let lastLabelX = -Infinity
-  const minLabelGap = 52 // SVG-eenheden (~breedte van "MM-DD" label + marge)
+  const minLabelGap = 52 // SVG-eenheden (~breedte van "DD-MM" + marge)
   for (const m of inView) {
     if (seenDates.has(m.datum)) continue
     seenDates.add(m.datum)
     const x = toX(mkTs(m))
     if (x - lastLabelX >= minLabelGap) {
-      xLabels.push({x, label: m.datum.slice(5)})
+      xLabels.push({x, label: fmtDagMaand(m.datum)})
       lastLabelX = x
     }
   }
@@ -350,13 +355,13 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
           const y = toYsg(v)
           return <g key={i}>
             <line x1={PAD.l} y1={y} x2={PAD.l+CW} y2={y} stroke="#e5e7eb" strokeWidth="1"/>
-            {sgAs && <text x={PAD.l-5} y={y+3} textAnchor="end" fontSize="9" fill="#6b7280">{v.toFixed(3)}</text>}
+            {sgAs && <text x={PAD.l-5} y={y+3} textAnchor="end" fontSize="11" fill="#58606e">{v.toFixed(3)}</text>}
           </g>
         })}
 
         {/* Rechter Y-as labels: per as een kolom (temperatuur, druk of pH) */}
         {rechts.map((as, k) => rightSteps.map((frac,i) => (
-          <text key={`${as}-${i}`} x={PAD.l+CW+5+k*asKolom} y={rightY(frac)+3} textAnchor="start" fontSize="9" fill={asKleur[as]}>
+          <text key={`${as}-${i}`} x={PAD.l+CW+5+k*asKolom} y={rightY(frac)+3} textAnchor="start" fontSize="11" fill={asKleur[as]}>
             {asLabel(as, frac)}
           </text>
         )))}
@@ -366,7 +371,7 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
           const x = toX(startTs)
           return <g>
             <line x1={x} y1={PAD.t} x2={x} y2={PAD.t+CH} stroke="#10b981" strokeWidth="1" strokeDasharray="3 3" opacity="0.7"/>
-            <text x={x+3} y={PAD.t+CH-5} fontSize="8" fill="#047857">{t('batch_gist_start')}</text>
+            <text x={x+3} y={PAD.t+CH-5} fontSize="11" fill="#047857">{t('batch_gist_start')}</text>
           </g>
         })()}
 
@@ -389,12 +394,12 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
 
         {/* OG en FG: het label rechts in de grafiek */}
         {zie('og_fg') && ogV != null && (
-          <text x={PAD.l+CW-4} y={toYsg(ogV)-3} textAnchor="end" fontSize="9" fill={KLEUR.og_fg}>
+          <text x={PAD.l+CW-4} y={toYsg(ogV)-3} textAnchor="end" fontSize="11" fill={KLEUR.og_fg}>
             {`${t('grafiek_og')} ${ogV.toFixed(3)}`}
           </text>
         )}
         {zie('og_fg') && fgV != null && (
-          <text x={PAD.l+CW-4} y={toYsg(fgV)-3} textAnchor="end" fontSize="9" fill={KLEUR.og_fg}>
+          <text x={PAD.l+CW-4} y={toYsg(fgV)-3} textAnchor="end" fontSize="11" fill={KLEUR.og_fg}>
             {`${t(fg?.verwacht ? 'grafiek_fg_verwacht' : 'grafiek_fg')} ${fgV.toFixed(3)}`}
           </text>
         )}
@@ -409,7 +414,7 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
           const m = tooltip.m, sgM = tooltip.sgM
           const vSg = metingWaarde(m.sg), vPh = metingWaarde(m.ph), vTemp = metingWaarde(m.temp)
           const vSp = metingWaarde(m.setpoint), vDruk = metingWaarde(m.druk)
-          const rows: {t:string, c:string}[] = [{t:`${m.datum}${m.tijd?' '+m.tijd:''}`, c:'#6b7280'}]
+          const rows: {t:string, c:string}[] = [{t:`${fmtD(m.datum)}${m.tijd?' '+m.tijd:''}`, c:'#58606e'}]
           if (vSg!=null && zie('sg'))     rows.push({t:`SG: ${vSg.toFixed(3)}`, c:KLEUR.sg})
           if (vTemp!=null && zie('temp')) rows.push({t:`${vTemp.toFixed(1)}°C`, c:KLEUR.temp})
           if (vSp!=null && zie('setpoint')) rows.push({t:t('kern_doel').replace('{waarde}', `${vSp.toFixed(1)}°C`), c:KLEUR.setpoint})
@@ -421,11 +426,11 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
           // duidelijk is dat het van een ander moment komt.
           const vSgCtx = sgM && zie('sg') ? metingWaarde(sgM.sg) : null
           if (vSgCtx != null) {
-            rows.push({t:`SG: ${vSgCtx.toFixed(3)} · ${String(sgM.datum||'').slice(5)}${sgM.tijd?' '+sgM.tijd:''}`, c:'#b45309'})
+            rows.push({t:`SG: ${vSgCtx.toFixed(3)} · ${fmtDagMaand(sgM.datum)}${sgM.tijd?' '+sgM.tijd:''}`, c:'#b45309'})
           }
           // Breedte meegroeien met de langste regel (de SG-contextregel en
           // opmerkingen passen anders niet in de vaste 114 eenheden).
-          const bw = Math.min(230, Math.max(114, ...rows.map(r => r.t.length*5.3+16)))
+          const bw = Math.min(230, Math.max(114, ...rows.map(r => r.t.length*5.8+16)))
           const bh = rows.length*14+10
           const bx = tooltip.x+10+bw > PAD.l+CW ? tooltip.x-bw-10 : tooltip.x+10
           // Ringetjes op de gehoverde meting: waar zit dit punt in elke lijn?
@@ -440,13 +445,13 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
             {zie('ph') && ring(vPh, toYph, KLEUR.ph, mTs, 'ph')}
             {vSgCtx != null && <circle cx={toX(mkTs(sgM))} cy={toYsg(vSgCtx)} r="5.5" fill="none" stroke={KLEUR.sg} strokeWidth="1.5" strokeDasharray="2 2" clipPath="url(#fc)"/>}
             <rect x={bx} y={PAD.t+6} width={bw} height={bh} fill="white" rx="4" stroke="#e5e7eb" strokeWidth="1"/>
-            {rows.map((r,i) => <text key={i} x={bx+8} y={PAD.t+21+i*14} fontSize="10" fill={r.c}>{r.t}</text>)}
+            {rows.map((r,i) => <text key={i} x={bx+8} y={PAD.t+21+i*14} fontSize="11" fill={r.c}>{r.t}</text>)}
           </g>
         })()}
 
         {/* X-as labels */}
         {xLabels.map(({x, label}) => (
-          <text key={label} x={x} y={H-10} textAnchor="middle" fontSize="9" fill="#6b7280">{label}</text>
+          <text key={label} x={x} y={H-10} textAnchor="middle" fontSize="11" fill="#58606e">{label}</text>
         ))}
 
         {/* As-lijnen */}
@@ -455,8 +460,8 @@ const FermentatieGrafiek: React.FC<Props> = ({ metingen, startTs, og, fg, setpoi
         <line x1={PAD.l}    y1={PAD.t+CH} x2={PAD.l+CW} y2={PAD.t+CH} stroke="#d1d5db" strokeWidth="1"/>
 
         {/* Zoom hint */}
-        {!isZoomed && sorted.length>=3 && (
-          <text x={PAD.l+CW} y={PAD.t-6} textAnchor="end" fontSize="8" fill="#9ca3af">{t('chart_hint')}</text>
+        {!isZoomed && !aanraken && sorted.length>=3 && (
+          <text x={PAD.l+CW} y={PAD.t-6} textAnchor="end" fontSize="11" fill="#58606e">{t('chart_hint')}</text>
         )}
       </svg>
     </div>

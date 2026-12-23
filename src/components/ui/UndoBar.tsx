@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { t } from '../../i18n'
+import { heeftOnverzondenSaves, verzendBijSluiten } from '../../utils/api'
 import { UitgesteldeActiePlanner, GeplandeActie } from '../../utils/undo'
 
 export interface UndoApi {
@@ -16,7 +18,11 @@ export interface UndoApi {
 
 /**
  * Hook om de planner uit utils/undo.ts te gebruiken. Bij `pagehide` (tab
- * sluiten, weg navigeren) wordt een openstaande actie alsnog uitgevoerd.
+ * sluiten, een ander menu-item in Home Assistant) wordt een openstaande actie
+ * alsnog uitgevoerd én meteen verstuurd (`verzendBijSluiten`): de gewone
+ * verzending komt dan niet meer aan de beurt. Een telefoon stopt een app op de
+ * achtergrond zonder `pagehide`, dus daar al bij het wegklikken. Staat er iets
+ * klaar dat de server niet bereikte, dan vraagt de browser eerst.
  */
 export function useUitgesteldeActie(vertragingMs = 5000, onFout?: (e: unknown, a: GeplandeActie) => void): UndoApi {
   const [actie, setActie] = useState<GeplandeActie | null>(null)
@@ -28,9 +34,25 @@ export function useUitgesteldeActie(vertragingMs = 5000, onFout?: (e: unknown, a
     onFout: (e, a) => foutRef.current?.(e, a),
   }), [vertragingMs])
   useEffect(() => {
-    const flush = () => planner.flush()
-    window.addEventListener('pagehide', flush)
-    return () => { window.removeEventListener('pagehide', flush); planner.flush() }
+    // flushSync: de wijziging moet nú in de verzendbuffer, niet bij een volgende render.
+    const weg = () => { flushSync(() => planner.flush()); verzendBijSluiten() }
+    const verborgen = () => {
+      if (document.visibilityState === 'hidden' && window.matchMedia?.('(pointer: coarse)').matches) planner.flush()
+    }
+    const vraag = (e: BeforeUnloadEvent) => {
+      if (!heeftOnverzondenSaves()) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('pagehide', weg)
+    window.addEventListener('beforeunload', vraag)
+    document.addEventListener('visibilitychange', verborgen)
+    return () => {
+      window.removeEventListener('pagehide', weg)
+      window.removeEventListener('beforeunload', vraag)
+      document.removeEventListener('visibilitychange', verborgen)
+      planner.flush()
+    }
   }, [planner])
   return useMemo(() => ({
     actie,

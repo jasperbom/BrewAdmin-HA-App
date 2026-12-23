@@ -29,7 +29,7 @@
 import { newId } from './api'
 import { tod } from './format'
 import { findKlantVoorOrder } from './klant'
-import { wcAdresVolledig } from './adres'
+import { wcAdresVolledig, wcVerzendAdres } from './adres'
 import {
   WcRefs, WC_IMPORT_STATUSSEN_DEFAULT, wcOrdersPad, mapWcOrderRegels,
   wcBetaalVelden, betaalVeldenGewijzigd, BETAAL_KEYS, betaalVeldenNaEigenSync,
@@ -232,6 +232,8 @@ export function wcOrderNaarBestelling(
   const adres = wcAdresVolledig(o)
   const naam = (a: any) => `${a?.first_name || ''} ${a?.last_name || ''}`.trim()
   const notitie = wcKlantNotitie(o)
+  const levering = wcLeveringVelden(o, link)
+  const bezorgadres = levering.wc_levering === 'afhalen' ? null : wcVerzendAdres(o)
   const nb: any = {
     id: newId(bestaand),
     status: 'nieuw',
@@ -244,13 +246,14 @@ export function wcOrderNaarBestelling(
     // Afhalen of verzenden, afhaallocatie/-moment, de order_key voor de
     // afhaalpagina van de klant en de link naar de bestelling in de
     // webshop (utils/levering.ts).
-    ...wcLeveringVelden(o, link),
+    ...levering,
     klant_naam: naam(o?.billing) || naam(o?.shipping) || t('lbl_onbekend'),
     klant_email: o?.billing?.email || '',
     klant_straat: adres.straat,
     klant_huisnummer: adres.huisnummer,
     klant_postcode: adres.postcode,
     klant_stad: adres.stad,
+    ...(bezorgadres ? {verzend_adres: bezorgadres} : {}),
     klant_bedrijf: company,
     klant_type: klantType,
     regels,
@@ -347,6 +350,9 @@ export function wcOrderUpdate(
     ...(adresHerstel(bestaand, o) || {}),
     ...(notitieUpdate(bestaand, o) || {}),
   }
+  // Een afwijkend bezorgadres (ook van een order van vóór dit veld).
+  const bezorg = levering.wc_levering === 'afhalen' ? null : wcVerzendAdres(o)
+  if (JSON.stringify(bezorg) !== JSON.stringify(bestaand?.verzend_adres ?? null)) upd.verzend_adres = bezorg
   // Het vinkje uit de checkout: een afmeldpagina op de site kan het later nog
   // zetten, dus ook bij een bekende order. Alleen als de order het veld heeft.
   // De dag van de wijziging gaat mee (`wc_mail_vinkje_op`): bij "alleen met
@@ -464,6 +470,7 @@ export function importAuditRegels(r: WcImportResultaat): ImportAuditRegel[] {
       'wc_betaald' in upd ? `betaalstatus ${upd.wc_betaald ? 'betaald' : 'open'}` : '',
       'wc_levering' in upd ? `levering ${leveringOmschrijving(upd)}` : '',
       'klant_huisnummer' in upd ? `adres ${upd.klant_straat} ${upd.klant_huisnummer}` : '',
+      'verzend_adres' in upd ? 'verzendadres' : '',
       'wc_notitie' in upd ? (upd.wc_notitie ? 'klantnotitie' : 'klantnotitie verwijderd') : '',
       'wc_status' in upd ? `webshopstatus ${upd.wc_status}` : '',
       'status' in upd ? `status ${upd.status}` : '',
@@ -573,21 +580,34 @@ export const leaseVerlengen = (leaseTot: number, nu: number): boolean =>
  * status `nieuw`, geen picks, geen factuur — want anders zou er voorraad of
  * een factuur aan een verdwenen order hangen. Geeft `null` als er niets te
  * schonen valt.
+ *
+ * Een dubbel dat alleen de automatische bevestiging kreeg (`bevestigd`) telt ook
+ * als onaangeroerd; zijn verzendstempels gaan mee naar de order die blijft, zodat
+ * dezelfde mail niet nog eens gaat.
  */
 export function verwijderDubbeleWcOrders(bestellingen: any[], picks: any[] = []): {lijst: any[], verwijderd: any[]} | null {
   const lijst = bestellingen || []
   const metPicks = new Set((picks || []).map((p: any) => p?.bestelling_id))
   const eerste = new Map<any, any>()
   const verwijderd: any[] = []
+  const gewijzigd = new Map<any, any>()
   for (const b of [...lijst].sort((a, c) => (Number(a?.id) || 0) - (Number(c?.id) || 0))) {
     const wcId = b?.wc_order_id
     if (wcId == null) continue
     if (!eerste.has(wcId)) { eerste.set(wcId, b); continue }
-    const onaangeroerd = b.status === 'nieuw' && !metPicks.has(b.id) && b.factuur_id == null
-    if (onaangeroerd) verwijderd.push(b)
+    const onaangeroerd = (b.status === 'nieuw' || b.status === 'bevestigd') && !metPicks.has(b.id) && b.factuur_id == null
+    if (!onaangeroerd) continue
+    verwijderd.push(b)
+    const blijft = eerste.get(wcId)
+    if (b.mails_verstuurd || (b.status === 'bevestigd' && blijft.status === 'nieuw')) {
+      const nieuw = {...blijft, ...(b.mails_verstuurd ? {mails_verstuurd: {...b.mails_verstuurd, ...(blijft.mails_verstuurd || {})}} : {}),
+        ...(blijft.status === 'nieuw' && b.status === 'bevestigd' ? {status: 'bevestigd'} : {})}
+      eerste.set(wcId, nieuw)
+      gewijzigd.set(blijft.id, nieuw)
+    }
   }
   if (!verwijderd.length) return null
   const weg = new Set(verwijderd.map(b => b.id))
-  return {lijst: lijst.filter((b: any) => !weg.has(b?.id)), verwijderd}
+  return {lijst: lijst.filter((b: any) => !weg.has(b?.id)).map((b: any) => gewijzigd.get(b?.id) || b), verwijderd}
 }
 

@@ -270,7 +270,7 @@ const Kaarten: React.FC<LopendLijstProps> = (p) => (
     {p.groepen.map((g, i) => (
       <section key={g.groep} aria-label={t(GROEP_SLEUTEL[g.groep])}>
         <div className="flex items-center justify-between gap-2 mb-2 min-h-tap">
-          <h3 className="text-[13px] font-medium text-gray-500">{t(GROEP_SLEUTEL[g.groep])} · {g.rijen.length}</h3>
+          <h2 className="text-[13px] font-medium text-gray-500">{t(GROEP_SLEUTEL[g.groep])} · {g.rijen.length}</h2>
           {i === 0 && p.nieuwKnop}
         </div>
         <div className="space-y-2">

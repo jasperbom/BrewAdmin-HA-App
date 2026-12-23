@@ -8,7 +8,9 @@ import {
 import { detailTitel } from './utils/detailTitel'
 import { afgeleideThemaKleuren } from './utils/kleurContrast'
 import { useStore, bfGetBatches, bfPatchBatch, haGetState, API_BASE, _fetchedKeys, getWhoami, wcGet, wcPut, newId, ruimteklimaatStatus } from './utils/api'
-import { wcVoorraadLijst, gewijzigdeVoorraad, pushWcVoorraad, metGepushteVoorraad, volgendeVoorraadPoging, WC_VOORRAAD_WACHT_MS } from './utils/wcVoorraad'
+import { wcVoorraadLijst, gewijzigdeVoorraad, pushWcVoorraad, metGepushteVoorraad, volgendeVoorraadPoging, vergeetGepushteVoorraad, WC_VOORRAAD_WACHT_MS } from './utils/wcVoorraad'
+import type { WcVoorraadRegel } from './utils/wcVoorraad'
+import { WC_AFGEBROKEN_STATUSSEN } from './utils/wcImport'
 import { openBestellingReserveringen, drukNaarBar } from './utils/calculations'
 import { beschikbaarVoorAfvulling as beschikbaarNaPicks } from './utils/beschikbaarheid'
 import { merchGereserveerd } from './utils/merch'
@@ -166,8 +168,8 @@ function App() {
   const batRef = React.useRef<any[]>(bat);
   batRef.current = bat;
   const [bi, setBi] = useStore('batch_ingredienten');
-  const [av, setAv] = useStore('afvullingen');
-  const [uit, setUit] = useStore('uitleveringen');
+  const [av, setAv, refreshAv] = useStore('afvullingen');
+  const [uit, setUit, refreshUit] = useStore('uitleveringen');
   const [acc, setAcc] = useStore('accijns');
   const [verpakkingen, setVerpakkingen] = useStore('verpakkingen');
   const [onderdelen, setOnderdelen] = useStore('onderdelen', []);
@@ -198,7 +200,7 @@ function App() {
   const [artikelen, setArtikelen] = useStore('artikelen', []);
   // Merch die via de webshop verkocht wordt maar niet uit eigen voorraad
   // komt — zie utils/merch.ts.
-  const [merchArtikelen, setMerchArtikelen] = useStore('merch_artikelen', []);
+  const [merchArtikelen, setMerchArtikelen, refreshMerchArtikelen] = useStore('merch_artikelen', []);
   const [merchVoorraadLog, setMerchVoorraadLog] = useStore('merch_voorraad_log', []);
   const [hygieneItems, setHygieneItems] = useStore('hygiene_items', DEFAULT_HYGIENE_ITEMS);
   const [hygieneGroups, setHygieneGroups] = useStore('hygiene_groups', DEFAULT_HYGIENE_GROUPS);
@@ -231,7 +233,7 @@ function App() {
   // meldingen; tabbladen: lease en laatste import) — zie utils/wcOrderImport.ts.
   const [wcImportStatus, setWcImportStatus, refreshWcImportStatus] = useStore('wc_import_status', {});
   const [bestellingPicks, setBestellingPicks, refreshBestellingPicks] = useStore('bestelling_picks', []);
-  const [afboekingen, setAfboekingen] = useStore('afboekingen', []);
+  const [afboekingen, setAfboekingen, refreshAfboekingen] = useStore('afboekingen', []);
   const [breweryDetails, setBreweryDetails] = useStore('brewery_details', {naam:'',straat:'',huisnummer:'',postcode:'',stad:'',btw_nummer:'',kvk_nummer:'',iban:'',betalingstermijn:14});
   const [mailTemplates, setMailTemplates] = useStore('mail_templates', {pakbon:{subject:'',body:''},factuur:{subject:'',body:''},bestelling:{subject:'',body:''}});
   const [gebruikersRollen, setGebruikersRollen] = useStore('gebruikers_rollen', {});
@@ -294,9 +296,9 @@ function App() {
   const [bankAfschriften, setBankAfschriften, refreshBankAfschriften] = useStore('bank_afschriften', []);
   const [jaarafsluitingen, setJaarafsluitingen] = useStore('jaarafsluitingen', []);
   const [locaties, setLocaties] = useStore('locaties', [{id:1, naam:'AGP', is_agp:true}]);
-  const [verplaatsingen, setVerplaatsingen] = useStore('verplaatsingen', []);
+  const [verplaatsingen, setVerplaatsingen, refreshVerplaatsingen] = useStore('verplaatsingen', []);
   const [producten, setProducten] = useStore('producten', []);
-  const [productArtikelen, setProductArtikelen] = useStore('product_artikelen', []);
+  const [productArtikelen, setProductArtikelen, refreshProductArtikelen] = useStore('product_artikelen', []);
   const [haccpSchoonmaakTaken, setHaccpSchoonmaakTaken] = useStore('haccp_schoonmaak_taken', []);
   const [haccpSchoonmaakLog, setHaccpSchoonmaakLog] = useStore('haccp_schoonmaak_log', []);
   const [haccpCcpDefinities, setHaccpCcpDefinities] = useStore('haccp_ccp_definities', DEFAULT_CCP_DEFINITIES);
@@ -857,8 +859,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000); // fallback
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [takenMigratie]);
 
   // Eénmalige migratie: sinds de batch-taken per flow-stap werken (groepen met
@@ -889,8 +890,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000); // fallback
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [takenFaseMigratie, takenMigratie, batchTakenGroepen]);
 
   // Eenmalige opschoning (v3, vervangt de v2-fase-backfill): de v1-migratie
@@ -925,8 +925,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000); // fallback
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [takenOpschoningV3, takenMigratie, batchTakenGroepen, batchTakenItems]);
 
   // Opschoning v4: de vier generieke CCP-definities uit de eerste HACCP-opzet
@@ -953,8 +952,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000); // fallback
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [takenOpschoningV4, takenMigratie, batchTakenItems]);
 
   // Opschoning v5 (1.13.58): de vinkjes op de afvuldag die de app zelf
@@ -978,8 +976,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000); // fallback
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [takenOpschoningV5, takenMigratie, batchTakenItems]);
 
   // Eenmalige migratie (v1.12.11): de webshop-themavelden die kort als losse
@@ -1033,8 +1030,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [batchAfgevuldMigratie]);
 
   // Eenmalige migratie: gemeten OG/FG/ABV die in werkelijkheid recept-/Brewfather-
@@ -1089,8 +1085,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [verwachtGravityMigratie]);
 
   // Eenmalige migratie: bestaande tanks krijgen default status `Ontsmet` zodat
@@ -1120,8 +1115,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [tankStatusMigratie]);
 
   // Eenmalige opruiming: inkoopfacturen die zijn aangemaakt vóór 1.9.17 zonder
@@ -1149,8 +1143,7 @@ function App() {
     };
     if (ready()) { run(); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); run(); } }, 500);
-    const timeout = setTimeout(() => { clearInterval(int); run(); }, 8000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, [legeFacturenMigratie]);
 
   // De vraag van de migratie hierboven: welke lege facturen opgeruimd mogen
@@ -1193,8 +1186,7 @@ function App() {
     const ready = () => needed.every(k => _fetchedKeys.has(k));
     if (ready()) { setJournaalStoresGeladen(true); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); setJournaalStoresGeladen(true); } }, 500);
-    const timeout = setTimeout(() => clearInterval(int), 30000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, []);
   const journaalMigratieRef = React.useRef(false);
   React.useEffect(() => {
@@ -1263,8 +1255,7 @@ function App() {
     const ready = () => needed.every(k => _fetchedKeys.has(k));
     if (ready()) { setBfSyncStoresGeladen(true); return; }
     const int = setInterval(() => { if (ready()) { clearInterval(int); setBfSyncStoresGeladen(true); } }, 500);
-    const timeout = setTimeout(() => clearInterval(int), 30000);
-    return () => { clearInterval(int); clearTimeout(timeout); };
+    return () => clearInterval(int);
   }, []);
   const bfLezen = bfAan && bfBatchesLezen(bfRicht);
   // Welke batches gekoppeld zijn: een nieuwe koppeling haalt meteen op
@@ -1432,6 +1423,13 @@ function App() {
   const haFetchTankTemps = React.useCallback(async () => {
     if (!haInst?.enabled) return
     const sensors: any[] = haInst?.sensors || []
+    // Een sensor die wegvalt haalt zijn waarde weg: de laatste stand bleef anders
+    // als actuele temperatuur staan en werd bij een meting voorgesteld.
+    const bijgewerkt = (prev: Record<string, number>, bronnen: any[], waarden: Record<string, number>) => {
+      const uit = { ...prev }
+      for (const x of bronnen) if (x?.entity && x?.tank && !(x.tank in waarden)) delete uit[x.tank]
+      return { ...uit, ...waarden }
+    }
     const updates: Record<string, number> = {}
     for (const sensor of sensors) {
       if (!sensor?.entity || !sensor?.tank) continue
@@ -1441,7 +1439,7 @@ function App() {
         if (!isNaN(val)) updates[sensor.tank] = val
       } catch {}
     }
-    if (Object.keys(updates).length) setHaTankTemps(prev => ({ ...prev, ...updates }))
+    setHaTankTemps(prev => bijgewerkt(prev, sensors, updates))
     const drukSensors: any[] = Array.isArray(haInst?.druk_sensors) ? haInst.druk_sensors : []
     const druk: Record<string, number> = {}
     for (const sensor of drukSensors) {
@@ -1452,7 +1450,7 @@ function App() {
         if (bar != null) druk[sensor.tank] = bar
       } catch {}
     }
-    if (Object.keys(druk).length) setHaTankDruk(prev => ({ ...prev, ...druk }))
+    setHaTankDruk(prev => bijgewerkt(prev, drukSensors, druk))
   }, [haInst])
 
   // Migratie: uitslagen → uitleveringen + accijns veldrenames (stap 1-2,
@@ -1950,6 +1948,7 @@ function App() {
   // kennen — dan niet op het interval wachten (wel op de lease van een ander
   // tabblad). Geeft de bestellingen na de import terug, null als er niet
   // geïmporteerd is (lease, fout).
+  const wcLaatsteMelding = React.useRef('')
   const autoImportWc = React.useCallback(async (opMelding: boolean = false, forceer: boolean = false): Promise<any[] | null> => {
     if (wcImportBezig.current) return null
     wcImportBezig.current = true
@@ -1980,6 +1979,17 @@ function App() {
       const res = await importeerWcOrders({wcGet, refs, bestellingen: vers || [], klanten: r.klanten || [], wcCreds: r.wcCreds, t,
         mailVinkjeMeta: naAankoopInstellingen(r.naAankoopMails).vinkje_meta,
         bestellingPicks: picks || []})
+      wcLaatsteMelding.current = importMelding(res, t)
+      // In de winkel geannuleerd of terugbetaald: die zette zijn voorraad zelf
+      // terug, dus wat wij het laatst pushten geldt daar niet meer.
+      const afgebroken = new Set<string>(Object.keys(res.updates)
+        .filter(id => WC_AFGEBROKEN_STATUSSEN.includes(String(res.updates[Number(id)]?.wc_status || '')))
+        .flatMap(id => ((vers || []).find((b: any) => b?.id === Number(id))?.regels || []).map((x: any) => String(x?.sku || '')))
+        .filter(Boolean))
+      if (afgebroken.size) {
+        if (rolMagKey(r.rol, 'product_artikelen')) setProductArtikelen((prev: any[]) => vergeetGepushteVoorraad(prev || [], afgebroken))
+        if (rolMagKey(r.rol, 'merch_artikelen')) setMerchArtikelen((prev: any[]) => vergeetGepushteVoorraad(prev || [], afgebroken))
+      }
       if (res.nieuw.length || Object.keys(res.updates).length) {
         setBestellingen((prev: any[]) => pasImportToe(prev, res))
         importAuditRegels(res).forEach(a => logAudit(r.auditLog, setAuditLog, {entiteit: 'Bestelling', ...a}))
@@ -2014,6 +2024,7 @@ function App() {
       void naImportMails(lijst, afronding)
       return lijst
     } catch (e: any) {
+      wcLaatsteMelding.current = t('msg_wc_import_failed').replace('{msg}', wcFoutMelding(e, t))
       setWcSyncLog((prev: any[]) => [{id: Date.now(), ts: new Date().toISOString(), type: 'fout',
         msg: t('msg_wc_import_failed').replace('{msg}', wcFoutMelding(e, t)), details: e?.message || ''}, ...(prev || [])].slice(0, 100))
       // Loopt er nog een mailronde van een eerdere import, dan houdt die de lease.
@@ -2025,6 +2036,14 @@ function App() {
   }, [wcImportStatus, notificatieInst?.on_screen])
   const autoImportRef = React.useRef(autoImportWc)
   autoImportRef.current = autoImportWc
+  // De knop op Bestellingen: dezelfde import, dus met de lease en de verse stand
+  // (de knop had een eigen import en haalde een order soms dubbel binnen, met twee
+  // bevestigingsmails). Geeft de tekst voor op het scherm.
+  const importeerWcNu = async (): Promise<string> => {
+    wcLaatsteMelding.current = ''
+    await autoImportRef.current(false, true)
+    return wcLaatsteMelding.current || t('msg_wc_import_bezig')
+  }
 
   // ── Voorraad automatisch naar de webshop (utils/wcVoorraad.ts) ──────────
   // Na een handmatige bestelling, een kassaverkoop of een annulering: anders
@@ -2037,6 +2056,33 @@ function App() {
   const wcVoorraadBezig = React.useRef(false)
   const wcVoorraadOpnieuw = React.useRef(false)
   const wcVoorraadMislukt = React.useRef(0)
+  // De voorraad zoals hij naar de winkel hoort, op de verse serverstand: eerst de
+  // webshoporders, dan alles waar de telling op rekent. Een kassaverkoop op een
+  // ander apparaat staat niet in het geheugen van dit tabblad; zonder dit kwam
+  // dat bier gewoon weer online te koop. `null` = er kon niet geïmporteerd
+  // worden, dan gaat er niets naar de winkel.
+  const verseWinkelvoorraad = async (): Promise<WcVoorraadRegel[] | null> => {
+    const bestellingenNu = await autoImportRef.current(false, true)
+    if (bestellingenNu === null) return null
+    const [vPicks, vAv, vUit, vAfb, vVerpl, vPa, vMerch] = await Promise.all([
+      refreshBestellingPicks(), refreshAv(), refreshUit(), refreshAfboekingen(), refreshVerplaatsingen(),
+      refreshProductArtikelen(), refreshMerchArtikelen()])
+    const r = wcImportRefs.current
+    const picks = vPicks ?? r.bestellingPicks ?? []
+    const productArt = vPa ?? r.productArtikelen
+    const merch = vMerch ?? r.merchArtikelen ?? []
+    const voorraadData = {bestellingPicks: picks, bestellingen: bestellingenNu, uit: vUit ?? r.uit ?? [], afboekingen: vAfb ?? r.afboekingen ?? [],
+      locaties: r.locaties || [], verplaatsingen: vVerpl ?? r.verplaatsingen ?? []} as any
+    return wcVoorraadLijst({
+      productArtikelen: productArt, producten: r.producten, artikelen: r.artikelen, merchArtikelen: merch,
+      merchGereserveerd: merchGereserveerd(bestellingenNu, merch),
+    }, {
+      afvullingen: vAv ?? r.av ?? [], batches: r.bat || [], verpakkingen: r.verpakkingen || [],
+      reserveringen: openBestellingReserveringen(bestellingenNu, picks),
+      beschikbaar: (a: any) => beschikbaarNaPicks(a, voorraadData),
+      skuData: {producten: r.producten, productArtikelen: productArt, artikelen: r.artikelen, merchArtikelen: merch},
+    })
+  }
   const voerVoorraadPushUit = async (): Promise<void> => {
     if (wcVoorraadBezig.current) { wcVoorraadOpnieuw.current = true; return }
     wcVoorraadBezig.current = true
@@ -2045,8 +2091,8 @@ function App() {
     try {
       const r0 = wcImportRefs.current
       if (!r0.wcCreds?.enabled || !r0.wcCreds?.storeUrl || r0.wcCreds?.voorraadAutoPush === false) return
-      const versBestellingen = await autoImportRef.current(false, true)
-      if (versBestellingen === null) {
+      const lijst = await verseWinkelvoorraad()
+      if (lijst === null) {
         // Geen verse webshoporders (ander tabblad importeert, winkel
         // onbereikbaar): dan niet pushen, maar straks opnieuw (utils/wcVoorraad).
         const wacht = volgendeVoorraadPoging(wcVoorraadMislukt.current)
@@ -2064,19 +2110,6 @@ function App() {
       }
       wcVoorraadMislukt.current = 0
       const r = wcImportRefs.current
-      const bestellingenNu = versBestellingen
-      const picks = r.bestellingPicks || []
-      const voorraadData = {bestellingPicks: picks, bestellingen: bestellingenNu, uit: r.uit || [], afboekingen: r.afboekingen || [],
-        locaties: r.locaties || [], verplaatsingen: r.verplaatsingen || []} as any
-      const lijst = wcVoorraadLijst({
-        productArtikelen: r.productArtikelen, producten: r.producten, artikelen: r.artikelen, merchArtikelen: r.merchArtikelen,
-        merchGereserveerd: merchGereserveerd(bestellingenNu, r.merchArtikelen || []),
-      }, {
-        afvullingen: r.av || [], batches: r.bat || [], verpakkingen: r.verpakkingen || [],
-        reserveringen: openBestellingReserveringen(bestellingenNu, picks),
-        beschikbaar: (a: any) => beschikbaarNaPicks(a, voorraadData),
-        skuData: {producten: r.producten, productArtikelen: r.productArtikelen, artikelen: r.artikelen, merchArtikelen: r.merchArtikelen},
-      })
       const teDoen = gewijzigdeVoorraad(lijst)
       if (!teDoen.length) return
       const uitkomst = await pushWcVoorraad(teDoen, {get: wcGet, put: wcPut})
@@ -2518,6 +2551,9 @@ function App() {
     setBatchTakenItems(DEFAULT_BATCH_TAKEN_ITEMS); setBatchTakenGroepen(DEFAULT_BATCH_TAKEN_GROEPEN);
     setTakenMigratie('v1');
     setInkoopFacturen([]); setVerkoopFacturen([]); setInkoopInbox([]);
+    setTankStatussen({}); setTankReinigingLog([]); setReinigingsmiddelen([]);
+    setMerchArtikelen([]); setMerchVoorraadLog([]); setAltRekeningen([]); setScanCorrecties([]);
+    setWaterProfielen([]); setWaterDoelprofielen([]);
     setBestellingen([]); setBestellingPicks([]); setAfboekingen([]);
     setKlanten([]); setGistMetingen([]);
     setCarbSessies([]); setVerliesRegistraties([]);
@@ -2556,7 +2592,9 @@ function App() {
     // haccp_sluitcontroles, haccp_etiketcontroles, haccp_afwijkingen), de
     // traceeroefeningen (haccp_trace_oefeningen) en de afvulsessies staan:
     // bewaartermijn THT + 1 jaar, advies 5 jaar (HACCP-handboek §11.4). De
-    // server weigert verwijdering ook hier.
+    // server weigert verwijdering ook hier. Klachten en incidenten
+    // (haccp_incidenten) horen bij datzelfde dossier, en de afmeldlijst
+    // (mail_afmeldingen) blijft: wie zich afmeldde krijgt ook na een reset niets.
   };
 
   const openAcc = acc.filter((a: any)=>!a.betaald).reduce((s: any,a: any)=>s+Number(a.accijns??a.totaal_accijns??0),0);
@@ -2635,7 +2673,7 @@ function App() {
     const vandaag = new Date(); vandaag.setHours(0,0,0,0);
     return attentiePosten({
       batches: bat, batchTakenItems, batchTakenGroepen,
-      afvulSessies, verkoopVrijgaven, incidenten: haccpIncidenten, reinigingsmiddelen, meetmiddelen: haccpMeetmiddelen, inkoopBestellingen,
+      afvulSessies, afvullingen: av, verkoopVrijgaven, incidenten: haccpIncidenten, reinigingsmiddelen, meetmiddelen: haccpMeetmiddelen, inkoopBestellingen,
       schoonmaakTaken: haccpSchoonmaakTaken, schoonmaakLog: haccpSchoonmaakLog,
       lots,
       bestellingen, bestellingPicks, wcImportStatus,
@@ -2656,7 +2694,7 @@ function App() {
   }, [bat, batchTakenItems, batchTakenGroepen, haccpSchoonmaakTaken, haccpSchoonmaakLog, lots, bestellingen,
     bestellingPicks, wcImportStatus, btwPeriodeType, btwAangiftes, bankKoppelingen, verkoopFacturen, inkoopFacturen,
     inkoopInbox, accijnsAangiftes, acc, klanten, breweryDetails, bankTransacties, bankAfschriften, adminRijen,
-    vandaagIso, producten, verkoopCtx, recepten, bi, ing, mailTemplates, afvulSessies, verkoopVrijgaven, haccpIncidenten, reinigingsmiddelen, haccpMeetmiddelen, inkoopBestellingen]);
+    vandaagIso, producten, verkoopCtx, recepten, bi, ing, mailTemplates, afvulSessies, av, verkoopVrijgaven, haccpIncidenten, reinigingsmiddelen, haccpMeetmiddelen, inkoopBestellingen]);
   // De badge op het tabblad Bestellingen: dezelfde posten als in de
   // Verkoop-badge (te picken + nieuwe webshoporders), geen eigen telling.
   const bestellingPosten = attentieVoorPagina(attentie.verkoop, 'bestellingen');
@@ -3118,7 +3156,7 @@ function App() {
         {page==='dashboard' && werkruimte==='administratie' && <AdministratieDashboard rijen={adminRijen} inkoopFacturen={inkoopFacturen} verkoopFacturen={verkoopFacturen} klanten={klanten} breweryDetails={breweryDetails} gaNaarDoel={gaNaar} />}
         {page==='ingredienten' && <IngredientenPage inkoopBestellingen={inkoopBestellingen} setInkoopBestellingen={setInkoopBestellingen} afvulVerwachtingen={afvulVerwachtingen} whoami={whoami} ing={ing} setIng={setIng} lots={lots} setLots={setLots} verpakkingen={verpakkingen} setVerpakkingen={setVerpakkingen} onderdelen={onderdelen} setOnderdelen={setOnderdelen} log={log} setLog={setLog} bi={bi} bat={bat} inkoopFacturen={inkoopFacturen} setInkoopFacturen={setInkoopFacturen} claudeCreds={claudeCreds} ingTypes={ingTypes} ingTypeBtw={ingTypeBtw} kostenSoorten={kostenSoorten} bfCreds={bfCreds} auditLog={auditLog} setAuditLog={setAuditLog} btwInst={btwInst} btwAangiftes={btwAangiftes} bankKoppelingen={bankKoppelingen} scanCorrecties={scanCorrecties} setScanCorrecties={setScanCorrecties} setJournaal={setJournaal} navDoel={doelVoor('ingredienten')} onNavDoelConsumed={wisNavDoel} />}
         {page==='recepten' && <ReceptenPage ing={ing} lots={lots} bat={bat} producten={producten} setProducten={setProducten} av={av} afvulSessies={afvulSessies} uit={uit} verplaatsingen={verplaatsingen} afboekingen={afboekingen} locaties={locaties} bestellingen={bestellingen} bestellingPicks={bestellingPicks} productArtikelen={productArtikelen} artikelen={artikelen} verliesRegistraties={verliesRegistraties} inkoopFacturen={inkoopFacturen} verpakkingen={verpakkingen} onderdelen={onderdelen} accijnsInst={accijnsInst} bfCreds={bfCreds} recepten={recepten} setRecepten={setRecepten} verborgen={verborgen} setVerborgen={setVerborgen} gearchiveerdeTags={gearchiveerdeTags} setGearchiveerdeTags={setGearchiveerdeTags} tagVolgorde={tagVolgorde} setPage={setPage} onNieuweBatch={openNieuweBatch} auditLog={auditLog} setAuditLog={setAuditLog} recordId={recordId} onOpenRecord={openRecord('recepten')} gaNaar={gaNaar} />}
-        {page==='producten' && <ProductenPage producten={producten} setProducten={setProducten} ing={ing} productArtikelen={productArtikelen} setProductArtikelen={setProductArtikelen} bat={bat} setBat={setBat} recepten={recepten} verpakkingen={verpakkingen} onderdelen={onderdelen} av={av} setAv={setAv} uit={uit} bi={bi} lots={lots} acc={acc} setAcc={setAcc} accijnsAangiftes={accijnsAangiftes} bestellingen={bestellingen} verkoopFacturen={verkoopFacturen} artikelen={artikelen} accijnsInst={accijnsInst} setPage={setPage} bestellingPicks={bestellingPicks} afboekingen={afboekingen} setAfboekingen={setAfboekingen} log={log} setLog={setLog} gnCodes={gnCodes} wcCreds={wcCreds} setWcCreds={wcCredsSchrijfbaar ? setWcCreds : undefined} wcSyncLog={wcSyncLog} setWcSyncLog={setWcSyncLog} auditLog={auditLog} setAuditLog={setAuditLog} locaties={locaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} btwInst={btwInst} btwTarieven={btwTarieven} merchArtikelen={merchArtikelen} receptenVerborgen={verborgen} receptenGearchiveerdeTags={gearchiveerdeTags} recordId={recordId} onOpenRecord={openRecord('producten')} gaNaar={gaNaar} onNieuweBatch={openNieuweBatch} verkoopCtx={verkoopCtx} inkoopFacturen={inkoopFacturen} />}
+        {page==='producten' && <ProductenPage verseWinkelvoorraad={verseWinkelvoorraad} producten={producten} setProducten={setProducten} ing={ing} productArtikelen={productArtikelen} setProductArtikelen={setProductArtikelen} bat={bat} setBat={setBat} recepten={recepten} verpakkingen={verpakkingen} onderdelen={onderdelen} av={av} setAv={setAv} uit={uit} bi={bi} lots={lots} acc={acc} setAcc={setAcc} accijnsAangiftes={accijnsAangiftes} bestellingen={bestellingen} verkoopFacturen={verkoopFacturen} artikelen={artikelen} accijnsInst={accijnsInst} setPage={setPage} bestellingPicks={bestellingPicks} afboekingen={afboekingen} setAfboekingen={setAfboekingen} log={log} setLog={setLog} gnCodes={gnCodes} wcCreds={wcCreds} setWcCreds={wcCredsSchrijfbaar ? setWcCreds : undefined} wcSyncLog={wcSyncLog} setWcSyncLog={setWcSyncLog} auditLog={auditLog} setAuditLog={setAuditLog} locaties={locaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} btwInst={btwInst} btwTarieven={btwTarieven} merchArtikelen={merchArtikelen} receptenVerborgen={verborgen} receptenGearchiveerdeTags={gearchiveerdeTags} recordId={recordId} onOpenRecord={openRecord('producten')} gaNaar={gaNaar} onNieuweBatch={openNieuweBatch} verkoopCtx={verkoopCtx} inkoopFacturen={inkoopFacturen} />}
         {/* Batches: de lijst (Lopend · Gesloten · Agenda), of — met een batch in
             de route — de batch als eigen pagina. */}
         {page==='batches' && (navBatchId != null
@@ -3126,14 +3164,14 @@ function App() {
           : <BatchesPage {...batchFlowProps} stand={batchesStand} onStand={kiesBatchesStand} />)}
         {page==='tool_phcorrectie' && <GereedschapPage tool="ph" />}
         {page==='tool_waterprofiel' && <GereedschapPage tool="water" waterProfielen={waterProfielen} setWaterProfielen={setWaterProfielen} waterDoelprofielen={waterDoelprofielen} setWaterDoelprofielen={setWaterDoelprofielen} claudeCreds={claudeCreds} />}
-        {page==='bestellingen' && <BestellingenPage bat={bat} av={av} afvulSessies={afvulSessies} uit={uit} setUit={setUit} acc={acc} setAcc={setAcc} artikelen={artikelen} verpakkingen={verpakkingen} bestellingen={bestellingen} setBestellingen={setBestellingen} bestellingPicks={bestellingPicks} setBestellingPicks={setBestellingPicks} verkoopFacturen={verkoopFacturen} setVerkoopFacturen={setVerkoopFacturen} wcCreds={wcCreds} accijnsInst={accijnsInst} breweryDetails={breweryDetails} appName={appName} logo={logo} factuurCounter={factuurCounter} setFactuurCounter={setFactuurCounter} log={log} setLog={setLog} factuurLogo={factuurLogo} recordId={recordId} onOpenRecord={openRecord('bestellingen')} gaNaar={gaNaar} verliesRegistraties={verliesRegistraties} conditionerenDagen={planningInst?.conditioneren_dagen} recepten={recepten} klanten={klanten} setKlanten={setKlanten} auditLog={auditLog} setAuditLog={setAuditLog} producten={producten} productArtikelen={productArtikelen} locaties={locaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} accijnsAangiftes={accijnsAangiftes} afboekingen={afboekingen} smtpCreds={smtpCreds} mollieCreds={mollieCreds} mailTemplates={mailTemplates} btwTarieven={btwTarieven} btwInst={btwInst} btwAangiftes={btwAangiftes} bankKoppelingen={bankKoppelingen} setJournaal={setJournaal} merchArtikelen={merchArtikelen} setMerchArtikelen={setMerchArtikelen} merchVoorraadLog={merchVoorraadLog} setMerchVoorraadLog={setMerchVoorraadLog} navDoel={doelVoor('bestellingen')} onNavDoelConsumed={wisNavDoel} verkoopCtx={verkoopCtx} onVoorraadGewijzigd={voorraadNaarWebshop} mailVinkjeMeta={naAankoopInstellingen(naAankoopMails).vinkje_meta} />}
+        {page==='bestellingen' && <BestellingenPage importeerWc={importeerWcNu} bat={bat} av={av} afvulSessies={afvulSessies} uit={uit} setUit={setUit} acc={acc} setAcc={setAcc} artikelen={artikelen} verpakkingen={verpakkingen} bestellingen={bestellingen} setBestellingen={setBestellingen} bestellingPicks={bestellingPicks} setBestellingPicks={setBestellingPicks} verkoopFacturen={verkoopFacturen} setVerkoopFacturen={setVerkoopFacturen} wcCreds={wcCreds} accijnsInst={accijnsInst} breweryDetails={breweryDetails} appName={appName} logo={logo} factuurCounter={factuurCounter} setFactuurCounter={setFactuurCounter} log={log} setLog={setLog} factuurLogo={factuurLogo} recordId={recordId} onOpenRecord={openRecord('bestellingen')} gaNaar={gaNaar} verliesRegistraties={verliesRegistraties} conditionerenDagen={planningInst?.conditioneren_dagen} recepten={recepten} klanten={klanten} setKlanten={setKlanten} auditLog={auditLog} setAuditLog={setAuditLog} producten={producten} productArtikelen={productArtikelen} locaties={locaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} accijnsAangiftes={accijnsAangiftes} afboekingen={afboekingen} smtpCreds={smtpCreds} mollieCreds={mollieCreds} mailTemplates={mailTemplates} btwTarieven={btwTarieven} btwInst={btwInst} btwAangiftes={btwAangiftes} bankKoppelingen={bankKoppelingen} setJournaal={setJournaal} merchArtikelen={merchArtikelen} setMerchArtikelen={setMerchArtikelen} merchVoorraadLog={merchVoorraadLog} setMerchVoorraadLog={setMerchVoorraadLog} navDoel={doelVoor('bestellingen')} onNavDoelConsumed={wisNavDoel} verkoopCtx={verkoopCtx} onVoorraadGewijzigd={voorraadNaarWebshop} />}
         {page==='kassa' && <KassaPage bat={bat} av={av} uit={uit} setUit={setUit} acc={acc} setAcc={setAcc} artikelen={artikelen} verpakkingen={verpakkingen} producten={producten} productArtikelen={productArtikelen} bestellingen={bestellingen} setBestellingen={setBestellingen} bestellingPicks={bestellingPicks} setBestellingPicks={setBestellingPicks} verkoopFacturen={verkoopFacturen} setVerkoopFacturen={setVerkoopFacturen} accijnsInst={accijnsInst} breweryDetails={breweryDetails} appName={appName} factuurLogo={factuurLogo} factuurCounter={factuurCounter} setFactuurCounter={setFactuurCounter} log={log} setLog={setLog} klanten={klanten} setKlanten={setKlanten} locaties={locaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} afboekingen={afboekingen} accijnsAangiftes={accijnsAangiftes} auditLog={auditLog} setAuditLog={setAuditLog} setJournaal={setJournaal} btwInst={btwInst} btwTarieven={btwTarieven} merchArtikelen={merchArtikelen} setMerchArtikelen={setMerchArtikelen} merchVoorraadLog={merchVoorraadLog} setMerchVoorraadLog={setMerchVoorraadLog} gaNaar={gaNaar} onVoorraadGewijzigd={voorraadNaarWebshop} />}
         {page==='klanten' && <KlantenPage klanten={klanten} setKlanten={setKlanten} bestellingen={bestellingen} setBestellingen={setBestellingen} verkoopFacturen={verkoopFacturen} breweryDetails={breweryDetails} smtpCreds={smtpCreds} factuurLogo={factuurLogo} logo={logo} appName={appName} setPage={setPage} gaNaar={gaNaar} auditLog={auditLog} setAuditLog={setAuditLog} navDoel={doelVoor('klanten')} onNavDoelConsumed={wisNavDoel} />}
         {page==='statiegeld' && <StatiegeldPage verpakkingen={verpakkingen} setVerpakkingen={setVerpakkingen} verkoopFacturen={verkoopFacturen} setVerkoopFacturen={setVerkoopFacturen} factuurCounter={factuurCounter} setFactuurCounter={setFactuurCounter} bankKoppelingen={bankKoppelingen} bestellingen={bestellingen} auditLog={auditLog} setAuditLog={setAuditLog} setJournaal={setJournaal} />}
         {page==='voorraad' && <VoorraadPage bat={bat} av={av} uit={uit} acc={acc} setAcc={setAcc} bi={bi} lots={lots} setLots={setLots} ing={ing} log={log} setLog={setLog} producten={producten} locaties={locaties} setLocaties={setLocaties} verplaatsingen={verplaatsingen} setVerplaatsingen={setVerplaatsingen} afboekingen={afboekingen} setAfboekingen={setAfboekingen} accijnsInst={accijnsInst} accijnsAangiftes={accijnsAangiftes} verliezen={verliesRegistraties} bestellingen={bestellingen} bestellingPicks={bestellingPicks} inventarisaties={inventarisaties} setInventarisaties={setInventarisaties} auditLog={auditLog} setAuditLog={setAuditLog} navDoel={doelVoor('voorraad')} onNavDoelConsumed={wisNavDoel} />}
         {page==='haccp' && <HACCPPage ing={ing} setIng={setIng} lots={lots} bat={bat} bi={bi} av={av} uit={uit} tanks={tanks} tankStatussen={tankStatussen} tankLog={tankReinigingLog} schoonmaakTaken={haccpSchoonmaakTaken} setSchoonmaakTaken={setHaccpSchoonmaakTaken} schoonmaakLog={haccpSchoonmaakLog} setSchoonmaakLog={setHaccpSchoonmaakLog} capa={haccpCapa} setCapa={setHaccpCapa} waterkwaliteit={haccpWaterkwaliteit} setWaterkwaliteit={setHaccpWaterkwaliteit} ongedierte={haccpOngedierte} setOngedierte={setHaccpOngedierte} opleidingen={haccpOpleidingen} setOpleidingen={setHaccpOpleidingen} producten={producten} setProducten={setProducten} setBat={setBat} vrijgaven={haccpVrijgaven} sessies={afvulSessies} sluitcontroles={haccpSluitcontroles} etiketcontroles={haccpEtiketcontroles} verkoopVrijgaven={verkoopVrijgaven} incidenten={haccpIncidenten} gaNaar={gaNaar} reinigingsmiddelen={reinigingsmiddelen} meetmiddelen={haccpMeetmiddelen} setMeetmiddelen={setHaccpMeetmiddelen} setReinigingsmiddelen={rolMagKey(whoami?.rol, 'reinigingsmiddelen') ? setReinigingsmiddelen : undefined} haInst={haInst} afwijkingen={haccpAfwijkingen} traceOefeningen={haccpTraceOefeningen} setTraceOefeningen={setHaccpTraceOefeningen} whoami={whoami} afboekingen={afboekingen} klanten={klanten} bestellingen={bestellingen} bestellingPicks={bestellingPicks} haccpInst={haccpInst} breweryDetails={breweryDetails} auditLog={auditLog} setAuditLog={setAuditLog} navDoel={doelVoor('haccp')} onNavDoelConsumed={wisNavDoel} />}
         {(page==='facturen' || page==='bank' || page==='aangiftes' || page==='rapporten') && <AdministratiePage sectie={page} navDoel={doelVoor(page)} onNavDoelConsumed={wisNavDoel} gaNaarDoel={gaNaar} whoami={whoami} bankTransacties={bankTransacties} setBankTransacties={setBankTransacties} bankAfschriften={bankAfschriften} setBankAfschriften={setBankAfschriften} refreshBankTransacties={refreshBankTransacties} refreshBankAfschriften={refreshBankAfschriften} refreshBankKoppelingen={refreshBankKoppelingen} refreshBankSaldi={refreshBankSaldi} wcCreds={wcCreds} inkoopFacturen={inkoopFacturen} setInkoopFacturen={setInkoopFacturen} ing={ing} setIng={setIng} lots={lots} setLots={setLots} onderdelen={onderdelen} setOnderdelen={setOnderdelen} verpakkingen={verpakkingen} log={log} setLog={setLog} btwInst={btwInst} claudeCreds={claudeCreds} ingTypes={ingTypes} ingTypeBtw={ingTypeBtw} verkoopFacturen={verkoopFacturen} setVerkoopFacturen={setVerkoopFacturen} bestellingen={bestellingen} setBestellingen={setBestellingen} setPage={setPage} bat={bat} acc={acc} setAcc={setAcc} breweryDetails={breweryDetails} factuurLogo={factuurLogo} klanten={klanten} setKlanten={setKlanten} factuurCounter={factuurCounter} setFactuurCounter={setFactuurCounter} artikelen={artikelen} bankKoppelingen={bankKoppelingen} setBankKoppelingen={setBankKoppelingen} kapitaalBoekingen={kapitaalBoekingen} setKapitaalBoekingen={setKapitaalBoekingen} kasBoekingen={kasBoekingen} setKasBoekingen={setKasBoekingen} setInkoopBestellingen={setInkoopBestellingen} bestellingPicks={bestellingPicks} locaties={locaties} setAfboekingen={setAfboekingen} altRekeningen={altRekeningen} setAltRekeningen={setAltRekeningen} accijnsAangiftes={accijnsAangiftes} setAccijnsAangiftes={setAccijnsAangiftes} btwAangiftes={btwAangiftes} setBtwAangiftes={setBtwAangiftes} av={av} uit={uit} afboekingen={afboekingen} bi={bi} accijnsInst={accijnsInst} auditLog={auditLog} setAuditLog={setAuditLog} kostenSoorten={kostenSoorten} smtpCreds={smtpCreds} mollieCreds={mollieCreds} appName={appName} logo={logo} mailTemplates={mailTemplates} scanCorrecties={scanCorrecties} setScanCorrecties={setScanCorrecties} journaal={journaal} setJournaal={setJournaal} bankSaldi={bankSaldi} setBankSaldi={setBankSaldi} jaarafsluitingen={jaarafsluitingen} setJaarafsluitingen={setJaarafsluitingen} merchArtikelen={merchArtikelen} setMerchArtikelen={setMerchArtikelen} merchVoorraadLog={merchVoorraadLog} setMerchVoorraadLog={setMerchVoorraadLog} inkoopInbox={inkoopInbox} setInkoopInbox={setInkoopInbox} refreshInkoopInbox={refreshInkoopInbox} imapCreds={imapCreds} onNaarPostvakInstellingen={() => gaNaar({pagina: 'instellingen', tab: 'koppelingen', filter: 'postvak'})} />}
-        {page==='instellingen' && <InstellingenPage haccpSchoonmaakTaken={haccpSchoonmaakTaken} accijnsInst={accijnsInst} setAccijnsInst={setAccijnsInst} log={log} setLog={setLog} doExport={doExport} doImport={doImport} importRef={importRef} logo={logo} setLogo={setLogo} appName={appName} setAppName={setAppName} bfCreds={bfCreds} setBfCreds={setBfCreds} tanks={tanks} setTanks={setTanks} batchTakenItems={batchTakenItems} setBatchTakenItems={setBatchTakenItems} batchTakenGroepen={batchTakenGroepen} setBatchTakenGroepen={setBatchTakenGroepen} wcCreds={wcCreds} setWcCreds={setWcCreds} wcSyncLog={wcSyncLog} setWcSyncLog={setWcSyncLog} wcImportStatus={wcImportStatus} lang={lang} setLang={setLang} navTheme={navTheme} setNavTheme={setNavTheme} btwInst={btwInst} setBtwInst={setBtwInst} btwTarieven={btwTarieven} setBtwTarieven={setBtwTarieven} inkoopFacturen={inkoopFacturen} verkoopFacturen={verkoopFacturen} claudeCreds={claudeCreds} setClaudeCreds={setClaudeCreds} smtpCreds={smtpCreds} setSmtpCreds={setSmtpCreds} mollieCreds={mollieCreds} setMollieCreds={setMollieCreds} ingTypes={ingTypes} setIngTypes={setIngTypes} ingTypeBtw={ingTypeBtw} setIngTypeBtw={setIngTypeBtw} ing={ing} bat={bat} acc={acc} accijnsAangiftes={accijnsAangiftes} breweryDetails={breweryDetails} setBreweryDetails={setBreweryDetails} altRekeningen={altRekeningen} setAltRekeningen={setAltRekeningen} bankKoppelingen={bankKoppelingen} factuurLogo={factuurLogo} setFactuurLogo={setFactuurLogo} haInst={haInst} setHaInst={setHaInst} notificatieInst={notificatieInst} setNotificatieInst={setNotificatieInst} coldcrashInst={coldcrashInst} setColdcrashInst={setColdcrashInst} planningInst={planningInst} setPlanningInst={setPlanningInst} websiteTelemetrie={websiteTelemetrie} setWebsiteTelemetrie={setWebsiteTelemetrie} websiteBrouwlog={websiteBrouwlog} setWebsiteBrouwlog={setWebsiteBrouwlog} brouwprocesInst={brouwprocesInst} setBrouwprocesInst={setBrouwprocesInst} haccpInst={haccpInst} setHaccpInst={setHaccpInst} auditLog={auditLog} setAuditLog={setAuditLog} kostenSoorten={kostenSoorten} setKostenSoorten={setKostenSoorten} gnCodes={gnCodes} setGnCodes={setGnCodes} mailTemplates={mailTemplates} setMailTemplates={setMailTemplates} gebruikersRollen={gebruikersRollen} setGebruikersRollen={setGebruikersRollen} loginInst={loginInst} setLoginInst={setLoginInst} resetApp={resetApp} integriteitData={{ingredienten: ing, lots, batches: bat, batch_ingredienten: bi, afvullingen: av, uitleveringen: uit, accijns: acc, bestellingen, bestelling_picks: bestellingPicks, verkoop_facturen: verkoopFacturen, afboekingen, klanten, producten, product_artikelen: productArtikelen, locaties, verplaatsingen, verpakkingen}} integriteitSetters={{lots: setLots, batches: setBat, afvullingen: setAv, product_artikelen: setProductArtikelen}} imapCreds={imapCreds} setImapCreds={setImapCreds} navDoel={doelVoor('instellingen')} onNavDoelConsumed={wisNavDoel} recepten={recepten} afvullingen={av}
+        {page==='instellingen' && <InstellingenPage setIng={setIng} haccpSchoonmaakTaken={haccpSchoonmaakTaken} accijnsInst={accijnsInst} setAccijnsInst={setAccijnsInst} log={log} setLog={setLog} doExport={doExport} doImport={doImport} importRef={importRef} logo={logo} setLogo={setLogo} appName={appName} setAppName={setAppName} bfCreds={bfCreds} setBfCreds={setBfCreds} tanks={tanks} setTanks={setTanks} batchTakenItems={batchTakenItems} setBatchTakenItems={setBatchTakenItems} batchTakenGroepen={batchTakenGroepen} setBatchTakenGroepen={setBatchTakenGroepen} wcCreds={wcCreds} setWcCreds={setWcCreds} wcSyncLog={wcSyncLog} setWcSyncLog={setWcSyncLog} wcImportStatus={wcImportStatus} lang={lang} setLang={setLang} navTheme={navTheme} setNavTheme={setNavTheme} btwInst={btwInst} setBtwInst={setBtwInst} btwTarieven={btwTarieven} setBtwTarieven={setBtwTarieven} inkoopFacturen={inkoopFacturen} verkoopFacturen={verkoopFacturen} claudeCreds={claudeCreds} setClaudeCreds={setClaudeCreds} smtpCreds={smtpCreds} setSmtpCreds={setSmtpCreds} mollieCreds={mollieCreds} setMollieCreds={setMollieCreds} ingTypes={ingTypes} setIngTypes={setIngTypes} ingTypeBtw={ingTypeBtw} setIngTypeBtw={setIngTypeBtw} ing={ing} bat={bat} acc={acc} accijnsAangiftes={accijnsAangiftes} breweryDetails={breweryDetails} setBreweryDetails={setBreweryDetails} altRekeningen={altRekeningen} setAltRekeningen={setAltRekeningen} bankKoppelingen={bankKoppelingen} factuurLogo={factuurLogo} setFactuurLogo={setFactuurLogo} haInst={haInst} setHaInst={setHaInst} notificatieInst={notificatieInst} setNotificatieInst={setNotificatieInst} coldcrashInst={coldcrashInst} setColdcrashInst={setColdcrashInst} planningInst={planningInst} setPlanningInst={setPlanningInst} websiteTelemetrie={websiteTelemetrie} setWebsiteTelemetrie={setWebsiteTelemetrie} websiteBrouwlog={websiteBrouwlog} setWebsiteBrouwlog={setWebsiteBrouwlog} brouwprocesInst={brouwprocesInst} setBrouwprocesInst={setBrouwprocesInst} haccpInst={haccpInst} setHaccpInst={setHaccpInst} auditLog={auditLog} setAuditLog={setAuditLog} kostenSoorten={kostenSoorten} setKostenSoorten={setKostenSoorten} gnCodes={gnCodes} setGnCodes={setGnCodes} mailTemplates={mailTemplates} setMailTemplates={setMailTemplates} gebruikersRollen={gebruikersRollen} setGebruikersRollen={setGebruikersRollen} loginInst={loginInst} setLoginInst={setLoginInst} resetApp={resetApp} integriteitData={{ingredienten: ing, lots, batches: bat, batch_ingredienten: bi, afvullingen: av, uitleveringen: uit, accijns: acc, bestellingen, bestelling_picks: bestellingPicks, verkoop_facturen: verkoopFacturen, afboekingen, klanten, producten, product_artikelen: productArtikelen, locaties, verplaatsingen, verpakkingen}} integriteitSetters={{lots: setLots, batches: setBat, afvullingen: setAv, product_artikelen: setProductArtikelen}} imapCreds={imapCreds} setImapCreds={setImapCreds} navDoel={doelVoor('instellingen')} onNavDoelConsumed={wisNavDoel} recepten={recepten} afvullingen={av}
           naAankoop={{inst: naAankoopMails, setInst: setNaAankoopMails, afmeldingen: mailAfmeldingen, setAfmeldingen: setMailAfmeldingen,
             bestellingen, klanten, refs: {producten, productArtikelen, artikelen, merchArtikelen}}} />}
         {page==='meer' && <MeerPage whoami={whoami} appName={appName} onInstellingen={()=>setPage('instellingen')} />}

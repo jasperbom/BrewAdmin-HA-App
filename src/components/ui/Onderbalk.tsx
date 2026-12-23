@@ -56,7 +56,7 @@ const Onderbalk: React.FC<OnderbalkProps> = ({ items, actief, pagina, onKies, on
         <button
           type="button"
           onClick={e => { e.stopPropagation(); onBadge(it.id) }}
-          aria-label={`${t('attentie_titel')} — ${it.label}: ${t('attentie_aantal').replace('{n}', String(it.aantal))}`}
+          aria-label={`${it.label}: ${t('attentie_aantal').replace('{n}', String(it.aantal))}`}
           className="absolute top-0 right-1/2 translate-x-[26px] w-9 h-9 flex items-start justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)] rounded-full"
         >
           <span className="mt-1 bg-orange-700 text-white text-[11px] rounded-full px-1 min-w-[1.1rem] h-[1.1rem] flex items-center justify-center leading-none font-bold ring-2 ring-white">{it.aantal}</span>

@@ -40,6 +40,46 @@ export const mt940Richting = (code: string): 'C' | 'D' => {
   return c.startsWith('C') ? 'C' : 'D'
 }
 
+// Codewoorden in het gestructureerde :86:-veld (ING, ABN AMRO, Rabobank, SEPA).
+// Een vaste lijst: op "elk woord in hoofdletters tussen schuine strepen"
+// splitsen zag ook `USTD` (ING: `/REMI/USTD//tekst/`) en een korte bedrijfsnaam
+// (`/CNTP/iban/bic/MOLLIE/`) als codewoord, en dan verdween de omschrijving of
+// de naam.
+const MT940_CODES = [
+  'TRTP', 'IBAN', 'BIC', 'NAME', 'NAMOP', 'NAAM', 'REMI', 'EREF', 'CREF', 'MREF', 'MARF', 'PREF', 'RREF',
+  'CSID', 'SVCL', 'ORDP', 'BENM', 'ULTC', 'ULTD', 'ULTB', 'ID', 'ADDR', 'ISDT', 'RTRN', 'PURP', 'CNTP',
+  'NRTX', 'TRCD', 'ACCW', 'BUSP', 'CSCD', 'OCMT', 'CHGS', 'EXCH',
+]
+const MT940_CODE_SPLITS = new RegExp(`(?=/(?:${MT940_CODES.join('|')})/)`)
+const MT940_CODE = new RegExp(`^/(${MT940_CODES.join('|')})/(.*)$`)
+/** `NOTPROVIDED` is SEPA voor "geen kenmerk": dat is geen omschrijving. */
+const mt940Kenmerk = (v: string | undefined): string => (!v || /^NOT\s?PROVIDED$/i.test(v.trim()) ? '' : v)
+
+/**
+ * Staan er meer rekeningen in één MT940-bestand (een gecombineerde export), dan
+ * per rekening de eigen tekst; anders het bestand zoals het is. Alles in één
+ * afschrift gaf elke transactie het laatste rekeningnummer en een saldo dat
+ * van geen van beide klopte.
+ */
+export const splitsMT940PerRekening = (text: string): string[] => {
+  const blokken: string[][] = []
+  let kop: string[] = []
+  let huidig: string[] | null = null
+  for (const regel of String(text || '').split(/\r?\n/)) {
+    if (regel.startsWith(':20:')) { huidig = [...kop, regel]; kop = []; blokken.push(huidig) }
+    else if (huidig) huidig.push(regel)
+    else kop.push(regel)
+  }
+  const per = new Map<string, string[]>()
+  for (const blok of blokken) {
+    const rekening = (blok.find(r => r.startsWith(':25:')) || '').slice(4).split('/')[0].replace(/[\s.]/g, '').toUpperCase()
+    const rij = per.get(rekening)
+    if (rij) rij.push(...blok)
+    else per.set(rekening, [...blok])
+  }
+  return per.size > 1 ? [...per.values()].map(r => r.join('\n')) : [text]
+}
+
 export const parseMT940 = (text: string): any => {
   // begindatum/einddatum: de datums van het begin- en eindsaldo (:60F:/:62F:)
   // — de periode van een afschrift zonder transacties.
@@ -57,13 +97,13 @@ export const parseMT940 = (text: string): any => {
   // Parse SEPA-structured :86: field into counterparty + description
   const parse86 = (raw: string): {tegenpartij: string, omschrijving: string} => {
     const s = raw.replace(/\r?\n/g,' ').replace(/\s+/g,' ').trim()
-    // Split on /KEY/ boundaries (KEY = 2-8 uppercase letters only)
     const kv: Record<string,string> = {}
-    const segs = s.split(/(?=\/[A-Z]{2,8}\/)/)
-    for (const seg of segs) {
-      const m = seg.match(/^\/([A-Z]{2,8})\/(.*)$/)
-      if (m) kv[m[1]] = m[2].replace(/\/$/, '').trim()
+    for (const seg of s.split(MT940_CODE_SPLITS)) {
+      const m = seg.match(MT940_CODE)
+      if (m && !kv[m[1]]) kv[m[1]] = m[2].replace(/\/$/, '').trim()
     }
+    // ING zet het soort omschrijving ervoor: vrije tekst of een betalingskenmerk.
+    if (kv['REMI']) kv['REMI'] = kv['REMI'].replace(/^(?:USTD\/\/|STRD\/(?:CUR|ISO)\/)/, '').trim()
     // /CNTP/IBAN/BIC/Name/City — name is 3rd slash-part
     let tegenpartij = ''
     if (kv['CNTP']) {
@@ -74,7 +114,7 @@ export const parseMT940 = (text: string): any => {
     // ABN AMRO plain-text style: "NAAM: Company  OMSCHRIJVING: ..."
     if (!tegenpartij) tegenpartij = s.match(/\bNAAM:\s*(.+?)(?:\s{2,}|\s+(?:OMSCHRIJVING|KENMERK|IBAN):)/)?.[1]?.trim() || ''
     // Description
-    let omschrijving = kv['REMI'] || kv['EREF'] || kv['CREF'] || kv['MREF'] || kv['PREF'] || ''
+    let omschrijving = kv['REMI'] || mt940Kenmerk(kv['EREF']) || kv['CREF'] || kv['MREF'] || kv['PREF'] || ''
     if (!omschrijving) omschrijving = s.match(/\bOMSCHRIJVING:\s*(.+?)(?:\s{2,}|\s+(?:NAAM|KENMERK|IBAN):)/)?.[1]?.trim() || ''
     if (!omschrijving) omschrijving = s.match(/\bKENMERK:\s*(.+)/)?.[1]?.trim() || ''
     // Fallback: if nothing structured found, use the raw string
@@ -203,6 +243,19 @@ export const PSP_MAX_DAGEN_VOORUIT = 30
 
 // Betaalwijzen waarbij het geld direct in de la/op de pinterminal belandde.
 const DIRECT_AFGEREKEND = new Set(['contant', 'pin', 'kas', 'cash'])
+/** Aan de balie afgerekend: dat geld komt nooit als losse bijschrijving op de bank. */
+export const isDirectAfgerekend = (f: any): boolean => DIRECT_AFGEREKEND.has(String(f?.betaalwijze || '').toLowerCase())
+
+/**
+ * Een betaalde verkoopfactuur waar nog een losse bijschrijving bij kan horen.
+ * Niet: aan de balie afgerekend (contant geld komt als afstorting uit de kas),
+ * en niet: voldaan door een creditnota (utils/retour.ts).
+ */
+export const isBetaaldViaBank = (f: any): boolean =>
+  f?.status === 'betaald' && f.betaald_door_creditnota == null && !isDirectAfgerekend(f)
+
+/** Een betaalde inkoopfactuur waar nog een afschrijving bij kan horen: niet wat uit de kas is betaald. */
+export const isInkoopBetaaldViaBank = (f: any): boolean => f?.status === 'betaald' && !f.betaald_uit_kas
 
 /**
  * De datum waarop een verkoopfactuur betaald ís, voor zover bekend. De
@@ -242,7 +295,7 @@ export function pspKandidaten(facturen: any[], opties: PspKandidaatOpties = {}):
       if (!f || Number(f.bruto || 0) <= 0) return false
       if (f.status === 'credit') return false
       if (bezet.has(f.id)) return false
-      if (DIRECT_AFGEREKEND.has(String(f.betaalwijze || '').toLowerCase())) return false
+      if (isDirectAfgerekend(f)) return false
       if (!opties.negeerDatum && Number.isFinite(vanaf)) {
         const d = Date.parse(`${pspFactuurDatum(f)}T00:00:00`)
         if (Number.isFinite(d) && (d > tot || d < vanaf)) return false
@@ -732,42 +785,52 @@ export function bouwBankImport(
   }
   const bestaandAfschrift = bewaard.find((a: any) => zelfdeAfschrift(a, kop)) || null
 
-  const perSleutel = new Map<string, any[]>()
+  // Wat er op déze rekening al staat, per basissleutel en op volgnummer; en alle
+  // sleutels die al bezet zijn, ook op een andere rekening.
+  const perBasis = new Map<string, any[]>()
+  const bezet = new Set<string>()
   for (const tx of bestaandeTx || []) {
-    if (!tx || typeof tx !== 'object' || ibanSleutel(tx) !== sleutel) continue
-    const k = txKey(tx)
-    const rij = perSleutel.get(k)
+    if (!tx || typeof tx !== 'object') continue
+    bezet.add(txKey(tx))
+    if (ibanSleutel(tx) !== sleutel) continue
+    const k = txBasisKey(tx)
+    const rij = perBasis.get(k)
     if (rij) rij.push(tx)
-    else perSleutel.set(k, [tx])
+    else perBasis.set(k, [tx])
   }
+  for (const rij of perBasis.values()) rij.sort((a, b) => (Number(a?.volgnr) || 1) - (Number(b?.volgnr) || 1))
 
   // Gelijke boekingen in dit bestand nummeren (zie txKey): de n-de krijgt
-  // `volgnr: n`. Het nummer hoort bij de plek in het bestand, dus hetzelfde
-  // of een overlappend bestand opnieuw inlezen geeft dezelfde sleutels.
+  // `volgnr: n`. Bestaat die sleutel al op een andere rekening (dezelfde
+  // bankkosten op dezelfde dag), dan het eerstvolgende vrije nummer: anders
+  // deelden ze één koppeling. Opnieuw inlezen telt per rekening wat er al staat
+  // en voegt dus niets dubbel toe.
   const telling = new Map<string, number>()
   const genummerd = regels.map((tx: any) => {
     const { volgnr: _oud, ...zonder } = (tx && typeof tx === 'object' ? tx : {}) as any
     const basis = txBasisKey(zonder)
     const n = (telling.get(basis) || 0) + 1
     telling.set(basis, n)
-    return n > 1 ? { ...zonder, volgnr: n } : zonder
+    return { zonder, basis, n }
   })
 
   const afschriftId = bestaandAfschrift ? Number(bestaandAfschrift.id) : opties.maakId()
   const nieuw: BewaardeBankTransactie[] = []
   const leden: number[] = []
   let dubbel = 0
-  for (const tx of genummerd) {
-    let rij = perSleutel.get(txKey(tx))
-    // Bewaard zonder volgnummer (van vóór de nummering): dan telt de
-    // basissleutel, zoals voorheen per sleutel geteld werd.
-    if ((!rij || !rij.length) && tx.volgnr) rij = perSleutel.get(txBasisKey(tx))
+  for (const { zonder, basis, n } of genummerd) {
+    const rij = perBasis.get(basis)
     if (rij && rij.length) {
       const bestaand = rij.shift()
       dubbel++
       if (Number.isFinite(Number(bestaand?.id))) leden.push(Number(bestaand.id))
       continue
     }
+    let volgnr = n
+    const metNr = () => (volgnr > 1 ? { ...zonder, volgnr } : zonder)
+    while (bezet.has(txKey(metNr()))) volgnr++
+    const tx = metNr()
+    bezet.add(txKey(tx))
     const id = opties.maakId()
     nieuw.push({ ...tx, id, afschrift_id: afschriftId, iban })
     leden.push(id)
@@ -1069,3 +1132,30 @@ export function telBankStatussen(transacties: any[] | null | undefined, f: BankL
 /** De beginchip: Te koppelen als daar iets staat, anders Alles. */
 export const standaardBankStatus = (aantallen: Record<BankStatusFilter, number>): BankStatusFilter =>
   aantallen.te_koppelen > 0 ? 'te_koppelen' : 'alles'
+
+/**
+ * De koppelingen zonder een verwijderde inkoopfactuur: een transactie die eraan
+ * hing staat weer onder Te koppelen, en de kosten van een PSP-uitbetaling
+ * waarvan de kostenpost verdwijnt staan weer open. Anders bleef de transactie
+ * "gekoppeld" aan iets wat niet meer bestaat. Geeft hetzelfde object terug als
+ * er niets verandert. `brutoCent` = het bedrag van die factuur.
+ */
+export function koppelingenZonderInkoop(
+  koppelingen: Record<string, any> | null | undefined, factuurId: number, brutoCent = 0,
+): Record<string, any> {
+  const bron = koppelingen || {}
+  const uit: Record<string, any> = {}
+  let anders = false
+  for (const [key, k] of Object.entries(bron)) {
+    if (k?.soort === 'inkoop' && Number(k.factuurId) === Number(factuurId)) { anders = true; continue }
+    if (k?.soort === 'psp' && k.kostenFactuurId != null && Number(k.kostenFactuurId) === Number(factuurId)) {
+      // Een oude koppeling las het kostenbedrag van de kostenpost zelf.
+      const { kostenFactuurId: _weg, ...rest } = k
+      uit[key] = rest.kostenCent == null && brutoCent > 0 ? { ...rest, kostenCent: brutoCent } : rest
+      anders = true
+      continue
+    }
+    uit[key] = k
+  }
+  return anders ? uit : bron
+}

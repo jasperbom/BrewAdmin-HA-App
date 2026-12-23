@@ -40,9 +40,9 @@ const AttentieBadge: React.FC<AttentieBadgeProps> = ({
         type="button"
         onClick={e => { e.stopPropagation(); onToggle() }}
         title={`${titel}: ${samenvatting}`}
-        aria-label={`${t('attentie_titel')} — ${titel}: ${samenvatting}`}
+        aria-label={`${totaal} ${t('attentie_titel')} — ${titel}: ${samenvatting}`}
         aria-expanded={open}
-        className="absolute -top-1 -right-1 bg-orange-700 hover:bg-orange-600 text-white text-xs rounded-full px-1 min-w-[1.15rem] h-[1.15rem] flex items-center justify-center leading-none font-bold ring-2 ring-white/70 shadow cursor-pointer transition-colors">
+        className="absolute -top-1.5 -right-1.5 bg-orange-700 hover:bg-orange-800 text-white text-xs rounded-full px-1 min-w-6 h-6 flex items-center justify-center leading-none font-bold ring-2 ring-white/70 shadow cursor-pointer transition-colors">
         {totaal}
       </button>
       {open && (

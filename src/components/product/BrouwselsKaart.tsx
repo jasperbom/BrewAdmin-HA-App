@@ -84,7 +84,7 @@ const Lotcodes: React.FC<LotcodesProps> = ({ codes, onOpen }) => codes.length ? 
   <span className="flex flex-wrap gap-x-2 gap-y-0.5">
     {codes.map(c => (
       <button key={c} type="button" onClick={e => { e.stopPropagation(); onOpen() }}
-        className="font-mono text-xs text-gray-600 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
+        className="font-mono text-xs text-gray-600 hover:underline min-h-6 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
         {c}
       </button>
     ))}
@@ -161,7 +161,7 @@ const BrouwselsKaart: React.FC<BrouwselsKaartProps> = ({
                     <span className="block text-[13px] text-gray-600 mt-0.5 break-words">
                       {[r.receptKort !== productNaam ? r.receptKort : '', abv.waarde !== '—' ? `${abv.waarde} % ${abv.bron}`.trim() : '', r.liters ? `${r.liters} L` : ''].filter(Boolean).join(' · ')}
                     </span>
-                    {r.lotcodes.length > 0 && <span className="block mt-0.5"><Lotcodes codes={r.lotcodes} onOpen={() => onOpenBatch(r.batchId)} /></span>}
+                    {r.lotcodes.length > 0 && <span className="block mt-0.5 font-mono text-xs text-gray-600 break-words">{r.lotcodes.join('  ')}</span>}
                   </button>
                   {acties.length > 0 && <RowActions v="kaart" cls="mt-1.5" acties={acties} />}
                 </li>
@@ -180,7 +180,7 @@ const BrouwselsKaart: React.FC<BrouwselsKaartProps> = ({
                 <th className="w-[22%] text-left font-medium py-1.5">{t('lbl_status')}</th>
                 <th className="w-[12%] text-left font-medium py-1.5">{t('bier_veld_abv')}</th>
                 <th className="w-[7%] text-right font-medium py-1.5">L</th>
-                <th className="w-8" />
+                <th className="w-8"><span className="sr-only">{t('lbl_acties')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -192,7 +192,7 @@ const BrouwselsKaart: React.FC<BrouwselsKaartProps> = ({
                     className="border-b border-gray-50 last:border-0 cursor-pointer hover:bg-gray-50 align-top">
                     <td className="py-2 pr-2">
                       <button type="button" onClick={e => { e.stopPropagation(); onOpenBatch(r.batchId) }}
-                        className="font-semibold t-accent-text hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
+                        className="font-semibold t-accent-text hover:underline min-h-6 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]">
                         {r.nummer ? `#${r.nummer}` : (r.naam || t('lbl_naamloos'))}
                       </button>
                       <Lotcodes codes={r.lotcodes} onOpen={() => onOpenBatch(r.batchId)} />

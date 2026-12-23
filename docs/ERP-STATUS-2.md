@@ -27,8 +27,9 @@
       storeUrl; anders 400. pytest: sentinel naar vreemde host → geen verbinding
       *(gedaan: `_SECRET_BESTEMMING` in `_unmask_secrets`, ook op data-POST en
       `/api/commit`, plus `security`; 400 `secret_opnieuw_invoeren`)*
-- [ ] **5.2 Append-only dubbele id's** — `_append_only_ok` weigert payloads met
+- [x] **5.2 Append-only dubbele id's** — `_append_only_ok` weigert payloads met
       dubbele id's, in POST én `/api/commit`. pytest
+      *(gedaan: multiset per id, ook in `/api/commit` en bij `deltas`)*
 - [ ] **5.3 Leesautorisatie** — `_rol_mag_key_lezen` op `/api/data/<key>`,
       `/api/bulk` en `/api/file/<naam>`; client handelt 403 op GET af zonder
       retry-loop. pytest per rol
@@ -39,11 +40,13 @@
       `BrouwerijHandler.timeout = 30`, `RecursionError` → 400, exception-boundary
       om `do_GET`/`do_POST` (500 + logregel), mimeType-allow-list, subject zonder
       control characters. pytest
-- [ ] **5.6 Proxy-paden** — `..`/`//` weigeren, redirects weigeren of
+- [x] **5.6 Proxy-paden** — `..`/`//` weigeren, redirects weigeren of
       `Authorization` strippen bij ander netloc, `resp.read()`-maximum op alle
       proxies. pytest
-- [ ] **5.7 HA-service-payload** — uitgaande payload uit allow-list per service,
+      *(gedaan in 1.13.74: `_proxy_subpad_ok`, `_wc_toegestaan` en `_VeiligeDoorverwijzing`; pytest `TestHardening`)*
+- [x] **5.7 HA-service-payload** — uitgaande payload uit allow-list per service,
       nooit de hele body doorsturen. pytest
+      *(gedaan in 1.13.74: `HA_ALLOWED_SERVICES` noemt per service de velden)*
 - [x] **5.8 Backup-permissies** — 0600 op elke geëxporteerde JSON en de
       offsite-ZIP, 0700 op de dagmap; secure keys niet in de JSON-export. pytest
       *(rechten gezet; de download-ZIP maskeert de secure keys en laat de

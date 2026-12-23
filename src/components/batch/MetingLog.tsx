@@ -67,7 +67,7 @@ const MetingLog: React.FC<{
                 <th className="px-2 py-1.5 text-right font-medium text-blue-600">pH</th>
                 <th className="px-2 py-1.5 text-right font-medium text-red-500">°C</th>
                 <th className="px-2 py-1.5 text-left font-medium text-gray-400">{t('batch_gist_remark')}</th>
-                {onDelete && <th className="px-2 py-1.5"></th>}
+                {onDelete && <th className="px-2 py-1.5"><span className="sr-only">{t('lbl_acties')}</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">

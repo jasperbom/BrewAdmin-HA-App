@@ -151,13 +151,15 @@ function FilterBalk<T extends string>({
             onClick={() => setPaneelOpen(true)}
             aria-haspopup="dialog"
             aria-expanded={paneelOpen}
-            aria-label={actief > 0 ? t('fb_filter_aria').replace('{n}', String(actief)) : t('fb_filter')}
             className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 min-h-tap rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--t-accent)]"
           >
             <Icon n="sliders" />
             <span>{t('fb_filter')}</span>
             {actief > 0 && (
-              <span className="tbtn rounded-full text-xs leading-none font-bold min-w-[1.25rem] h-5 px-1.5 inline-flex items-center justify-center" aria-hidden="true">{actief}</span>
+              <>
+                <span className="tbtn rounded-full text-xs leading-none font-bold min-w-[1.25rem] h-5 px-1.5 inline-flex items-center justify-center" aria-hidden="true">{actief}</span>
+                <span className="sr-only">{t('fb_filter_aria').replace('{n}', String(actief))}</span>
+              </>
             )}
           </button>
         )}

@@ -12,7 +12,7 @@ import type {
   AfvulSessie, Batch, HaccpInst, HaccpVrijgave, SluitControle, ThtKlasse,
 } from '../types'
 import type { BlokkadeReden, BlokkadeResultaat, EtiketDekking, RisicoResultaat } from './haccp'
-import { etiketDektProduct, haccpInst, isLegacyBatch, magAfvullen, sessieCcp2 } from './haccp'
+import { etiketDektProduct, haccpInst, isLegacyBatch, magAfvullen, sessieCcp2, sessieEtiketteren } from './haccp'
 
 const blokkade = (redenen: BlokkadeReden[]): BlokkadeResultaat =>
   ({toegestaan: redenen.length === 0, redenen})
@@ -314,7 +314,9 @@ export const magAfvullingRegistreren = (
       redenen.push({code: 'open_afkeur', i18nKey: 'haccp_blok_open_afkeur_afvullen'})
     }
   }
-  if (etiketcontroles && productId != null && productId !== ''
+  // Gaat het etiket er pas na de vrijgave op, dan is er tijdens het afvullen nog
+  // geen etiketcontrole te doen (de afvulling krijgt `etiket_volgt`).
+  if (etiketcontroles && productId != null && productId !== '' && sessieEtiketteren(sessie) !== 'na_vrijgave'
       && !etiketDektProduct(etiketcontroles, sessie.id, productId)) {
     redenen.push({code: 'geen_etiketcontrole_product', i18nKey: 'haccp_blok_geen_etiketcontrole_product'})
   }

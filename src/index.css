@@ -13,6 +13,11 @@
     background: var(--t-bg, #f3f4f6);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   }
+  /* `sr-only` is absoluut geplaatst: zonder eigen ankerpunt valt zo'n kolomkop
+     buiten een schuivende tabel en rekt hij op een telefoon de hele pagina op. */
+  th, td {
+    position: relative;
+  }
   /* Voorkomt de iOS-autozoom bij focus op een invoerveld (<16px trekt iOS de
      hele pagina in en zoomt bij het verlaten niet terug: dan schuift het
      scherm zijwaarts); de viewport laat pinch-zoom zelf weer gewoon toe. De
@@ -133,6 +138,11 @@ body.schil-detail .actiebalk::after {
   --oranje-800: 154 52 18;
   --oranje-900: 124 45 18;
   --oranje-950: 67 20 7;
+  /* Dezelfde tinten als tekst: minstens 4,5:1 op wit, op grijs-50/100 en op
+     oranje-50/100 (tailwind.config.js → `textColor`). */
+  --tekst-grijs-400: 100 108 121;
+  --tekst-grijs-500: 88 96 110;
+  --tekst-oranje: 194 65 12;
 }
 
 :root {

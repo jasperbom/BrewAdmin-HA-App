@@ -6,6 +6,7 @@ import LegeStaat from '../components/ui/LegeStaat'
 import WcProductModal from '../components/WcProductModal'
 import { WcVelden, bouwWcPayload, leesWcProduct, wcRegulierePrijsExcl, wcArtikelPush, wcMetaStandNaPush, wcMetaUitProduct, wcMetStand, wcMetWinkelStand, wcVoorraadPayload } from '../utils/wcProduct'
 import { wcVoorraadVoorArtikel, metGepushteVoorraad } from '../utils/wcVoorraad'
+import type { WcVoorraadRegel } from '../utils/wcVoorraad'
 import {
   bierInvulVelden, afgeleideBierInfo, bierInfoVoorArtikel, bierInfoWeergave,
 } from '../utils/bierinfo'
@@ -93,6 +94,8 @@ const neemTerugSegment = (id: number | null): ProductSegment => {
 type Setter = (v: any) => void
 
 interface ProductenPageProps {
+  /** De voorraad voor de winkel op de verse serverstand, ná een webshopimport; null = niet gelukt. */
+  verseWinkelvoorraad?: () => Promise<WcVoorraadRegel[] | null>
   producten: any[]
   setProducten: Setter
   ing?: any[]
@@ -152,7 +155,7 @@ interface ProductenPageProps {
 // recordId/onOpenRecord: het geopende product staat in de route
 // (`#/verkoop/producten/<id>`, App.tsx) — terug, herladen en een gedeelde link
 // werken. gaNaar is er voor de ketenlinks naar recept, batch en bestellingen.
-function ProductenPage({producten, setProducten, ing=[], productArtikelen, setProductArtikelen, bat, setBat, recepten, verpakkingen, onderdelen, av, setAv, uit, bi, lots, acc, setAcc=()=>{}, accijnsAangiftes=[], bestellingen, bestellingPicks, verkoopFacturen, artikelen, accijnsInst, setPage, afboekingen, setAfboekingen, log, setLog, gnCodes=[], wcCreds, setWcCreds=()=>{}, wcSyncLog=[], setWcSyncLog=()=>{}, auditLog=[], setAuditLog=()=>{}, locaties=[], verplaatsingen=[], setVerplaatsingen=()=>{}, btwInst={}, btwTarieven=[0,9,21], merchArtikelen=[], receptenVerborgen=[], receptenGearchiveerdeTags=[], recordId=null, onOpenRecord, gaNaar, onNieuweBatch, verkoopCtx: verkoopCtxProp = null, inkoopFacturen}: ProductenPageProps) {
+function ProductenPage({verseWinkelvoorraad, producten, setProducten, ing=[], productArtikelen, setProductArtikelen, bat, setBat, recepten, verpakkingen, onderdelen, av, setAv, uit, bi, lots, acc, setAcc=()=>{}, accijnsAangiftes=[], bestellingen, bestellingPicks, verkoopFacturen, artikelen, accijnsInst, setPage, afboekingen, setAfboekingen, log, setLog, gnCodes=[], wcCreds, setWcCreds=()=>{}, wcSyncLog=[], setWcSyncLog=()=>{}, auditLog=[], setAuditLog=()=>{}, locaties=[], verplaatsingen=[], setVerplaatsingen=()=>{}, btwInst={}, btwTarieven=[0,9,21], merchArtikelen=[], receptenVerborgen=[], receptenGearchiveerdeTags=[], recordId=null, onOpenRecord, gaNaar, onNieuweBatch, verkoopCtx: verkoopCtxProp = null, inkoopFacturen}: ProductenPageProps) {
   const {useState, useMemo, useEffect, useRef} = React;
   const undo = useUndo();
   // "Etiket bijwerken" (één dialoog voor de hele app, App.tsx) en de
@@ -721,7 +724,8 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
     if (b2bPrijsInclBtw && b2b > 0) {
       b2b = b2b / (1 + Number(artForm.btw_pct || 0) / 100);
     }
-    const updated = {...artForm, verkoopprijs: prijs > 0 ? prijs.toFixed(2) : artForm.verkoopprijs, b2b_prijs: b2b > 0 ? b2b.toFixed(2) : artForm.b2b_prijs, verpakking_naam: vp?.naam || artForm.verpakking_naam, verpakking_type: vp?.type || vp?.naam || artForm.verpakking_type, inhoud_liter: vp?.inhoud_liter || artForm.inhoud_liter};
+    // De keuzelijst geeft tekst; de rest van de app vergelijkt het id als getal.
+    const updated = {...artForm, verpakking_id: artForm.verpakking_id ? Number(artForm.verpakking_id) : artForm.verpakking_id, verkoopprijs: prijs > 0 ? prijs.toFixed(2) : artForm.verkoopprijs, b2b_prijs: b2b > 0 ? b2b.toFixed(2) : artForm.b2b_prijs, verpakking_naam: vp?.naam || artForm.verpakking_naam, verpakking_type: vp?.type || vp?.naam || artForm.verpakking_type, inhoud_liter: vp?.inhoud_liter || artForm.inhoud_liter};
     const exists = (productArtikelen||[]).find((a: any) => a.id === artForm.id);
     if (exists) {
       setProductArtikelen((prev: any[]) => prev.map((a: any) => a.id === artForm.id ? updated : a));
@@ -916,7 +920,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
     // SKU van het doelproduct voor deze verpakking (zelfde matching als bij
     // afvullen in BatchesPage): eerst op verpakking_id, anders op type.
     const pArt = (productArtikelen||[]).find((pa: any) => pa.product_id === doelId && (
-      (a.verpakking_id && pa.verpakking_id === Number(a.verpakking_id)) ||
+      (a.verpakking_id && Number(pa.verpakking_id) === Number(a.verpakking_id)) ||
       (!a.verpakking_id && pa.verpakking_type && vpTypeMatch(pa.verpakking_type, a.verpakking_type))
     ));
     const nieuweSku = pArt?.artikelnummer || null;
@@ -1315,12 +1319,24 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
         .filter((m: MerchArtikel) => m.sku && volgtVoorraad(m) && m.wc_push !== false)
         .map((m: MerchArtikel) => ({...m, artikelnummer: m.sku, biernaam: m.naam || m.sku, verpakking_type: '', _merch: true}));
       const combis = [...bierCombis, ...merchCombis];
+      // Eerst de webshoporders en de verse voorraad (App → verseWinkelvoorraad):
+      // een online bestelling die hier nog ontbreekt verlaagde de voorraad daar al.
+      const vers = verseWinkelvoorraad ? await verseWinkelvoorraad() : undefined;
+      if (vers === null) {
+        setWcSyncMsg(`⚠ ${t('msg_wc_push_geen_import')}`);
+        setWcSyncing(false);
+        setTimeout(() => setWcSyncMsg(''), 8000);
+        return;
+      }
+      const versPerSku = new Map((vers || []).map(x => [`${x.soort === 'merch' ? 'm' : 'b'}|${x.sku}`, x.voorraad]));
+      const voorraadVan = (art: any): number => versPerSku.get(`${art._merch ? 'm' : 'b'}|${art.artikelnummer}`)
+        ?? (art._merch ? merchBeschikbaarVoorWc(art, merchKlaar) : wcBeschikbaarVoorArt(art));
       for (const art of combis) {
         const naam = (art._merch ? String(art.biernaam || '') : `${art.biernaam} ${art.verpakking_type}`).trim();
         // Merch mag negatief staan (waarschuwing, geen blokkade); WooCommerce
         // wil geen negatieve voorraad, dus daar wordt nul gepusht. Wat voor
         // open orders klaarligt gaat eraf, net als bij bier (utils/merch).
-        const beschikbaar = art._merch ? merchBeschikbaarVoorWc(art, merchKlaar) : wcBeschikbaarVoorArt(art);
+        const beschikbaar = voorraadVan(art);
         // Het bier van deze regel, voor het logboek van dat product.
         const logProduct = art._merch ? null : art._product_id;
         addWcLog('debug', `${naam} → ${beschikbaar}×`, '', logProduct);
@@ -1386,7 +1402,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
         setWcSyncMsg(`✓ ${pushMsg}`);
         addWcLog('push', `↑ ${pushMsg}`,
           combis.filter((a: any) => a.artikelnummer).map((a: any) =>
-            `${a.biernaam} ${a.verpakking_type || ''}`.trim() + `: ${a._merch ? merchBeschikbaarVoorWc(a, merchKlaar) : wcBeschikbaarVoorArt(a)}×`).join(', '));
+            `${a.biernaam} ${a.verpakking_type || ''}`.trim() + `: ${voorraadVan(a)}×`).join(', '));
       }
     } catch(e: any) {
       const melding = wcFoutMelding(e, t);
@@ -1548,14 +1564,14 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div>
           <label className="text-xs text-gray-500">{t('lbl_product_verpakking')}</label>
-          <select value={artForm.verpakking_id||''} onChange={e => setArtForm((f: any) => ({...f, verpakking_id: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input bg-white">
+          <select aria-label={t('lbl_product_verpakking')} value={artForm.verpakking_id||''} onChange={e => setArtForm((f: any) => ({...f, verpakking_id: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input bg-white">
             <option value="">-</option>
             {(verpakkingen||[]).map((v: any) => <option key={v.id} value={v.id}>{v.naam} ({v.inhoud_liter}L)</option>)}
           </select>
         </div>
         <div>
           <label className="text-xs text-gray-500">{t('lbl_product_sku')}</label>
-          <input type="text" value={artForm.artikelnummer||''} onChange={e => setArtForm((f: any) => ({...f, artikelnummer: e.target.value}))}
+          <input aria-label={t('lbl_product_sku')} type="text" value={artForm.artikelnummer||''} onChange={e => setArtForm((f: any) => ({...f, artikelnummer: e.target.value}))}
             className={`w-full border rounded px-2 py-1.5 sm:py-1 text-xs t-input ${artFormConflicten.length ? 'border-red-300 bg-red-50' : 'border-gray-200'}`} />
           {/* Eén SKU hoort bij één artikel: hij wijst de orderregel,
               de picking en de webshop naar dit bier. */}
@@ -1578,7 +1594,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
         </div>
         <div>
           <label className="text-xs text-gray-500">{t('lbl_product_ean')}</label>
-          <input type="text" value={artForm.ean||''} onChange={e => setArtForm((f: any) => ({...f, ean: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input" />
+          <input aria-label={t('lbl_product_ean')} type="text" value={artForm.ean||''} onChange={e => setArtForm((f: any) => ({...f, ean: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input" />
         </div>
         <div>
           <div className="flex items-center justify-between">
@@ -1631,14 +1647,14 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
         </div>
         <div>
           <label className="text-xs text-gray-500">{t('lbl_gn_code')}</label>
-          <select value={artForm.gn_code||''} onChange={e => setArtForm((f: any) => ({...f, gn_code: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input bg-white">
+          <select aria-label={t('lbl_gn_code')} value={artForm.gn_code||''} onChange={e => setArtForm((f: any) => ({...f, gn_code: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input bg-white">
             <option value="">-</option>
             {(gnCodes||[]).map((gc: any) => <option key={gc.code} value={gc.code}>{gc.code} — {gc.naam}</option>)}
           </select>
         </div>
         <div>
           <label className="text-xs text-gray-500">{t('lbl_product_omschrijving')}</label>
-          <input type="text" value={artForm.omschrijving||''} onChange={e => setArtForm((f: any) => ({...f, omschrijving: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input" />
+          <input aria-label={t('lbl_product_omschrijving')} type="text" value={artForm.omschrijving||''} onChange={e => setArtForm((f: any) => ({...f, omschrijving: e.target.value}))} className="w-full border border-gray-200 rounded px-2 py-1.5 sm:py-1 text-xs t-input" />
         </div>
         <div className="sm:col-span-3 border-t border-gray-200 pt-2 mt-1">
           {/* Informatie over déze verpakking: maat/aantal, wat er
@@ -2001,40 +2017,40 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-gray-500">{t('lbl_product_naam')}</label>
-                  <input type="text" value={form.naam||''} onChange={e => setForm((f: any) => ({...f, naam: e.target.value}))} placeholder={t('ph_product_naam')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                  <input aria-label={t('lbl_product_naam')} type="text" value={form.naam||''} onChange={e => setForm((f: any) => ({...f, naam: e.target.value}))} placeholder={t('ph_product_naam')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-gray-500">{t('lbl_product_stijl')}</label>
-                  <input type="text" value={form.stijl||''} onChange={e => setForm((f: any) => ({...f, stijl: e.target.value}))} placeholder={t('ph_product_stijl')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                  <input aria-label={t('lbl_product_stijl')} type="text" value={form.stijl||''} onChange={e => setForm((f: any) => ({...f, stijl: e.target.value}))} placeholder={t('ph_product_stijl')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-gray-500">{t('lbl_product_categorie')}</label>
-                  <input type="text" value={form.categorie||''} onChange={e => setForm((f: any) => ({...f, categorie: e.target.value}))} placeholder={t('ph_product_categorie')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                  <input aria-label={t('lbl_product_categorie')} type="text" value={form.categorie||''} onChange={e => setForm((f: any) => ({...f, categorie: e.target.value}))} placeholder={t('ph_product_categorie')} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <label className="text-xs font-semibold text-gray-500">{t('lbl_product_abv')}</label>
-                    <input type="number" step="0.1" value={form.abv||''} onChange={e => setForm((f: any) => ({...f, abv: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                    <input aria-label={t('lbl_product_abv')} type="number" step="0.1" value={form.abv||''} onChange={e => setForm((f: any) => ({...f, abv: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-gray-500">{t('lbl_product_ebc')}</label>
-                    <input type="number" step="1" value={form.ebc||''} onChange={e => setForm((f: any) => ({...f, ebc: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                    <input aria-label={t('lbl_product_ebc')} type="number" step="1" value={form.ebc||''} onChange={e => setForm((f: any) => ({...f, ebc: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-gray-500">{t('lbl_product_ibu')}</label>
-                    <input type="number" step="1" value={form.ibu||''} onChange={e => setForm((f: any) => ({...f, ibu: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                    <input aria-label={t('lbl_product_ibu')} type="number" step="1" value={form.ibu||''} onChange={e => setForm((f: any) => ({...f, ibu: e.target.value}))} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
                   </div>
                 </div>
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-gray-500">{t('lbl_product_omschrijving')}</label>
-                <textarea value={form.omschrijving||''} onChange={e => setForm((f: any) => ({...f, omschrijving: e.target.value}))} rows={2} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                <textarea aria-label={t('lbl_product_omschrijving')} value={form.omschrijving||''} onChange={e => setForm((f: any) => ({...f, omschrijving: e.target.value}))} rows={2} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
               </div>
 
               <div>
                 <label className="text-xs font-semibold text-gray-500">{t('lbl_product_notities')}</label>
-                <textarea value={form.notities||''} onChange={e => setForm((f: any) => ({...f, notities: e.target.value}))} rows={2} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
+                <textarea aria-label={t('lbl_product_notities')} value={form.notities||''} onChange={e => setForm((f: any) => ({...f, notities: e.target.value}))} rows={2} className="w-full border border-gray-200 rounded px-3 py-1.5 text-sm t-input mt-1" />
               </div>
 
               {/* Foto's */}
@@ -2250,12 +2266,12 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('lbl_quantity')} <span className="text-red-400">*</span></label>
-                <input type="number" min={1} value={afboekForm.aantal} onChange={e => { setAfboekForm(f => ({...f, aantal: e.target.value})); setAfboekError(''); }} placeholder="1"
+                <input aria-label={t('lbl_quantity')} type="number" min={1} value={afboekForm.aantal} onChange={e => { setAfboekForm(f => ({...f, aantal: e.target.value})); setAfboekError(''); }} placeholder="1"
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">{t('lbl_datum')}</label>
-                <input type="date" value={tod()} readOnly
+                <input aria-label={t('lbl_datum')} type="date" value={tod()} readOnly
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm bg-gray-50 text-gray-500" />
               </div>
             </div>
@@ -2271,7 +2287,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
               return (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('lbl_afboeking_locatie')}</label>
-                  <select
+                  <select aria-label={t('lbl_afboeking_locatie')}
                     value={String(gekozen)}
                     onChange={e => { setAfboekForm(f => ({...f, bron_locatie_id: e.target.value === '' ? '' : Number(e.target.value)})); setAfboekError(''); }}
                     className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input bg-white">
@@ -2292,7 +2308,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
 
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_opmerking_required')} <span className="text-red-400">*</span></label>
-              <textarea value={afboekForm.opmerking} onChange={e => { setAfboekForm(f => ({...f, opmerking: e.target.value})); setAfboekError(''); }} rows={3}
+              <textarea aria-label={t('lbl_opmerking_required')} value={afboekForm.opmerking} onChange={e => { setAfboekForm(f => ({...f, opmerking: e.target.value})); setAfboekError(''); }} rows={3}
                 placeholder={afboekForm.reden === 'vernietiging' ? t('ph_opmerking_vernietiging') : afboekForm.reden === 'vermis' ? t('ph_opmerking_vermis') : t('ph_opmerking_overig')}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm t-input resize-none" />
             </div>
@@ -2312,7 +2328,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                 </p>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">{t('verlies_vern_datum_indiening')} <span className="text-red-400">*</span></label>
-                  <input type="date" value={afboekForm.verklaring_ingediend_op}
+                  <input aria-label={t('verlies_vern_datum_indiening')} type="date" value={afboekForm.verklaring_ingediend_op}
                     onChange={e => { setAfboekForm(f => ({...f, verklaring_ingediend_op: e.target.value})); setAfboekError(''); }}
                     className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                 </div>
@@ -2426,7 +2442,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_quantity')} <span className="text-red-400">*</span></label>
-                <input type="number" min={1} max={beschikbaar} value={rebrandForm.aantal}
+                <input aria-label={t('lbl_quantity')} type="number" min={1} max={beschikbaar} value={rebrandForm.aantal}
                   onChange={e => { setRebrandForm(f => ({...f, aantal: e.target.value})); setRebrandError(''); }}
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                 <p className="text-xs text-gray-400 mt-1">{t('err_afboeking_max_available').replace('{max}', String(beschikbaar)).replace('{unit}', t('unit_stuks'))}</p>
@@ -2436,14 +2452,14 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_datum')}</label>
-                <input type="date" value={tod()} readOnly
+                <input aria-label={t('lbl_datum')} type="date" value={tod()} readOnly
                   className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm bg-gray-50 text-gray-500" />
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-gray-500 mb-1">{t('lbl_opmerking')}</label>
-              <textarea value={rebrandForm.opmerking} onChange={e => setRebrandForm(f => ({...f, opmerking: e.target.value}))} rows={2}
+              <textarea aria-label={t('lbl_opmerking')} value={rebrandForm.opmerking} onChange={e => setRebrandForm(f => ({...f, opmerking: e.target.value}))} rows={2}
                 placeholder={t('ph_rebrand_opmerking')}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm t-input resize-none" />
             </div>
@@ -2503,13 +2519,13 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">{t('verlies_vern_datum_toestemming')} <span className="text-red-400">*</span></label>
-                      <input type="date" value={vernietigReviewForm.toestemming_ontvangen_op}
+                      <input aria-label={t('verlies_vern_datum_toestemming')} type="date" value={vernietigReviewForm.toestemming_ontvangen_op}
                         onChange={e => { setVernietigReviewForm(f => ({...f, toestemming_ontvangen_op: e.target.value})); setVernietigReviewError(''); }}
                         className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">{t('verlies_vern_kenmerk_optioneel')}</label>
-                      <input type="text" value={vernietigReviewForm.kenmerk_douane}
+                      <input aria-label={t('verlies_vern_kenmerk_optioneel')} type="text" value={vernietigReviewForm.kenmerk_douane}
                         onChange={e => setVernietigReviewForm(f => ({...f, kenmerk_douane: e.target.value}))}
                         placeholder={t('verlies_vern_kenmerk_ph')}
                         className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
@@ -2523,7 +2539,7 @@ function ProductenPage({producten, setProducten, ing=[], productArtikelen, setPr
                   <p className="text-xs font-semibold text-green-700">{t('verlies_vern_stap3_titel')}</p>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">{t('verlies_vern_datum_uitvoering')} <span className="text-red-400">*</span></label>
-                    <input type="date" value={vernietigReviewForm.uitgevoerd_op}
+                    <input aria-label={t('verlies_vern_datum_uitvoering')} type="date" value={vernietigReviewForm.uitgevoerd_op}
                       onChange={e => { setVernietigReviewForm(f => ({...f, uitgevoerd_op: e.target.value})); setVernietigReviewError(''); }}
                       className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm t-input" />
                   </div>

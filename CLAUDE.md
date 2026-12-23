@@ -96,6 +96,8 @@ BrewAdmin-HA-App/
 │   │   │                           # verkoop" = HoudtestSectie, en "Etiketteren (CCP 3)" per lotcode na de
 │   │   │                           # vrijgave), useProductKoppeling, FaseKop
 │   │   │                           # (bureau: compacte stappenbalk; telefoon: "Fase 4 van 6" met een lijst),
+│   │   │                           # Ccp2Blokkades (bovenaan de batch: bier dat na een afgekeurde sluitcontrole dicht
+│   │   │                           # staat, vrijgeven met onderbouwing — utils/ccp2Blokkade.ts),
 │   │   │                           # BrouwlogSectie (vinkje "Op de brouwlog", publieke notitie, wat er publiek komt)
 │   │   ├── brouwzaal/              # Brouwzaal: TankKaart (één knop = `volgendeStap`), LegeTank, AndereBatches
 │   │   │                           # (ook Vergisten/Conditioneren zonder bestaande tank), KomendeDagen
@@ -332,6 +334,10 @@ BrewAdmin-HA-App/
 │   │   │                   # sluitcontrole, fust = geen; bevroren op de sessie, `sessieCcp2`: zonder = sluitcontrole)
 │   │   │                   # en het koolzuur bij het afvullen (`co2VanToepassing`/`beoordeelCo2`, alleen flessen,
 │   │   │                   # `fmtCo2` in de notatie van de taal; volumes uit `carbVolumes` in calculations.ts)
+│   │   ├── ccp2Blokkade.ts # Vrijgeven na een afgekeurde sluitcontrole: `ccp2Blokkades` (per lotcode wat er nog
+│   │   │                   # is), `geefCcp2Vrij` (alleen de CCP 2-blokkade eraf, altijd onder een `HaccpAfwijking`
+│   │   │                   # → `deblokkeerd_afwijking_id`; een incident neemt de blokkade over via `herblokkeer`,
+│   │   │                   # houdtest, quarantaine en etiket blijven gelden)
 │   │   ├── afvulsessie.ts  # Afvulsessie: lotcode L<batch> (tweede afvulmoment L<batch>-B2; oude codes
 │   │   │                   # L<batch>-B1 blijven), THT per klasse, sessie-blokkades per soort CCP 2,
 │   │   │                   # `vorigeLots` (flessen-/kroonkurkenlot uit de vorige sessie — nooit gegokt)
@@ -364,7 +370,8 @@ BrewAdmin-HA-App/
 │   │   │                   # waarschuwingsmail (`waarschuwingMail`, `waarschuwingMailto`: afnemers in Bcc, opent in
 │   │   │                   # het eigen mailprogramma — nooit vanzelf), `incidentStappen`, `afsluitBlokkade` (oorzaak;
 │   │   │                   # veiligheid ook de NVWA-melding), `sluitIncident`; onterecht = `deblokkeerIncident`
-│   │   │                   # (alleen wat dít incident blokkeerde). `nvwaNogMelden` = de chip in "Nu actief".
+│   │   │                   # (alleen wat dít incident blokkeerde; houdt een ander incident dat niet onterecht
+│   │   │                   # bleek hetzelfde lot tegen, dan gaat de blokkade daarop over). `nvwaNogMelden` = de chip in "Nu actief".
 │   │   │                   # UI: components/batch/Incident.tsx (`IncidentBlad`, `IncidentKaart`, `IncidentLijst`)
 │   │   ├── kalibratie.ts   # Kalibratieregister (1.13.69, HACCP › Registers › Meetmiddelen): `haccp_meetmiddelen`
 │   │   │                   # met de controles op het meetmiddel zelf; `kalibratieStatus` (nooit/afgekeurd/verlopen/
@@ -620,6 +627,8 @@ BrewAdmin-HA-App/
 │   │   │                   # `verwijderAfschrift` + `bankSaldiNaVerwijderen`; werklijst:
 │   │   │                   # `filterBankTransacties`/`telBankStatussen` (Te koppelen negeert de periode),
 │   │   │                   # `koppelingVan`, `standaardBankStatus`
+│   │   │                   # `isBetaaldViaBank`/`isInkoopBetaaldViaBank` = welke betaalde factuur nog een
+│   │   │                   # banktransactie kan krijgen (niet: contant/pin, uit de kas, voldaan door creditnota)
 │   │   ├── bankVoorstel.ts # Bank als wachtrij: hooguit één koppelvoorstel per transactie, met de reden
 │   │   │                   # (i18n-sleutel). Facturen via `besteMatch` mét datumgrens (factuur hooguit
 │   │   │                   # `VOORSTEL_MAX_DAGEN_VOORUIT` = 7 dagen ná de betaling, ERP-plan F11); ambigu
@@ -903,6 +912,14 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
 - All HTTP via `/api/` prefix
 - `src/utils/api.ts` — central fetch abstraction (`_postToServer`, `useStore` hook)
 - `useStore(key)` — localStorage-cached, server-synced state per data key
+- Eerste lading: een key telt pas als geladen na een 200 of 404
+  (`_fetchedKeys`); een 502/503/504 of time-out (60 s) is "niet bereikbaar"
+  (`_serverWeg`) en de app laadt vanzelf opnieuw (`_planHerladen`,
+  `herstelVanServer`: per record, een lokale wijziging blijft). Migraties in
+  App.tsx wachten op `_fetchedKeys` — nooit met een time-out toch starten
+- Sluiten van de pagina: `verzendBijSluiten` stuurt wat klaarstaat als één
+  `keepalive`-commit met `deltas` (alleen de gewijzigde records); UndoBar voert
+  een geplande actie eerst uit
 - Delta-sync (ERP 4.3): saves van array-keys gaan waar mogelijk als
   record-delta naar `POST /api/delta/<key>` (pure logica in
   `src/utils/delta.ts`); bij herordening, records zonder id of een oude
@@ -942,7 +959,7 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
 | Build tool | Vite 5.4.10 with `vite-plugin-singlefile` |
 | Styling | Tailwind CSS 3.4.14 |
 | Excel | SheetJS (xlsx 0.20.3) |
-| PDF | pdfjs-dist 3.11.174 (lezen, factuur-scan, tekenen in het inkoopwerkblad); jsPDF 3 + html2canvas (genereren — mail-bijlagen, het batchdossier, factuurfoto's als één PDF) |
+| PDF | pdfjs-dist 5.4.296, legacy-build (`utils/pdfText.ts`; de JPEG 2000-decoder `openjpeg.wasm` gaat als data-URL mee — zonder blijft zo'n scan leeg; controleer bij een upgrade ook JBIG2: vanaf 5.4.624 is dat eveneens een los wasm-bestand) (lezen, factuur-scan, tekenen in het inkoopwerkblad); jsPDF 3 + html2canvas (genereren — mail-bijlagen, het batchdossier, factuurfoto's als één PDF) |
 | Backend | Python 3.12 (stdlib only, no pip dependencies) |
 | Container | Docker, multi-stage (node:20-alpine → python:3.12-alpine) |
 | Deployment | Home Assistant addon via ingress (port 8099) |
@@ -1023,6 +1040,14 @@ Het kalibratieregister (`kalibratie.test.ts`): interval per soort, de laatste co
 nauwkeurig (ook over een jaargrens en een schrikkeldag), afgekeurd blijft afgekeurd, afwijking en tolerantie,
 wat er nodig is om een controle vast te leggen, wat aandacht vraagt en een meetmiddel opslaan; de attentiepost in
 `attentie.test.ts`.
+Vrijgeven na CCP 2 (`ccp2Blokkade.test.ts`: per lotcode, wat vernietigd is telt niet, een incident,
+houdtest, quarantaine en etiket blijven gelden, nooit zonder onderbouwing).
+De eerste lading en het sluiten (`api-eersteLading.test.ts`: 502 = niet geladen,
+vanzelf opnieuw, niets verdwijnt, één kleine commit bij sluiten), MT940 met meer
+rekeningen en de bijschrijving bij een factuur (`bankMeerRekeningen.test.ts`), de
+blokkade bij een open incident (`quarantaineIncident.test.ts`), verzendadres,
+klantkoppeling en winkelvoorraad (`webshopVers.test.ts`); pytest `TestHardening`,
+`TestBackupRuimte`, `TestCommitDelta`.
 Reinigen (`reinigingsmiddelen.test.ts`): de Ctgb-stand en wat bruikbaar is, dosering,
 concentratie, pH van het naspoelwater, de retourtemperatuur uit de sensorgeschiedenis (gat
 breekt de periode), de stappen (vorige keer, pH van het leidingwater, oordelen, bewijs van
@@ -1295,6 +1320,10 @@ Houd de UI consistent door altijd dezelfde patronen te gebruiken:
 | Statuspil (groen/oranje/rood/grijs/blauw/paars uit een util) | `<StatusPil kleur>` of `PIL_KLEUR[kleur]` uit `src/components/ui/StatusPil.tsx` — nooit een eigen `CHIP`-tabel per component |
 | Bierkleur (wélk bier) | `<BierKleur ebc={…} s="sm|md|lg">` uit `src/components/ui/BierKleur.tsx`; EBC via `productEbc`/`batchEbc` — nooit een eigen stip |
 | Accent-kleur inline tekst/link | `t-accent-text` (of `style={{color: 'var(--t-accent-text, var(--t-accent))'}}`) — nooit `text-amber-*` hardcoden en nooit `var(--t-accent)` als tekstkleur: bij een licht accent (Craftery-amber) is dat 2:1. `--t-accent-text` is dezelfde tint, donkerder gemaakt tot 4,5:1 |
+| Tekstkleur grijs/oranje | `text-gray-400/500` en `text-orange-500/600` zijn als tekst donkerder dan Tailwind (`textColor` in tailwind.config.js, `--tekst-*` in index.css; ≥ 4,5:1, een test bewaakt het); randen en vlakken houden de gewone schaal. `text-gray-300` nooit voor tekst of een knop |
+| Tabbladen binnen een pagina | `<StatusChips chips waarde onKies>` (telefoon: één schuivende regel); twee of drie keuzes = `<Segment>` |
+| Naam die ook een sleutel is (type, kostensoort) | `<NaamVeld>`: bewaart pas bij Enter of het verlaten van het veld |
+| Label los van zijn veld (`<label>` ernaast, geen `htmlFor`) | Geef het veld `aria-label` met dezelfde tekst |
 | Kleine tekst | Ondergrens `text-xs` (12 px). `text-[11px]` alleen in een badge met eigen achtergrond (`bg-*` + `rounded`); nooit 9 of 10 px |
 | Typeschaal (vier stappen) | Paginatitel `h1` 24 px bold (`text-2xl font-bold`; bij Craftery Jost); sectiekop 15 px semibold (`text-[15px] font-semibold` of `SectionHeader`); tekst `text-sm`/`text-base`; meta `text-xs`. Geen tussenmaten bedenken per pagina |
 | Kerncijfer (bedrag, meting, teller) | `cijfer` (tabulaire cijfers; bij Craftery IBM Plex Mono) — StatCard, kassa, bon, tankkaart, factuurtotaal |
@@ -1838,7 +1867,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `haccp_meetmiddelen` | array | **Kalibratieregister** (1.13.69, `utils/kalibratie.ts`): `{id, naam, soort: thermometer\|ph\|hydrometer\|refractometer\|druk\|weegschaal\|overig, waarvoor?, eenheid?, interval_dagen, tolerantie?, gearchiveerd?, controles: [{datum, referentie?, gemeten?, afwijking?, tolerantie?, oordeel: goed\|bijgesteld\|afgekeurd, opmerking?, door?}]}`. Gedeelde key (wie meet mag hem bijwerken); in de Excel-backup (`HACCPMeetmiddelen`) |
 | `haccp_vrijgaven` | array | **CCP 1** — vrijgave vóór koelen per batch (sinds 1.13.50 aan het eind van Vergisten, `renderCcp1` in BatchFlowPage; nog open in Conditioneren = bovenaan die fase, `volgendeStap` geeft dan eerst `vrijgave`; afvullen blijft geblokkeerd zonder). Vanaf 1.13.49 `methode: 'ff_paar'`: forceertest (`ff_dichtheid_ff`) tegen de laatste tankmeting, en de twee bevroren tankmetingen (`tank_sg_1`/`_op`, `tank_sg_2`/`_op`, `stabiel_uren`, `stabiel_verschil`) met de grenzen van dat moment; alleen `vrijgegeven` wordt nog vastgelegd (`oordeel_voorgesteld` = wat de regel zei, rood alleen met een afwijking). Oudere records (risicoklasse, dagen stabiel, drukproef, smaakoordeel) blijven geldig en leesbaar. Server-side append-only; correctie via een nieuwe registratie met `vervangt_id`. Zonder vrijgegeven registratie kan er niet afgevuld worden |
 | `afvul_sessies` | array | Afvulsessie met lotcode `L<batchnr>` (bijv. `L2431`; een tweede afvulmoment van dezelfde batch `L2431-B2`; sessies van vóór 1.13.49 heten `L2431-B1` en veranderen nooit) en berekende THT; anker voor CCP 2 en CCP 3. `ccp2` = de soort CCP 2 (`lege_flessen`/`sluitcontrole`/`geen`, bevroren bij het starten; ontbreekt = sluitcontrole). De afvuldag (1.13.51): `co2_druk_bar`/`co2_temp_c`/`co2_volumes`/`co2_max`/`co2_bron` (`sensor`/`handmatig`) + `co2_afwijking_id` boven de grens, `sg_afvullen`, `flessenlot`/`kroonkurkenlot`, `klapflessen: {aantal, vernietigd, gereinigd}`. Quarantaine (1.13.52): `houdtest_dagen`, `houdtest_flessen` (twee warm, twee koel; één sessie per batch) en `etiketteren` (`na_vrijgave` = de sessie sluit zonder CCP 3). Bewust **niet** append-only: een sessie wordt afgesloten |
-| `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd |
+| `haccp_sluitcontroles` | array | **CCP 2** — sluitcontroles per sessie (visueel + omkeerproef), of bij flessen één inspectie van de lege flessen (`methode: 'lege_flessen'`, `afgekeurd_aantal`). Append-only. Bij afkeur worden de afvullingen sinds de laatste goedkeuring geblokkeerd (`geblokkeerd_reden: 'ccp2_afgekeurd'`); vrijgeven alleen met een onderbouwde afwijking (`utils/ccp2Blokkade.ts`) |
 | `haccp_etiketcontroles` | array | **CCP 3** — etiketcontrole per sessie met blokkerende allergenenvergelijking recept ↔ etiket, met een foto van het etiket in `bijlagen` (`_bijlage_in_gebruik` houdt hem vast). Nieuwe records bevriezen ook `abv_batch`, `abv_etiket_verwacht`, `abv_marge` (oude records kunnen `etiket_versie_gelezen`/`_verwacht` dragen; die worden niet meer getoond). `ai_check` (1.13.54) = wat de AI op de etiketfoto las en hoe dat uitviel (`{op, model, lezing, oordeel: {lotcode, tht, alcohol, allergenen}, toch_vastgelegd?, fout?}`, `utils/etiketCheck.ts`). Append-only |
 | `haccp_afwijkingen` | array | Expliciete afwijkingsregistraties: de enige manier om langs een harde CCP-blokkade te komen, altijd met onderbouwing + CAPA. Append-only |
 | `haccp_verkoopvrijgaven` | array | **Houdtest en vrijgave voor verkoop** (1.13.52) per batch: `{id, batch_id, datum, afgevuld_op, houdtest_dagen, sg_afvullen, sg_warm, sg_verschil, sg_marge, druk_ok, smaak_ok, oordeel: vrijgegeven\|afgekeurd, oordeel_voorgesteld, afwijking_id?, opmerking?, paraaf}`. De laatste beoordeling telt. Append-only, in de Excel-backup (`HACCPVerkoopVrijgaven`) |
@@ -1849,7 +1878,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `scan_correcties` | array | Het scangeheugen (`utils/scanGeheugen.ts`): `{tekst, soort, leverancier?, artikelcode?, naam?, kostensoort?, eenheid?}`, de nieuwste 500. Bij elk opslaan van een gescande factuur geleerd (per leverancier + artikelnummer, anders omschrijving); de oude `{tekst, soort}` blijft gelden als algemene correctie. Gaat vóór de indeling van het model |
 | `inkoop_inbox` | array | Facturen per e-mail: de PDF-bijlagen die de server-tick `_inbox_tick` uit het postvak (IMAP) haalde, met `status` `nieuw`/`verwerkt`/`genegeerd`. Item: `{id, ontvangen, mail_datum, van, van_naam, onderwerp, message_id, bijlage: {naam, bestand}, grootte, sha256, status, factuur_id?, afgehandeld?}`. De server voegt alleen nieuwe items toe (bestand `inbox_<sha256[:20]>.pdf` in de bijlagenmap); verwerken, negeren, terugzetten en verwijderen doet de app. Een PDF met een `sha256` die er al in staat (ook genegeerd/verwerkt) komt er nooit nog eens bij. Financiële key: alleen `boekhouding`/`beheer` schrijven. Wel in de Excel-backup |
 | `verkoop_facturen` | array | Verkoopfacturen. `verrekend_alt_id` = verrekend met de schuld aan een alt-rekening (ook nadat de factuur met de hand op betaald is gezet); `vorige_stand` = de stand daarvoor. De factuur van een bestelling draagt `bestelling_id` (opgebouwd door `bouwOrderFactuur` in `utils/orderFactuur.ts`); wordt een gefactureerde bestelling geannuleerd, dan komt er een creditnota met `credit_van_factuur_id` en hetzelfde `bestelling_id`. Een retour (1.13.73, `utils/retour.ts`): een deelcreditnota draagt `deel_credit` en per regel `credit_regel_index` (de plek van de regel op de factuur); een open factuur die wordt gecrediteerd krijgt `betaald_door_creditnota` (status `betaald`), de nieuwe factuur voor de rest `vervangt_factuur_id` |
-| `bestellingen` | array | WooCommerce-bestellingen. `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
+| `bestellingen` | array | WooCommerce-bestellingen. `verzend_adres` = het afwijkende bezorgadres uit de winkel (pakbon en detail via `metVerzendadres` in `utils/adres.ts`; ontbreekt = factuuradres). Bij een webshoporder winnen adres en e-mail van de order van die op de klantkaart (`resolveKlantSnapshot`). `opmerkingen` = bij een webshoporder de notitie van de klant (`customer_note`), `wc_notitie` = wat er de vorige keer uit de winkel kwam (een gewijzigde notitie volgt zolang de opmerkingen niet zelf zijn aangepast). `factuur_id`/`factuur_nummer` = de verkoopfactuur; die kan er al zijn vóór `afgerond` — een betaalde order die nog niet is opgehaald of verzonden, vooraf gefactureerd (Bestellingen "Factuur maken", of Bank vanuit een PSP-uitbetaling). Afronden maakt dan geen tweede factuur, de orderregels liggen vast en annuleren maakt een creditnota. `mails_verstuurd: {soort: datum}` = welke mails de klant al kreeg (met de hand of automatisch; `factuur` dekt ook `factuur_betaald`; de na-aankoopmails als `na_<stap>`, in de proefstand `na_<stap>_proef`) — een mail gaat nooit twee keer automatisch (`utils/orderMail.ts`, `utils/naAankoopMail.ts`). `wc_mail_vinkje` = het vinkje "mail na je bestelling" uit de checkout (alleen met `na_aankoop_mails.vinkje_meta`, bij elke import ververst; alleen een expliciete waarde telt, de meta weghalen verandert niets), `wc_mail_vinkje_op` = de dag waarop het op een bekende bestelling veranderde (afmelden op de site) |
 | `bestelling_picks` | array | Pickregels per bestelling |
 | `afboekingen` | array | Biervoorraadbewegingen (vermis, vernietiging, overig). `bron_locatie_id` = waar het bier lág — bepaalt van welke locatie het afgaat én of er accijns verschuldigd wordt. Ontbreekt op records van vóór v1.12.52; die gelden als AGP. Een negatief `aantal` is een bijboeking: een geteld overschot, of bier dat retour kwam (`retour_bestelling_id`/`retour_factuur_id`, reden `overig`, op een vrije locatie — `utils/retour.ts`) |
 | `klanten` | array | Klanten |
@@ -1917,6 +1946,7 @@ Backup en restore gaan via Excel (`.xlsx`) — **niet** via JSON. De functies `e
 - **UI:** Instellingen → App → Data import & export (`accept=".xlsx"`)
 - **Bestandsstructuur:** 88 array-sheets (één per datasleutel, `bouwBackupWerkboek`; o.a. `BankTransacties` en `BankAfschriften` voor de bewaarde bankafschriften, `AccijnsAangiftes`, `BtwAangiftes`, `Journaal`; lijsten van losse waarden als rijen `{waarde}`) + één `Instellingen`-sheet voor objects (`INST_JSON_KEYS`, o.a. `bank_koppelingen` en `bank_saldi`), primitieven en logo's
 - **Geneste objecten** binnen array-items worden als JSON-string opgeslagen en bij import teruggeparsed
+- **Lezen en schrijven** alleen via `leesWerkboek`/`schrijfWerkboek` (tekst via de gedeelde tabel; oude backups met dubbel gedecodeerde XML-codes worden hersteld)
 - **Credentials** (`brewfather_creds`, `woocommerce_creds`, `claude_creds`, `imap_creds`) zitten **nooit** in de Excel-backup en alleen gemaskeerd in de download-ZIP van een serverbackup (zonder db-kopie, `_backup_to_zip`); de serverbackup op schijf en offsite bevat ze **alleen versleuteld** (ERP 5.8, zie "Security constraints"), zodat die volledig herstelbaar blijft zonder leesbare geheimen
 - **Afgeleide serverdata** (`app_logo_icoon`, `tank_setpoints`, `wc_import_status`, `website_telemetrie_status`, `website_brouwlog_status`, `inkoop_inbox_status`, `ruimteklimaat_status`) staat bewust niet in de backup — die regenereert vanzelf
 
@@ -2067,7 +2097,7 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 | POST | `/api/woocommerce/create/*` | Aanmaken in WooCommerce (product, categorie, tag). Bewust **zonder** herkansing bij een timeout: een POST is niet idempotent |
 | POST | `/api/claude` | Proxy to Anthropic Claude API |
 | POST | `/api/nextnr` | Volgend factuur-/creditnotanummer, atomair per reeks/jaar (`{reeks, jaar}` → `{jaar, nr, nummer}`) |
-| POST | `/api/commit` | Meerdere data-keys atomair opslaan (`{data:{key:waarde}, versions:{key:versie}}`), 409 bij versieconflict |
+| POST | `/api/commit` | Meerdere data-keys atomair opslaan (`{data:{key:waarde}, versions:{key:versie}}`), 409 bij versieconflict. Optioneel `deltas: {key: {upsert, delete}}`: alleen de gewijzigde records van een array-key, versie verplicht, alle controles (rol, schema, append-only) op de nieuwe stand; nooit voor credentials |
 | POST | `/api/delta/<key>` | Delta-sync per record (ERP 4.3): `{upsert:[records], delete:[ids]}` met verplichte `X-Data-Version` (en unieke id's: een dubbele id binnen één upsert, of een id in zowel `upsert` als `delete`, geeft 400 — anders komt hetzelfde record twee keer in de opslag en verliest de key permanent delta-ondersteuning); client valt bij 400/404 automatisch terug op de volledige POST |
 | POST | `/api/website/voorbeeld` | Het telemetriebericht dat er nu verstuurd zou worden (`{instellingen?}` → `{bericht, bytes, max_bytes}`), met dezelfde code als de echte verzending — beheer-only |
 | POST | `/api/website/test` | GET op de plugin-route (`/wp-json/wc-craftery/v1/brouwerij`): versie, laatst ontvangen, vers — verandert niets; beheer-only |
@@ -2104,6 +2134,11 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
   `_herstel_versleutelde_geheimen` een teruggezette envelop; lukt dat niet, dan
   blijft hij staan en toont GET lege credentials. Nooit een tweede, leesbare
   kopie van de credentials in `/data/backups` of `/backup` zetten
+- Backups: een ongewijzigde bijlage of auditmaand is een harde link naar de
+  vorige dagmap (`_kopieer_map` — schrijf dus nooit ín een bestand van een
+  dagmap); offsite staan de bijlagen één keer in `bijlagen/`, niet in de ZIP
+  (de download-ZIP heeft ze wel). `_backup_ronde_alles` ruimt eerst op en laat
+  een mislukte stap de rest niet tegenhouden
 - Backup-retentie heeft een ondergrens: `_MIN_BACKUPS_BEWAREN` /
   `_MIN_AUDIT_BEWAREN` houden de nieuwste backups en auditmaanden altijd
   overeind. Het beleid zelf hangt aan `date.today()`, dus een klok die
@@ -2120,18 +2155,17 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
   aan (415). De app stuurt dat altijd; een verzoek dat via een verlegd adres of een formulier op een andere
   site binnenkomt niet. Niet verruimen
 - Record-id's vergelijken via `_record_id_tekst` (`1`, `1.0` en `1e0` zijn dezelfde id, zoals in de
-  browser) — in `_schrijf_key`, de delta en de append-only-controle
+  browser) — in `_schrijf_key`, de delta (ook `deltas` in een commit) en de append-only-controle
 - Tekst van buiten nooit ongemeten door een regex: `MAIL_EMAIL_RE` heeft een lengtegrens (254) vóór de
   vorm-toets, want die loopt kwadratisch terug en houdt de GIL vast
-- `BrouwerijHandler.timeout` (120 s per lees-/schrijfactie op de verbinding) niet weghalen: zonder limiet
-  houdt elke stille verbinding een thread vast
 - `/api/app_icoon` serveert het logo met `Content-Security-Policy: … sandbox` (een SVG kan script bevatten)
-- Proxy-subpaden (`_valid_wc_path`, `_valid_bf_path`) gaan langs `_pad_blijft_binnen_route`: geen `.`/`..`-deel,
-  ook niet als `%2e`, geen backslash, geen pad dat met `/` begint — anders verlaat het verzoek de route van de
-  koppeling (spiegel van `proxyPadVeilig` in `utils/apiPad.ts`). Een nieuwe proxy krijgt dezelfde toets
-- Uitgaande verzoeken lopen via `_VeiligeRedirect` (geïnstalleerd als standaard-opener): bij een doorverwijzing
-  naar een andere host gaan `Authorization`, `X-Api-Key` en `Cookie` niet mee. Nooit een eigen opener bouwen
-  die dat omzeilt
+- Proxy-subpaden (`_valid_wc_path`, `_valid_bf_path`) gaan langs `_proxy_subpad_ok`: alleen gewone
+  padsegmenten, geen `.`/`..`-deel, geen `%`, geen backslash, geen pad dat met `/` begint — anders verlaat het
+  verzoek de route van de koppeling (de app toetst zelf al met `proxyPadVeilig` in `utils/apiPad.ts`). Een
+  nieuwe proxy krijgt dezelfde toets
+- Uitgaande verzoeken lopen via `_VeiligeDoorverwijzing` (geïnstalleerd als standaard-opener): een
+  doorverwijzing wordt alleen gevolgd bij een GET, binnen dezelfde host (met of zonder `www.`) en poort, en
+  nooit van https naar http. Nooit een eigen opener bouwen die dat omzeilt
 - Uploads worden exclusief aangemaakt (`open(…, 'xb')`): een bijlage overschrijft nooit een andere, ook niet bij
   twee gelijktijdige uploads. `BIJLAGE_EXTENSIES` (apiPad.ts) = `_ALLOWED_EXTENSIONS`, pytest bewaakt dat
 - SQLite-opslag (ERP 4.1): `/data/brewadmin.db` in WAL-mode met
@@ -2151,7 +2185,19 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - Append-only keys: `_APPEND_ONLY` (`journaal` + de HACCP-registraties `haccp_vrijgaven`, `haccp_sluitcontroles`, `haccp_etiketcontroles`, `haccp_afwijkingen`, `haccp_trace_oefeningen`, `haccp_verkoopvrijgaven`) — bestaande records mogen nooit gewijzigd of verwijderd worden (422); correcties gaan via storno- resp. vervangende regels. `_append_only_ok` vergelijkt per id als multiset: een dubbele id, een nieuw record zonder id of een extra variant naast een bestaande id wordt ook geweigerd. Nooit omzeilen. Een CCP-registratie is bewijs richting de NVWA (HACCP-handboek bijlage A.1): wie en wanneer worden automatisch vastgelegd en zijn niet handmatig invulbaar
 - Gebruikers & rollen (ERP 4.2): mutaties worden per rol afgedwongen (`_rol_mag_key` + endpoint-gates in do_GET/do_POST, 403 met `reden: rol` + audit). Nieuwe financiële key? Voeg hem toe aan `_FINANCIELE_KEYS`; nieuwe instellingen-key aan `_BEHEER_KEYS`. Nooit omzeilen
 - Optimistic locking + atomaire commit: `X-Data-Version`-conflictdetectie op `/api/data`; multi-key writes via `POST /api/commit` (client bundelt saves per event-tick automatisch)
-- CSP headers: strict `default-src 'none'` policy
+- CSP headers: strict `default-src 'none'` policy; `script-src` noemt het eigen
+  inline script met zijn sha256-hash (`_csp_voor`, bij elke start uit index.html)
+  — geen `'unsafe-inline'` en geen inline `onclick=` in documenten of layouts.
+  `'wasm-unsafe-eval'` staat er alleen voor de scandecoder van pdf.js; nooit
+  `'unsafe-eval'` of `blob:` in `script-src`
+- Proxy's laten alleen door wat de app gebruikt: `_proxy_subpad_ok` (geen `..`,
+  `//`, `%`), `_WC_TOEGESTAAN` per methode, `_bf_patch_toegestaan`, en
+  `HA_ALLOWED_SERVICES` met per service de velden. Een nieuwe aanroep hoort eerst
+  in die lijst
+- Verbindingen: `BrouwerijHandler.timeout` (60 s per lees-/schrijfactie) niet weghalen — zonder limiet houdt
+  elke stille verbinding een thread vast; `_foutgrens` om elke methode (500 +
+  logregel, nooit een traceback naar buiten). `_sessies_controleer` (elk
+  kwartier) beëindigt sessies van gebruikers die in HA weg of uitgezet zijn
 - CORS: localhost/127.0.0.1/[::1] only
 - Directe-toegangspoort (8098, `config.yaml ports: null` = standaard uit):
   vereist HA-login via de Supervisor-auth-API (`auth_api: true`), geeft een
@@ -2334,6 +2380,8 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
   voorkomen. Lukt de import niet (ander tabblad heeft de lease, winkel
   onbereikbaar), dan opnieuw na `WC_VOORRAAD_HERHAAL_MS`, en na
   `WC_VOORRAAD_POGINGEN` keer een melding (`msg_wc_voorraad_geen_import`).
+  Ook "↑ Push alles" loopt via `verseWinkelvoorraad` (App.tsx: eerst importeren,
+  dan de voorraadkeys verversen; `null` = niet pushen).
   Een afboeking of een nieuwe afvulling pusht (nog) niet vanzelf: daarvoor
   blijft "↑ Push voorraad" op Producten
 - **Terugschrijven** (`utils/wcTerugschrijven.ts`, instelling

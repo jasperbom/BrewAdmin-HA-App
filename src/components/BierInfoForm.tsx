@@ -113,7 +113,7 @@ const BierInfoForm: React.FC<BierInfoFormProps> = ({
                           value={String(w)} onChange={e => zet(f.veld, e.target.value)} />
                         <button type="button" onClick={() => zet(f.veld, '')}
                           title={t('bier_btn_as_wissen')}
-                          className={`text-gray-300 hover:text-red-500 transition-colors text-xs ${gezet ? '' : 'invisible'}`}>
+                          className={`text-gray-400 hover:text-red-500 transition-colors text-xs ${gezet ? '' : 'invisible'}`}>
                           ✕
                         </button>
                       </div>

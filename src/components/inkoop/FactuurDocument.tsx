@@ -242,9 +242,7 @@ const PdfPagina: React.FC<PdfPaginaProps> = ({ pdf, pagina, breedte, maat, marke
         const vp = page.getViewport({ scale: schaal * dpr })
         canvas.width = Math.floor(vp.width)
         canvas.height = Math.floor(vp.height)
-        const ctx = canvas.getContext('2d')
-        if (!ctx) return
-        taak = page.render({ canvasContext: ctx, viewport: vp })
+        taak = page.render({ canvas, viewport: vp })
         await taak.promise
       } catch { /* geannuleerd of mislukt: de volgende render probeert het opnieuw */ }
     }, 60)

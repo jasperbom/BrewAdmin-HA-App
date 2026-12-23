@@ -23,7 +23,8 @@
 // van hetzelfde bedrag mag nooit stil aan dezelfde factuur blijven hangen.
 
 import {
-  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie, scoreMatch,
+  txKey, gekoppeldeFactuurIds, isPspTransactie, pspKandidaten, zoekPspCombinatie, isBetaaldViaBank,
+  isInkoopBetaaldViaBank, scoreMatch,
   type MatchKandidaat,
 } from './bank'
 import { besteMatchBinnenDatum, btwAangifteMatch, accijnsAangifteMatch } from './bankVoorstel'
@@ -110,7 +111,7 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
     if (tx.storno) return tx
     if (tx.type === 'C') {
       const open = besteMatchBinnenDatum(tx, verkoopKandidaat(openVerkoop), bezetVerkoop)
-      const benoemd = sterkerBenoemd(tx, open.kandidaat, verkoopKandidaat(verkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetVerkoop)
+      const benoemd = sterkerBenoemd(tx, open.kandidaat, verkoopKandidaat(verkoopFacturen.filter(isBetaaldViaBank)), bezetVerkoop)
       if (benoemd) {
         koppelingen[key] = {soort: 'verkoop', factuurId: benoemd.id}
         bezetVerkoop.add(benoemd.id)
@@ -122,8 +123,9 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
         return {...tx, gekoppeldFactuurId: open.kandidaat.id, autoGematcht: true}
       }
       if (open.ambigu) return {...tx, matchAmbigu: true}
-      // Terugval: zoek in betaalde facturen (retroactieve herkenning)
-      const retro = besteMatchBinnenDatum(tx, verkoopKandidaat(verkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetVerkoop)
+      // Terugval: zoek in betaalde facturen (retroactieve herkenning) — niet in
+      // wat contant of met pin is afgerekend: dat geld komt nooit los binnen.
+      const retro = besteMatchBinnenDatum(tx, verkoopKandidaat(verkoopFacturen.filter(isBetaaldViaBank)), bezetVerkoop)
       if (retro.kandidaat) {
         koppelingen[key] = {soort: 'verkoop', factuurId: retro.kandidaat.id}
         bezetVerkoop.add(retro.kandidaat.id)
@@ -165,7 +167,7 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
       }
     } else {
       const open = besteMatchBinnenDatum(tx, inkoopKandidaat(openInkoop), bezetInkoop)
-      const benoemd = sterkerBenoemd(tx, open.kandidaat, inkoopKandidaat(inkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetInkoop)
+      const benoemd = sterkerBenoemd(tx, open.kandidaat, inkoopKandidaat(inkoopFacturen.filter(isInkoopBetaaldViaBank)), bezetInkoop)
       if (benoemd) {
         koppelingen[key] = {soort: 'inkoop', factuurId: benoemd.id}
         bezetInkoop.add(benoemd.id)
@@ -178,7 +180,7 @@ export function autoKoppelImport(nieuw: readonly any[] | null | undefined, ctx: 
       }
       if (open.ambigu) return {...tx, matchAmbigu: true}
       // Terugval: zoek in betaalde facturen (retroactieve herkenning)
-      const retro = besteMatchBinnenDatum(tx, inkoopKandidaat(inkoopFacturen.filter((f: any) => f.status === 'betaald')), bezetInkoop)
+      const retro = besteMatchBinnenDatum(tx, inkoopKandidaat(inkoopFacturen.filter(isInkoopBetaaldViaBank)), bezetInkoop)
       if (retro.kandidaat) {
         koppelingen[key] = {soort: 'inkoop', factuurId: retro.kandidaat.id}
         bezetInkoop.add(retro.kandidaat.id)
