@@ -290,13 +290,15 @@ _SEC_HEADERS = [
 # houd deze lijst leeg. Het eigen script staat er met zijn hash in
 # (`_csp_voor`): een script of `onerror=` dat via gegevens in de pagina belandt
 # (een winkelomschrijving, een eigen factuurlayout) draait dan niet.
+# `'wasm-unsafe-eval'` staat alleen het compileren van WebAssembly toe (de JPEG
+# 2000-decoder van pdf.js in zijn worker), geen `eval` van JavaScript.
 # `img-src` bevat bewust geen `https:`: een externe afbeelding is bij een XSS
 # een uitlekkanaal (beacon), terwijl `connect-src` op 'self' staat. Externe
 # afbeeldingen (zoals WooCommerce-productfoto's) toont de app daarom niet
 # inline, alleen als link (WcProductModal, `veiligeAfbeeldingUrl`).
 _CSP = (
     "default-src 'none'; "
-    "script-src {script}; "
+    "script-src {script} 'wasm-unsafe-eval'; "
     "style-src 'unsafe-inline'; "
     "worker-src blob:; "
     "connect-src 'self'; "

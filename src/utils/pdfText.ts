@@ -1,12 +1,30 @@
 // Gedeelde PDF-tekstextractie — pdfjs-dist wordt meegebundeld. Gebruikt door
 // de inkoopfactuur-scan en het waterprofiel-gereedschap.
-import * as pdfjsLib from 'pdfjs-dist'
+// De legacy-build: met aanvullingen voor oudere iPads en webviews.
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import type { PdfPaginaTekst, PdfTekstItem } from './pdfZoek'
 // Worker als blob-URL uit de gebundelde source: de single-file build heeft
 // geen losse asset-bestanden en de CSP staat alleen `worker-src blob:` toe.
 // @ts-ignore — Vite ?raw-import heeft geen type-declaratie
-import pdfWorkerRaw from 'pdfjs-dist/build/pdf.worker.min.js?raw'
+import pdfWorkerRaw from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw'
+// De decoder voor JPEG 2000 (scans uit sommige kopieerapparaten) is in pdf.js 5
+// een los wasm-bestand. Als data-URL in de build; de CSP laat hem toe met
+// 'wasm-unsafe-eval' (server.py). Zonder decoder blijft zo'n scan een leeg blad.
+// @ts-ignore — Vite ?url-import heeft geen type-declaratie
+import openjpegWasm from 'pdfjs-dist/wasm/openjpeg.wasm?url'
+
+/** Levert pdf.js de meegebundelde decoder in plaats van hem van een URL te halen. */
+class MeegebundeldeWasm {
+  async fetch({filename}: {filename: string}): Promise<Uint8Array> {
+    if (filename !== 'openjpeg.wasm') throw new Error(`Niet meegeleverd: ${filename}`)
+    const url = String(openjpegWasm)
+    // Alleen de dev-server geeft een gewone URL; de build een data-URL, en die
+    // mag `fetch` niet lezen (connect-src 'self').
+    if (!url.startsWith('data:')) return new Uint8Array(await (await fetch(url)).arrayBuffer())
+    return Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0))
+  }
+}
 
 let _pdfWorkerReady = false
 const _ensurePdfWorker = () => {
@@ -23,7 +41,10 @@ const _ensurePdfWorker = () => {
 export async function laadPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
   _ensurePdfWorker()
   // pdf.js neemt de buffer over; een kopie houdt het origineel bruikbaar.
-  return pdfjsLib.getDocument({data: new Uint8Array(data.slice(0)), isEvalSupported: false}).promise
+  return pdfjsLib.getDocument({
+    data: new Uint8Array(data.slice(0)), isEvalSupported: false,
+    WasmFactory: MeegebundeldeWasm, useWorkerFetch: false,
+  }).promise
 }
 
 /** De tekstlaag per pagina in paginacoördinaten (oorsprong linksboven, schaal

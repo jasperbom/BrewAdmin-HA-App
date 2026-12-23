@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.65] — 2026-12-23
+
+### PDF-lezer bijgewerkt
+
+- `pdfjs-dist` van 3.11 naar 5.4: het bekende lek waarmee een kwaadaardige PDF
+  code kon uitvoeren is dicht (het riskante deel stond al uit). In de onderdelen
+  die de app gebruikt zijn geen bekende lekken meer.
+- Facturen, uitbetalingsverslagen en scans zien er hetzelfde uit en leveren
+  dezelfde tekst; ook scans in JPEG 2000, JBIG2 en faxformaat.
+- De app is ruim 1 MB kleiner.
+
+---
+
 ## [1.13.64] — 2026-12-23
 
 ### Bier vrijgeven na een afgekeurde sluitcontrole

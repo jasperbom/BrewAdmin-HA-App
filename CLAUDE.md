@@ -892,7 +892,7 @@ werkruimtes, het **tweede menu** de pagina's van de gekozen werkruimte.
 | Build tool | Vite 5.4.10 with `vite-plugin-singlefile` |
 | Styling | Tailwind CSS 3.4.14 |
 | Excel | SheetJS (xlsx 0.20.3) |
-| PDF | pdfjs-dist 3.11.174 (lezen, factuur-scan, tekenen in het inkoopwerkblad); jsPDF 3 + html2canvas (genereren — mail-bijlagen, het batchdossier, factuurfoto's als één PDF) |
+| PDF | pdfjs-dist 5.4.296, legacy-build (`utils/pdfText.ts`; de JPEG 2000-decoder `openjpeg.wasm` gaat als data-URL mee — zonder blijft zo'n scan leeg; controleer bij een upgrade ook JBIG2: vanaf 5.4.624 is dat eveneens een los wasm-bestand) (lezen, factuur-scan, tekenen in het inkoopwerkblad); jsPDF 3 + html2canvas (genereren — mail-bijlagen, het batchdossier, factuurfoto's als één PDF) |
 | Backend | Python 3.12 (stdlib only, no pip dependencies) |
 | Container | Docker, multi-stage (node:20-alpine → python:3.12-alpine) |
 | Deployment | Home Assistant addon via ingress (port 8099) |
@@ -2051,7 +2051,9 @@ De computed `btwBetaaldePerioden` (memo in `pages/admin/AdministratiePage.tsx`, 
 - Optimistic locking + atomaire commit: `X-Data-Version`-conflictdetectie op `/api/data`; multi-key writes via `POST /api/commit` (client bundelt saves per event-tick automatisch)
 - CSP headers: strict `default-src 'none'` policy; `script-src` noemt het eigen
   inline script met zijn sha256-hash (`_csp_voor`, bij elke start uit index.html)
-  — geen `'unsafe-inline'` en geen inline `onclick=` in documenten of layouts
+  — geen `'unsafe-inline'` en geen inline `onclick=` in documenten of layouts.
+  `'wasm-unsafe-eval'` staat er alleen voor de scandecoder van pdf.js; nooit
+  `'unsafe-eval'` of `blob:` in `script-src`
 - Proxy's laten alleen door wat de app gebruikt: `_proxy_subpad_ok` (geen `..`,
   `//`, `%`), `_WC_TOEGESTAAN` per methode, `_bf_patch_toegestaan`, en
   `HA_ALLOWED_SERVICES` met per service de velden. Een nieuwe aanroep hoort eerst

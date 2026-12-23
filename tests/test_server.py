@@ -7506,7 +7506,8 @@ class TestHardening:
         csp = srv._csp_voor(html)
         verwacht = base64.b64encode(hashlib.sha256(b'let a = 1\nlet b').digest()).decode()
         script = next(d for d in csp.split('; ') if d.startswith('script-src'))
-        assert script == f"script-src 'sha256-{verwacht}'"
+        # Naast de hash alleen het compileren van wasm (de scandecoder van pdf.js).
+        assert script == f"script-src 'sha256-{verwacht}' 'wasm-unsafe-eval'"
 
     def test_csp_zonder_script_valt_terug(self):
         assert "script-src 'unsafe-inline'" in srv._csp_voor(b'<html></html>')
