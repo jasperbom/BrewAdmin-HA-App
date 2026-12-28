@@ -11,7 +11,7 @@ import { useStore, bfGetBatches, bfPatchBatch, haGetState, API_BASE, _fetchedKey
 import { wcVoorraadLijst, gewijzigdeVoorraad, pushWcVoorraad, metGepushteVoorraad, volgendeVoorraadPoging, vergeetGepushteVoorraad, WC_VOORRAAD_WACHT_MS } from './utils/wcVoorraad'
 import type { WcVoorraadRegel } from './utils/wcVoorraad'
 import { WC_AFGEBROKEN_STATUSSEN } from './utils/wcImport'
-import { openBestellingReserveringen, drukNaarBar } from './utils/calculations'
+import { openBestellingReserveringen, drukNaarBar, ACCIJNS_STANDAARD } from './utils/calculations'
 import { beschikbaarVoorAfvulling as beschikbaarNaPicks } from './utils/beschikbaarheid'
 import { merchGereserveerd } from './utils/merch'
 import { maakAppIcoon } from './utils/icoon'
@@ -177,7 +177,7 @@ function App() {
   const [archief, setArchief] = useStore('voorraad_archief');
   const [geslotenBieren, setGeslotenBieren] = useStore('voorraad_gesloten_bieren', []);
   const [archiefIngeklapt, setArchiefIngeklapt] = useStore('voorraad_archief_ingeklapt', false);
-  const [accijnsInst, setAccijnsInst] = useStore('accijns_instellingen', {tarief_per_hl_abv:7.51,tarief_per_hl:24.17});
+  const [accijnsInst, setAccijnsInst] = useStore('accijns_instellingen', {...ACCIJNS_STANDAARD});
   const [logo, setLogo] = useStore('app_logo', null);
   const [factuurLogo, setFactuurLogo] = useStore('factuur_logo', null);
   const [appName, setAppName] = useStore('app_name', '');
@@ -2577,7 +2577,7 @@ function App() {
     setFactuurCounter({jaar:0,nr:0}); setHaInst({enabled: false, sensors: []});
     setColdcrashInst({enabled: false, target_temp: 2, ramp_per_uur: 1});
     setPlanningInst({conditioneren_dagen: 14});
-    setAccijnsInst({tarief_per_hl_abv:7.51,tarief_per_hl:24.17});
+    setAccijnsInst({...ACCIJNS_STANDAARD});
     setBankKoppelingen({}); setBankSaldi({}); setBankTransacties([]); setBankAfschriften([]); setJaarafsluitingen([]);
     setHaccpSchoonmaakTaken([]); setHaccpSchoonmaakLog([]);
     setHaccpCcpDefinities(DEFAULT_CCP_DEFINITIES); setHaccpCcpMetingen([]);

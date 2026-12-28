@@ -14,7 +14,7 @@
 // oude backup wordt zo alsnog gemigreerd).
 
 import type { AccijnsInst } from '../types'
-import { accijnsCalc, tariefVoorDatum, accijnsMaandGesloten } from './calculations'
+import { accijnsVoorLiters, accijnsMaandGesloten } from './calculations'
 import { t } from '../i18n'
 
 export interface InternGebruikInvoer {
@@ -81,9 +81,7 @@ export const migreerInternGebruik = (inv: InternGebruikInvoer): InternGebruikRes
     // Tarief van het belastbare feit (de verbruiksdatum). Is die maand al
     // aangegeven, dan komt het record in de lopende maand — een ingediende
     // aangifte mag achteraf niet veranderen — met de echte datum erbij.
-    const tarief = tariefVoorDatum(inv.accijnsInst || null, datum)
-    const eff: AccijnsInst = { ...(inv.accijnsInst || {}), tarief_per_hl_plato: tarief.r3 }
-    const bedrag = accijnsCalc(liter, abv, tarief.r1, tarief.r2, eff, plato)
+    const { bedrag, grondslag } = accijnsVoorLiters(liter, abv, plato || 0, inv.accijnsInst, datum)
     const maandDicht = accijnsMaandGesloten(datum, inv.accijnsAangiftes || [])
     accijns.push({
       id: nieuwId(accijns),
@@ -95,6 +93,7 @@ export const migreerInternGebruik = (inv: InternGebruikInvoer): InternGebruikRes
       aantal,
       liter,
       abv,
+      ...grondslag,
       accijns: bedrag,
       totaal_accijns: bedrag,
       datum: maandDicht ? inv.vandaag : datum,

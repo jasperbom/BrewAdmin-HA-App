@@ -30,7 +30,10 @@ import { bfTest, wcTestCreds, mailTestApi, mailSendApi, mollieTestApi, _WC_PING,
 import { SCAN_MODELLEN, modelNaam } from '../utils/claudeScan'
 import Modal from '../components/ui/Modal'
 import { logAudit } from '../utils/audit'
-import { berekenAccijnsImpact, AccijnsImpactResult, evalAccijnsFormule } from '../utils/calculations'
+import {
+  berekenAccijnsImpact, AccijnsImpactResult, evalAccijnsFormule, tariefVoorDatum, heeftOudMinimum, metJuistMinimum,
+  ACCIJNS_STANDAARD, ACCIJNS_OUD_MINIMUM, TARIEF_LOOPT_DOOR_VANAF,
+} from '../utils/calculations'
 import { checkIntegriteit } from '../utils/integriteit'
 import { herstelOpties, pasHerstelToe, HERSTEL_AUDIT_SOORT } from '../utils/integriteitHerstel'
 import { fmt, fmtAmt, fmtD, tod } from '../utils/format'
@@ -68,8 +71,8 @@ const BEWAKING_VELDEN: Array<{sleutel: keyof typeof BEWAKING_DEFAULTS, label: st
 // Bewerkbare rij in de "Tarieven per jaar"-tabel. Houdt een eigen draft-state
 // bij zodat de gebruiker waardes kan wijzigen, de impact kan bekijken, en pas
 // dán kan opslaan. Impact-knop is enabled zodra de draft afwijkt van entry.
-const JaarRow = ({entry, uitslagenInJaar, onSave, onDelete, onImpact}: {
-  entry: any, uitslagenInJaar: number,
+const JaarRow = ({entry, looptDoor, uitslagenInJaar, onSave, onDelete, onImpact}: {
+  entry: any, looptDoor: boolean, uitslagenInJaar: number,
   onSave: (patch: any) => void,
   onDelete: () => void,
   onImpact: (patch: any) => void,
@@ -110,7 +113,10 @@ const JaarRow = ({entry, uitslagenInJaar, onSave, onDelete, onImpact}: {
   const cell = 'border border-gray-200 rounded px-2 py-1 text-sm w-20 t-input';
   return (
     <tr className="border-b border-gray-100">
-      <td className="px-2 py-2 font-medium">{entry.jaar}</td>
+      <td className="px-2 py-2 font-medium">
+        {entry.jaar}
+        {looptDoor && <span className="block text-xs font-normal text-gray-500 whitespace-nowrap">{t('settings_excise_en_verder')}</span>}
+      </td>
       <td className="px-2 py-2"><input type="number" step="0.01" value={draft.tarief_per_hl_abv}
         onChange={(e: any) => setDraft((d: any) => ({...d, tarief_per_hl_abv: e.target.value}))}
         className={cell} /></td>
@@ -605,8 +611,8 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
   const [newGnCode, setNewGnCode] = React.useState('');
   const [newGnNaam, setNewGnNaam] = React.useState('');
   const [tarieven, setTarieven] = React.useState({
-    tarief_per_hl_abv: String(accijnsInst?.tarief_per_hl_abv ?? 7.51),
-    tarief_per_hl:     String(accijnsInst?.tarief_per_hl     ?? 24.17),
+    tarief_per_hl_abv: String(accijnsInst?.tarief_per_hl_abv ?? ACCIJNS_STANDAARD.tarief_per_hl_abv),
+    tarief_per_hl:     String(accijnsInst?.tarief_per_hl     ?? ACCIJNS_STANDAARD.tarief_per_hl),
   });
   const [saved, setSaved] = React.useState(false);
   const [customFormulaEnabled, setCustomFormulaEnabled] = React.useState(accijnsInst?.customFormulaEnabled || false);
@@ -638,7 +644,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
     try {
       // Zelfde veilige evaluator + parameterset (incl. plato) als de echte
       // berekening in accijnsCalc — zo kan de preview niet afwijken van runtime.
-      const result = evalAccijnsFormule(formula, { liter: 100, abv: 5, hl: 1, r1: 7.51, r2: 24.17, plato: 12 });
+      const result = evalAccijnsFormule(formula, { liter: 100, abv: 5, hl: 1, r1: ACCIJNS_STANDAARD.tarief_per_hl_abv, r2: ACCIJNS_STANDAARD.tarief_per_hl, plato: 12 });
       if (typeof result !== 'number' || isNaN(result)) throw new Error('geen getal');
       setFormulaError('');
       return true;
@@ -664,11 +670,11 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
 
   const resetTarieven = () => {
     setTariefFout('');
-    setTarieven({tarief_per_hl_abv:'7.51', tarief_per_hl:'24.17'});
+    setTarieven({tarief_per_hl_abv: String(ACCIJNS_STANDAARD.tarief_per_hl_abv), tarief_per_hl: String(ACCIJNS_STANDAARD.tarief_per_hl)});
     setCustomFormulaEnabled(false);
     setCustomFormula('');
     setFormulaError('');
-    setAccijnsInst((prev: any) => ({...(prev || {}), tarief_per_hl_abv:7.51, tarief_per_hl:24.17, customFormulaEnabled:false, customFormula:''}));
+    setAccijnsInst((prev: any) => ({...(prev || {}), ...ACCIJNS_STANDAARD, customFormulaEnabled:false, customFormula:''}));
     logAudit(auditLog, setAuditLog, {entiteit:'Instelling', entiteit_id:0, actie:'gewijzigd', omschrijving:'Accijnstarieven gereset naar standaard'});
     setSaved(true);
     setTimeout(()=>setSaved(false), 2000);
@@ -697,13 +703,21 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
     ? [...accijnsInst.tarieven_historie].sort((a: any, b: any) => Number(b.jaar) - Number(a.jaar))
     : [];
 
-  const huidigJaarTarief = (jaar: number) => {
-    const e = historieLijst.find((x: any) => Number(x.jaar) === jaar);
-    return {
-      r1: Number(e?.tarief_per_hl_abv ?? accijnsInst?.tarief_per_hl_abv ?? 7.51),
-      r2: Number(e?.tarief_per_hl ?? accijnsInst?.tarief_per_hl ?? 24.17),
-      r3: e?.tarief_per_hl_plato ?? accijnsInst?.tarief_per_hl_plato,
-    };
+  // Het tarief van vandaag, en waar het vandaan komt.
+  const tariefNu = tariefVoorDatum(accijnsInst, tod());
+  // Vanaf dit jaar bepalen de regels per jaar het tarief, niet meer het algemene.
+  const eersteDoorlopendJaar = historieLijst.map((x: any) => Number(x.jaar))
+    .filter((j: number) => j >= TARIEF_LOOPT_DOOR_VANAF).sort((a: number, b: number) => a - b)[0];
+  const looptDoor = (jaar: number) => jaar >= TARIEF_LOOPT_DOOR_VANAF
+    && !historieLijst.some((x: any) => Number(x.jaar) === jaar + 1);
+
+  // Het minimum van vóór 1.13.77 (24,17) op het juiste bedrag zetten. Geboekte
+  // accijns staat vast op het record en verandert hier niet door.
+  const herstelMinimum = () => {
+    setAccijnsInst((prev: any) => metJuistMinimum(prev));
+    setTarieven((tv: any) => Number(tv.tarief_per_hl) === ACCIJNS_OUD_MINIMUM
+      ? {...tv, tarief_per_hl: String(ACCIJNS_STANDAARD.tarief_per_hl)} : tv);
+    logAudit(auditLog, setAuditLog, {entiteit:'Instelling', entiteit_id:0, actie:'gewijzigd', omschrijving:`Accijns: minimum per hL ${ACCIJNS_OUD_MINIMUM} → ${ACCIJNS_STANDAARD.tarief_per_hl}`});
   };
 
   const saveHistorieEntry = (entry: any) => {
@@ -725,7 +739,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
   };
 
   const openImpact = (jaar: number, nieuwTarief: {tarief_per_hl_abv: number, tarief_per_hl: number, tarief_per_hl_plato?: number}, nogOpslaan: boolean) => {
-    const oud = huidigJaarTarief(jaar);
+    const oud = tariefVoorDatum(accijnsInst, `${jaar}-01-01`);
     const resultaat = berekenAccijnsImpact(acc, bat, accijnsInst, jaar, nieuwTarief, accijnsAangiftes);
     setImpactModal({jaar, oudTarief: {r1: oud.r1, r2: oud.r2, r3: oud.r3}, nieuwTarief, resultaat, nogOpslaan});
   };
@@ -3422,6 +3436,20 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
         <p className="text-sm text-gray-500 mb-4">
           {t('settings_excise_formula_label')}: <code className="bg-gray-100 px-1 rounded">max(hL × ABV% × tarief1, hL × tarief2)</code>
         </p>
+        <p className="text-sm text-gray-700 mb-2">
+          {t('settings_excise_nu_geldt')
+            .replace('{r1}', fmtAmt(tariefNu.r1)).replace('{r2}', fmtAmt(tariefNu.r2))
+            .replace('{bron}', tariefNu.entry ? t('settings_excise_bron_jaar').replace('{j}', String(tariefNu.entry.jaar)) : t('settings_excise_bron_algemeen'))}
+        </p>
+        {eersteDoorlopendJaar && (
+          <p className="text-sm text-gray-500 mb-2">{t('settings_excise_vanaf_jaar').replace('{j}', String(eersteDoorlopendJaar))}</p>
+        )}
+        {heeftOudMinimum(accijnsInst) && (
+          <div role="status" className="mb-4 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-orange-800">
+            <p className="mb-2">{t('settings_excise_oud_minimum')}</p>
+            <Btn v="secondary" s="sm" onClick={herstelMinimum}>{t('settings_excise_oud_minimum_knop')}</Btn>
+          </div>
+        )}
         <div className="flex flex-col gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -3478,6 +3506,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
             {saved && <span className="text-sm text-green-600 font-medium">{t('settings_excise_saved')}</span>}
           </div>
           <PaginaMelding tekst={tariefFout} onSluit={() => setTariefFout('')} />
+          <p className="text-xs text-gray-500">{t('settings_excise_afronding')}</p>
         </div>
       </div>
 
@@ -3508,7 +3537,7 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
                   const uitslagenInJaar = (acc || []).filter((a: any) =>
                     String(a?.datum || '').slice(0, 4) === String(e.jaar)).length;
                   return (
-                    <JaarRow key={e.jaar} entry={e} uitslagenInJaar={uitslagenInJaar}
+                    <JaarRow key={e.jaar} entry={e} looptDoor={looptDoor(Number(e.jaar))} uitslagenInJaar={uitslagenInJaar}
                       onSave={(patch: any) => saveHistorieEntry(patch)}
                       onDelete={() => deleteHistorieEntry(Number(e.jaar))}
                       onImpact={(patch: any) => openImpact(Number(e.jaar), patch, false)} />
@@ -3533,14 +3562,14 @@ function InstellingenPage({accijnsInst, setAccijnsInst, log, setLog, doExport, d
               <label className="block text-xs text-gray-500 mb-0.5">€/hL×ABV%</label>
               <input aria-label={`€/hL×ABV%`} type="number" step="0.01" value={jaarForm.tarief_per_hl_abv}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, tarief_per_hl_abv: e.target.value}))}
-                placeholder="7.51"
+                placeholder={String(ACCIJNS_STANDAARD.tarief_per_hl_abv)}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-0.5">€/hL</label>
               <input aria-label={`€/hL`} type="number" step="0.01" value={jaarForm.tarief_per_hl}
                 onChange={(e: any) => setJaarForm((f: any) => ({...f, tarief_per_hl: e.target.value}))}
-                placeholder="24.17"
+                placeholder={String(ACCIJNS_STANDAARD.tarief_per_hl)}
                 className="border border-gray-300 rounded px-2 py-1.5 text-sm w-20 t-input" />
             </div>
             <div>

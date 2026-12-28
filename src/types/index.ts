@@ -929,11 +929,10 @@ export interface AccijnsInst {
   tarief_per_hl_plato?: number
   customFormulaEnabled?: boolean
   customFormula?: string
-  // Historische tarieven per jaar. Als een batch in jaar X is gebrouwen en er
-  // een entry met `jaar=X` bestaat, worden die tarieven gebruikt. Anders
-  // fallback op het root-level `tarief_per_hl_abv`/`tarief_per_hl`. Zo kun je
-  // tariefwijzigingen (incl. retro-correcties) transparant beheren zonder
-  // historische berekeningen te breken.
+  // Tarieven per jaar, op de datum van de uitslag. Een regel vanaf 2027 loopt
+  // door tot het volgende jaar in de lijst; een oudere regel geldt alleen voor
+  // dat jaar. Daarbuiten geldt het root-level `tarief_per_hl_abv`/
+  // `tarief_per_hl` (`tariefVoorDatum` in utils/calculations.ts).
   tarieven_historie?: AccijnsTariefJaar[]
 }
 
@@ -1018,6 +1017,11 @@ export interface AccijnsRecord {
   liter?: number
   totaal_liter?: number
   abv?: number
+  /** Het percentage waarmee gerekend is (naar beneden op één decimaal, zoals
+   * de Douane) en de accijns per hL daarbij. Ontbreken op boekingen van vóór
+   * 1.13.77 en bij een eigen formule: die zijn niet afgerond. */
+  abv_accijns?: number
+  accijns_per_hl?: number
   accijns?: number
   totaal_accijns?: number
   datum?: string

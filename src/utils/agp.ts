@@ -14,7 +14,7 @@ import type {
   AccijnsRecord, AccijnsInst, AccijnsAangifte, VoorraadLog, VerliesRegistratie,
 } from '../types'
 import {
-  accijnsCalc, tariefVoorDatum, voorraadPerLocatie, voorraadPerLocatieRaw,
+  accijnsVoorLiters, voorraadPerLocatie, voorraadPerLocatieRaw,
   getAgpLocatie, accijnsMaandGesloten, TANK_STATUSSEN, tankAccijnsWaarde,
 } from './calculations'
 import { fmt, tod } from './format'
@@ -134,9 +134,7 @@ export const uitslagAccijns = (
   if (liter <= 0) return 0
   const abv = Number((batch as any)?.ABV || 0)
   const plato = Number((batch as any)?.platogehalte || 0)
-  const tar = tariefVoorDatum(accijnsInst, uitslagDatum)
-  const eff: AccijnsInst = { ...(accijnsInst || {}), tarief_per_hl_plato: tar.r3 }
-  return accijnsCalc(liter, abv, tar.r1, tar.r2, eff, plato)
+  return accijnsVoorLiters(liter, abv, plato, accijnsInst, uitslagDatum).bedrag
 }
 
 /** Mag een verplaatsing (of uitslag) op deze datum geboekt worden?
@@ -281,6 +279,7 @@ export const bouwVerplaatsing = (
     verpakking_type: afv?.verpakking_type || '',
     liter,
     abv: Number((batch as any)?.ABV || 0),
+    ...accijnsVoorLiters(liter, Number((batch as any)?.ABV || 0), Number((batch as any)?.platogehalte || 0), ctx.accijnsInst, invoer.datum).grondslag,
     accijns,
     totaal_accijns: accijns,
     datum: invoer.datum,

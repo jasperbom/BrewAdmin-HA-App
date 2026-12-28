@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 
 ---
 
+## [1.13.77] — 2026-12-28
+
+### Accijnstarief 2027
+
+- **Minimum per hL:** de standaard is nu € 26,13 in plaats van € 24,17. Volgens de
+  tarievenlijst van de Belastingdienst geldt dat minimum sinds 2024 ook voor het
+  verlaagde tarief. Staat er nog € 24,17, dan meldt Instellingen → Financieel dat,
+  met een knop om het goed te zetten. Het scheelt alleen bij bier tot en met 3,4%.
+- **Afronden zoals de Douane:** het alcoholpercentage gaat naar beneden op één
+  decimaal (6,27% telt als 6,2%). De maandaangifte telt per alcoholpercentage alles
+  bij elkaar op en rondt dat af op hele liters; het verschil staat als aparte regel
+  bij de maand. Geldt voor nieuwe boekingen, wat al geboekt is blijft gelijk. Een
+  eigen formule rekent zonder afronding.
+- **Tarief per jaar loopt door:** een regel vanaf 2027 geldt tot het volgende jaar in
+  de lijst. Een regel van vóór 2027 geldt alleen voor dat jaar, zoals altijd.
+- Instellingen toont welk tarief er nu geldt en waar het vandaan komt.
+- De accijns bij een recept gebruikt het tarief van het lopende jaar.
+
+---
+
 ## [1.13.76] — 2026-12-23
 
 ### PDF-lezer bijgewerkt

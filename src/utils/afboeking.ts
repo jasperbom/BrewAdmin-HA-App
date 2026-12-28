@@ -12,7 +12,7 @@
 // negatief aantal, dus een bijboeking) en levert evenmin een boeking op.
 
 import type { AccijnsInst, AccijnsRecord, Afboeking } from '../types'
-import { accijnsCalc, tariefVoorDatum } from './calculations'
+import { accijnsVoorLiters } from './calculations'
 
 /**
  * Alleen een echte vermissing (positief aantal) uit de AGP is accijnsplichtig.
@@ -78,9 +78,7 @@ export const bouwAfboekingAccijnsRecord = (
   const plato = Number(batch?.platogehalte || 0)
   // Tarief van het belastbare feit: de onttrekking aan de schorsingsregeling
   // (de afboekdatum), niet de brouwdatum.
-  const tarief = tariefVoorDatum(accijnsInst || null, afboeking?.datum)
-  const eff: AccijnsInst = { ...(accijnsInst || {}), tarief_per_hl_plato: tarief.r3 }
-  const bedrag = accijnsCalc(liter, abv, tarief.r1, tarief.r2, eff, plato)
+  const { bedrag, grondslag } = accijnsVoorLiters(liter, abv, plato, accijnsInst, afboeking?.datum)
 
   return {
     id: nieuwId,
@@ -92,6 +90,7 @@ export const bouwAfboekingAccijnsRecord = (
     aantal,
     liter,
     abv,
+    ...grondslag,
     accijns: bedrag,
     totaal_accijns: bedrag,
     datum: afboeking.datum,

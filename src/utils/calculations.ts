@@ -180,7 +180,44 @@ export const evalAccijnsFormule = (expr: string, vars: Record<string, number>): 
   return result
 }
 
-export const accijnsCalc = (L: number, abv: number, r1 = 7.51, r2 = 24.17, inst: AccijnsInst | null = null, plato?: number): number => {
+// Standaardtarief: het verlaagde tarief voor kleine zelfstandige brouwerijen
+// (Tarievenlijst accijns, Belastingdienst). Het minimum per hL is voor het
+// normale en het verlaagde tarief hetzelfde. Tot en met 1.13.76 stond hier
+// 24,17 (92,5% van het minimum); wie dat nog in zijn instellingen heeft krijgt
+// er in Instellingen een melding bij (`heeftOudMinimum`).
+export const ACCIJNS_STANDAARD = { tarief_per_hl_abv: 7.51, tarief_per_hl: 26.13 }
+export const ACCIJNS_OUD_MINIMUM = 24.17
+
+const isOudMinimum = (v: unknown): boolean => Number(v) === ACCIJNS_OUD_MINIMUM
+
+/** Staat het oude standaardminimum nog in de tarieven (algemeen of per jaar)? */
+export const heeftOudMinimum = (inst: AccijnsInst | null | undefined): boolean =>
+  isOudMinimum(inst?.tarief_per_hl)
+  || (Array.isArray(inst?.tarieven_historie) && inst.tarieven_historie.some(x => isOudMinimum(x?.tarief_per_hl)))
+
+/** Zet elk oud standaardminimum op het juiste; andere bedragen blijven staan. */
+export const metJuistMinimum = (inst: AccijnsInst | null | undefined): AccijnsInst => ({
+  ...(inst || {}),
+  ...(isOudMinimum(inst?.tarief_per_hl) ? { tarief_per_hl: ACCIJNS_STANDAARD.tarief_per_hl } : {}),
+  ...(Array.isArray(inst?.tarieven_historie) ? {
+    tarieven_historie: inst.tarieven_historie.map(x =>
+      isOudMinimum(x?.tarief_per_hl) ? { ...x, tarief_per_hl: ACCIJNS_STANDAARD.tarief_per_hl } : x),
+  } : {}),
+})
+
+/** Het alcoholpercentage waarover de Douane rekent: een gedeelte van een
+ * volumeprocent naar beneden afgerond op één decimaal (6,27 → 6,2). De kleine
+ * marge vangt een berekende 5,9999999 op, dat is gewoon 6,0. */
+export const abvVoorAccijns = (abv: unknown): number =>
+  Math.floor((Number(abv) || 0) * 10 + 1e-6) / 10
+
+/** `onafgerond` = met het alcoholpercentage zoals het binnenkomt, voor
+ * boekingen van vóór de afronding (zie `berekenAccijnsImpact`). Een eigen
+ * formule krijgt altijd het onafgeronde percentage. */
+export const accijnsCalc = (
+  L: number, abv: number, r1 = ACCIJNS_STANDAARD.tarief_per_hl_abv, r2 = ACCIJNS_STANDAARD.tarief_per_hl,
+  inst: AccijnsInst | null = null, plato?: number, opts: { onafgerond?: boolean } = {}
+): number => {
   const liter = L; const hl = L / 100
   if (inst?.customFormulaEnabled && inst?.customFormula) {
     try {
@@ -190,22 +227,27 @@ export const accijnsCalc = (L: number, abv: number, r1 = 7.51, r2 = 24.17, inst:
   }
   // Plato-tarief: als ingesteld en Plato beschikbaar, bereken ook op basis van Plato
   const r3 = inst?.tarief_per_hl_plato
-  const abvBased = hl * (abv || 0) * r1
+  const abvBased = hl * (opts.onafgerond ? (abv || 0) : abvVoorAccijns(abv)) * r1
   const baseBased = hl * r2
   const platoBased = (r3 && plato) ? hl * plato * r3 : 0
   return Math.max(abvBased, baseBased, platoBased)
 }
 
-// Zoekt het geldende tarief voor een (brouw)datum. Kijkt eerst in
-// `tarieven_historie` op jaar; anders fallback op het root-level tarief. Zo
-// blijven historische berekeningen correct als je het tarief van een ouder
-// jaar later nog wijzigt.
+// Een jaartarief vanaf dit jaar loopt door tot het volgende jaar in de lijst.
+// Een regel van vóór dit jaar geldt alleen voor dat jaar zelf: toen vulde het
+// algemene tarief de jaren ertussen, en dat mag niet met terugwerkende kracht
+// veranderen.
+export const TARIEF_LOOPT_DOOR_VANAF = 2027
+
+// Zoekt het geldende tarief voor een datum: het tarief van dat jaar in
+// `tarieven_historie`, anders het laatste doorlopende jaar ervoor, anders het
+// algemene (root-level) tarief.
 export const tariefVoorDatum = (
   inst: AccijnsInst | null | undefined,
   datum: string | undefined | null
 ): {r1: number, r2: number, r3: number | undefined, entry?: AccijnsTariefJaar} => {
-  const defR1 = inst?.tarief_per_hl_abv ?? 7.51
-  const defR2 = inst?.tarief_per_hl ?? 24.17
+  const defR1 = inst?.tarief_per_hl_abv ?? ACCIJNS_STANDAARD.tarief_per_hl_abv
+  const defR2 = inst?.tarief_per_hl ?? ACCIJNS_STANDAARD.tarief_per_hl
   const defR3 = inst?.tarief_per_hl_plato
   if (!datum || !Array.isArray(inst?.tarieven_historie) || inst.tarieven_historie.length === 0) {
     return {r1: defR1, r2: defR2, r3: defR3}
@@ -213,12 +255,33 @@ export const tariefVoorDatum = (
   const jaar = new Date(datum).getFullYear()
   if (!jaar || isNaN(jaar)) return {r1: defR1, r2: defR2, r3: defR3}
   const entry = inst.tarieven_historie.find(x => Number(x.jaar) === jaar)
+    || inst.tarieven_historie
+      .filter(x => Number(x.jaar) >= TARIEF_LOOPT_DOOR_VANAF && Number(x.jaar) < jaar)
+      .sort((a, b) => Number(b.jaar) - Number(a.jaar))[0]
   if (!entry) return {r1: defR1, r2: defR2, r3: defR3}
   return {
     r1: Number(entry.tarief_per_hl_abv) || defR1,
     r2: Number(entry.tarief_per_hl) || defR2,
     r3: entry.tarief_per_hl_plato ?? defR3,
     entry,
+  }
+}
+
+/** De accijns over `liter` op één datum, plus wat een nieuw accijnsrecord
+ * daarvan vastlegt: het percentage en het bedrag per hL waarmee gerekend is.
+ * Daarmee kan de maandaangifte de hoeveelheid per soort afronden
+ * (`accijnsMaandTotaal`). Bij een eigen formule blijven die velden weg: die
+ * hoeft niet per hL te rekenen, dus daar valt niets af te ronden. */
+export const accijnsVoorLiters = (
+  liter: number, abv: number, plato: number, accijnsInst: AccijnsInst | null | undefined, datum?: string
+): { bedrag: number; grondslag: { abv_accijns?: number; accijns_per_hl?: number } } => {
+  const tar = tariefVoorDatum(accijnsInst, datum)
+  const eff: AccijnsInst = { ...(accijnsInst || {}), tarief_per_hl_plato: tar.r3 }
+  const bedrag = accijnsCalc(liter, abv, tar.r1, tar.r2, eff, plato)
+  if (eff.customFormulaEnabled && eff.customFormula) return { bedrag, grondslag: {} }
+  return {
+    bedrag,
+    grondslag: { abv_accijns: abvVoorAccijns(abv), accijns_per_hl: accijnsCalc(100, abv, tar.r1, tar.r2, eff, plato) },
   }
 }
 
@@ -349,7 +412,10 @@ export const berekenAccijnsImpact = (
     // Plato-tarief, dat anders stilletjes op 0 zou vallen).
     const plato = Number(batch?.platogehalte || 0)
     const oud = Number(r?.accijns ?? r?.totaal_accijns ?? 0)
-    const nieuw = accijnsCalc(liter, abv, nieuwTarief.tarief_per_hl_abv, nieuwTarief.tarief_per_hl, eff, plato)
+    // Op dezelfde manier afgerond als de boeking zelf: dit rapport laat alleen
+    // het verschil in tarief zien, niet dat van de afronding.
+    const nieuw = accijnsCalc(liter, abv, nieuwTarief.tarief_per_hl_abv, nieuwTarief.tarief_per_hl, eff, plato,
+      { onafgerond: r?.abv_accijns === undefined || r?.abv_accijns === null })
     const verschil = nieuw - oud
     const aangegeven = accijnsMaandGesloten(datum, accijnsAangiftes)
     rijen.push({
