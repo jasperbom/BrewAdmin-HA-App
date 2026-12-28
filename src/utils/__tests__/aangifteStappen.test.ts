@@ -5,7 +5,7 @@ import {
   koppelingVoor, betalingKandidaten, enigVoorstel, btwPeriodeCijfers, btwJaarCijfers,
   btwActievePerioden, btwRij, btwRijen, accijnsRijen, sorteerRijen, telVraagtActie,
   stapSleutel, stapNaamSleutel, bedragSleutel, subRegel, actieSleutel, pilVoor, leesAangifteDoel,
-  wcOrdersInBereik, accijnsVanRecord, accijnsMaandCent,
+  wcOrdersInBereik, accijnsVanRecord, accijnsMaandCent, accijnsMaandTotaal,
   aangifteAlleen, eigenControleVelden,
 } from '../aangifteStappen'
 import type { BtwStappenBron, AangifteRij } from '../aangifteStappen'
@@ -550,6 +550,31 @@ describe('accijns: stap per maand', () => {
   it('accijnsMaandCent rondt de som één keer af (zoals bij indienen)', () => {
     expect(accijnsMaandCent([{ accijns: 0.004 }, { accijns: 0.004 }])).toBe(1)
     expect(accijnsMaandCent([])).toBe(0)
+  })
+
+  describe('accijnsMaandTotaal: hoeveelheid per alcoholpercentage op hele liters', () => {
+    const rec = (liter: number, abv: number, perHl: number, datum = '2027-01-10') =>
+      ({ datum, liter, abv_accijns: abv, accijns_per_hl: perHl, accijns: liter * perHl / 100 })
+    it('telt eerst op en rondt dan pas af', () => {
+      // 40 × 0,33 L = 13,2 L → 13 L × € 46,26 per hL = € 6,01 (los afgerond zou elk flesje 0 zijn).
+      const r = accijnsMaandTotaal(Array.from({ length: 40 }, () => rec(0.33, 6, 46.26)))
+      expect(r).toEqual({ cent: 601, afrondingCent: -10 })
+    })
+    it('houdt elk alcoholpercentage apart, ook onder het minimum', () => {
+      // 10,4 → 10 L en 10,4 → 10 L; samen genomen zou het 21 L zijn.
+      expect(accijnsMaandTotaal([rec(10.4, 2.5, 26.13), rec(10.4, 3, 26.13)]).cent).toBe(Math.round(20 * 26.13))
+    })
+    it('laat oude boekingen zonder grondslag staan zoals ze zijn', () => {
+      expect(accijnsMaandTotaal([{ datum: '2026-12-10', liter: 0.33, abv: 6.27, accijns: 0.16 }])).toEqual({ cent: 16, afrondingCent: 0 })
+    })
+    it('rondt een jaartotaal per maand af', () => {
+      const jan = [rec(10.4, 6, 46.26)], feb = [rec(10.4, 6, 46.26, '2027-02-10')]
+      // Per maand 10 L; het jaar ineens zou 21 L geven.
+      expect(accijnsMaandCent([...jan, ...feb])).toBe(Math.round(20 * 46.26))
+    })
+    it('rondt een halve liter naar boven', () => {
+      expect(accijnsMaandCent(Array.from({ length: 50 }, () => rec(0.33, 6, 100)))).toBe(1700)
+    })
   })
 
   it('accijnsVanRecord leest ook het oude veld', () => {

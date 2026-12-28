@@ -551,13 +551,45 @@ export interface AccijnsStappenBron {
 /** Accijns van één record (oude records: `totaal_accijns`). */
 export const accijnsVanRecord = (a: any): number => Number(a?.accijns ?? a?.totaal_accijns ?? 0) || 0
 
+export interface AccijnsMaandTotaal {
+  /** Het bedrag van de aangifte, in centen. */
+  cent: number
+  /** Het deel daarvan dat uit de afronding op hele liters komt. */
+  afrondingCent: number
+}
+
 /**
- * Het maandtotaal in centen, zoals het bij indienen wordt vastgelegd: de som
- * van de records, één keer afgerond (dezelfde berekening als het oude
- * `setAangifteStatus`, zodat lijst, detail en ingediend bedrag gelijk zijn).
+ * Het maandtotaal, zoals het bij indienen wordt vastgelegd. De Douane telt per
+ * soort alles met hetzelfde alcoholpercentage bij elkaar op en rondt die
+ * hoeveelheid af op 0,01 hL, dus op hele liters. Dat kan pas over de hele
+ * maand: per boeking afgerond zou één flesje nul liter zijn. Alleen boekingen
+ * met `accijns_per_hl` (vanaf 1.13.77) doen mee; oudere tellen zoals ze geboekt
+ * zijn. Boekingen uit meer maanden (het jaartotaal) ronden per maand af.
  */
+export const accijnsMaandTotaal = (records: readonly any[] | null | undefined): AccijnsMaandTotaal => {
+  let som = 0
+  const soorten = new Map<string, { liter: number; perHl: number; accijns: number }>()
+  for (const a of records || []) {
+    const accijns = accijnsVanRecord(a)
+    som += accijns
+    const perHl = Number(a?.accijns_per_hl)
+    if (!(perHl > 0)) continue
+    const sleutel = `${accijnsMaandKey(a?.datum)}|${a?.abv_accijns}|${perHl.toFixed(4)}`
+    const g = soorten.get(sleutel) || { liter: 0, perHl, accijns: 0 }
+    g.liter += Number(a?.liter ?? a?.totaal_liter ?? 0) || 0
+    g.accijns += accijns
+    soorten.set(sleutel, g)
+  }
+  let afronding = 0
+  // De kleine marge: een som van kommagetallen kan nét onder de halve liter uitkomen.
+  for (const g of soorten.values()) afronding += Math.round(g.liter + 1e-6) * g.perHl / 100 - g.accijns
+  const cent = toCent(som + afronding)
+  return { cent, afrondingCent: cent - toCent(som) }
+}
+
+/** Alleen het bedrag van `accijnsMaandTotaal` (lijst, detail en ingediend bedrag zijn zo gelijk). */
 export const accijnsMaandCent = (records: readonly any[] | null | undefined): number =>
-  toCent((records || []).reduce((s: number, a: any) => s + accijnsVanRecord(a), 0))
+  accijnsMaandTotaal(records).cent
 
 const lokaleIso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`

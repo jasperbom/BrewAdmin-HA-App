@@ -123,6 +123,8 @@ describe('bouwVerplaatsing', () => {
     expect(r.accijns).toBeCloseTo(1.7844, 3)
     expect(r.accijnsRecord).toMatchObject({ id: 8, bron: 'verplaatsing', verplaatsing_id: 7, betaald: false, abv: 6 })
     expect(r.accijnsRecord?.liter).toBeCloseTo(3.96, 4)
+    expect(r.accijnsRecord?.abv_accijns).toBe(6)
+    expect(r.accijnsRecord?.accijns_per_hl).toBeCloseTo(6 * 7.51, 6)
     expect(r.logRegel).toMatchObject({ id: 9, type: 'uitslaan', afvulling_id: 10, hoeveelheid: 12, eenheid: 'stuks' })
     expect(r.logRegel?.referentie).toBe('AGP → Proeflokaal')
     expect(r.omschrijving).toContain('AGP → Proeflokaal')

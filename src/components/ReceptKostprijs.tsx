@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { t } from '../i18n'
 import { fmt, fmtQty } from '../utils/format'
+import { abvVoorAccijns } from '../utils/calculations'
 import { VERLIES_BRONNEN } from '../utils/constants'
 import SectionHeader from './ui/SectionHeader'
 import {
@@ -372,7 +373,7 @@ const ReceptKostprijs: React.FC<ReceptKostprijsProps> = ({
                   : acc.grondslag === 'minimum' ? 'recipe_cost_excise_min'
                   : acc.grondslag === 'formule' ? 'recipe_cost_excise_formula'
                   : 'recipe_cost_excise_abv')
-                  .replace('{abv}', fmtQty(acc.abv, 1))
+                  .replace('{abv}', fmtQty(abvVoorAccijns(acc.abv), 1))
                   .replace('{plato}', fmtQty(acc.plato, 1))
                   .replace('{r}', eur3(acc.grondslag === 'minimum' ? acc.r2 : acc.r1))}
                 {' '}{t('recipe_cost_excise_note')}

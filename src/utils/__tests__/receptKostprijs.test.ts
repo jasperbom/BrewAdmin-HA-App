@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { ingredientPrijs, gemiddeldVerlies, receptKostprijs, kostprijsPerEenheid, receptAccijns } from '../receptKostprijs'
 import { verpakkingMix } from '../verpakkingKosten'
 
@@ -341,9 +341,9 @@ describe('receptAccijns', () => {
   })
 
   it('valt bij een licht bier terug op het minimumtarief', () => {
-    // 0,01 × 2 × 7,51 = €0,150 is lager dan het minimum 0,01 × 24,17 = €0,242
+    // 0,01 × 2 × 7,51 = €0,150 is lager dan het minimum 0,01 × 26,13 = €0,261
     const a = receptAccijns({ABV: 2})
-    expect(a.perLiter).toBeCloseTo(0.2417, 4)
+    expect(a.perLiter).toBeCloseTo(0.2613, 4)
     expect(a.grondslag).toBe('minimum')
   })
 
@@ -362,6 +362,17 @@ describe('receptAccijns', () => {
     }
     expect(receptAccijns({ABV: 8.1}, inst, '2024-05-01').r1).toBe(7.51)
     expect(receptAccijns({ABV: 8.1}, inst, '2026-05-01').r1).toBe(9)
+  })
+
+  it('rekent zonder datum met het tarief van het lopende jaar', () => {
+    vi.useFakeTimers()
+    try {
+      const inst = {tarief_per_hl_abv: 7.51, tarief_per_hl: 26.13, tarieven_historie: [{jaar: 2027, tarief_per_hl_abv: 7.71, tarief_per_hl: 26.13}]}
+      vi.setSystemTime(new Date(2026, 11, 31, 12))
+      expect(receptAccijns({ABV: 6}, inst).r1).toBe(7.51)
+      vi.setSystemTime(new Date(2027, 0, 1, 12))
+      expect(receptAccijns({ABV: 6}, inst).r1).toBe(7.71)
+    } finally { vi.useRealTimers() }
   })
 
   it('rekent niets zonder ABV en zonder Plato', () => {

@@ -11,20 +11,67 @@ import {
   registreerTankReiniging, laatsteTankReiniging,
   berekenVoorcalcVoorAfvulling, agpValueAt, agpOverzicht, berekenAccijnsImpact,
   lotKostenVoorRegel, batchRegelKosten, accijnsVoorKostprijs,
+  abvVoorAccijns, accijnsVoorLiters, heeftOudMinimum, metJuistMinimum,
   abvBalling, schatABV, vasteKostenVoorBatch, tankAccijnsWaarde,
 } from '../calculations'
 
 describe('accijnsCalc', () => {
   it('neemt het maximum van ABV- en basistarief', () => {
-    // 100 L à 6% ABV: 1 hl × 6 × 7,51 = 45,06 > 1 hl × 24,17
+    // 100 L à 6% ABV: 1 hl × 6 × 7,51 = 45,06 > 1 hl × 26,13
     expect(accijnsCalc(100, 6)).toBeCloseTo(45.06, 2)
-    // Laag alcohol: basistarief wint (1 hl × 24,17 > 1 × 2 × 7,51)
-    expect(accijnsCalc(100, 2)).toBeCloseTo(24.17, 2)
+    // Laag alcohol: basistarief wint (1 hl × 26,13 > 1 × 2 × 7,51)
+    expect(accijnsCalc(100, 2)).toBeCloseTo(26.13, 2)
+  })
+  // Voorbeelden uit de Tarievenlijst accijns van 1 januari 2027 (verlaagd tarief).
+  it('geeft de voorbeelden uit de tarievenlijst van 2027', () => {
+    expect(accijnsCalc(35000, 5, 7.71, 26.13)).toBeCloseTo(13492.50, 2)
+    expect(accijnsCalc(10000, 7, 7.71, 26.13)).toBeCloseTo(5397, 2)
+    expect(accijnsCalc(10000, 2.5, 7.71, 26.13)).toBeCloseTo(2613, 2)
+    // Tot en met 3,3% het minimum, daarboven het tarief per procent.
+    expect(accijnsCalc(100, 3.3, 7.71, 26.13)).toBeCloseTo(26.13, 4)
+    expect(accijnsCalc(100, 3.4, 7.71, 26.13)).toBeCloseTo(3.4 * 7.71, 4)
+  })
+  it('rekent met het alcoholpercentage naar beneden op één decimaal', () => {
+    expect(accijnsCalc(100, 6.27, 7.71, 26.13)).toBeCloseTo(6.2 * 7.71, 6)
+    expect(accijnsCalc(100, 6.27, 7.71, 26.13, null, undefined, {onafgerond: true})).toBeCloseTo(6.27 * 7.71, 6)
+  })
+  it('geeft een eigen formule het onafgeronde percentage', () => {
+    const inst: any = {customFormulaEnabled: true, customFormula: 'hl * abv * r1'}
+    expect(accijnsCalc(100, 6.27, 10, 0, inst)).toBeCloseTo(62.7, 6)
   })
   it('betrekt het Plato-tarief wanneer ingesteld', () => {
     const inst: any = {tarief_per_hl_plato: 4}
     // 1 hl × 15°P × 4 = 60 > ABV- en basisvariant
     expect(accijnsCalc(100, 6, 7.51, 24.17, inst, 15)).toBeCloseTo(60, 2)
+  })
+})
+
+describe('abvVoorAccijns', () => {
+  it('rondt af naar beneden, zonder een heel tiende te verliezen', () => {
+    expect([6.27, 6.29, 6.2, 5.99999999, 0, undefined].map(abvVoorAccijns)).toEqual([6.2, 6.2, 6.2, 6, 0, 0])
+    // Elk percentage met één decimaal blijft precies zichzelf.
+    for (let i = 0; i <= 200; i++) expect(abvVoorAccijns(i / 10)).toBe(i / 10)
+  })
+})
+
+describe('oud standaardminimum (24,17)', () => {
+  const inst: any = {
+    tarief_per_hl_abv: 7.51, tarief_per_hl: 24.17, customFormula: 'x',
+    tarieven_historie: [{jaar: 2026, tarief_per_hl_abv: 7.51, tarief_per_hl: 24.17}, {jaar: 2027, tarief_per_hl_abv: 7.71, tarief_per_hl: 26.13}],
+  }
+  it('herkent het in het algemene tarief en in een jaarregel', () => {
+    expect(heeftOudMinimum(inst)).toBe(true)
+    expect(heeftOudMinimum({...inst, tarief_per_hl: 26.13})).toBe(true)
+    expect(heeftOudMinimum({tarief_per_hl: 25})).toBe(false)
+    expect(heeftOudMinimum(null)).toBe(false)
+  })
+  it('zet alleen dat bedrag goed en laat de rest staan', () => {
+    const r = metJuistMinimum(inst)
+    expect(heeftOudMinimum(r)).toBe(false)
+    expect(r).toMatchObject({tarief_per_hl_abv: 7.51, tarief_per_hl: 26.13, customFormula: 'x'})
+    expect(r.tarieven_historie!.map(x => [x.jaar, x.tarief_per_hl_abv, x.tarief_per_hl])).toEqual([[2026, 7.51, 26.13], [2027, 7.71, 26.13]])
+    expect(metJuistMinimum({tarief_per_hl: 25})).toEqual({tarief_per_hl: 25})
+    expect(inst.tarief_per_hl).toBe(24.17)
   })
 })
 
@@ -39,7 +86,36 @@ describe('tariefVoorDatum', () => {
   it('valt terug op het root-tarief zonder jaar-entry of datum', () => {
     expect(tariefVoorDatum(inst, '2026-06-01')).toMatchObject({r1: 8, r2: 25})
     expect(tariefVoorDatum(inst, null)).toMatchObject({r1: 8, r2: 25})
-    expect(tariefVoorDatum(null, '2026-06-01')).toMatchObject({r1: 7.51, r2: 24.17})
+    expect(tariefVoorDatum(null, '2026-06-01')).toMatchObject({r1: 7.51, r2: 26.13})
+  })
+  it('laat een jaartarief vanaf 2027 doorlopen tot het volgende jaar in de lijst', () => {
+    const door: any = {...inst, tarieven_historie: [
+      {jaar: 2030, tarief_per_hl_abv: 9, tarief_per_hl: 27},
+      {jaar: 2027, tarief_per_hl_abv: 7.71, tarief_per_hl: 26.13},
+      {jaar: 2024, tarief_per_hl_abv: 7, tarief_per_hl: 23},
+    ]}
+    expect(['2026-12-31', '2027-01-01', '2028-06-01', '2029-12-31', '2030-01-01', '2035-01-01'].map(d => tariefVoorDatum(door, d).r1))
+      .toEqual([8, 7.71, 7.71, 7.71, 9, 9])
+    expect(tariefVoorDatum(door, '2028-06-01').entry?.jaar).toBe(2027)
+  })
+  it('laat een regel van vóór 2027 alleen voor dat jaar gelden', () => {
+    const oud: any = {...inst, tarieven_historie: [{jaar: 2026, tarief_per_hl_abv: 7, tarief_per_hl: 23}]}
+    expect(tariefVoorDatum(oud, '2026-06-01').r1).toBe(7)
+    expect(tariefVoorDatum(oud, '2027-06-01')).toMatchObject({r1: 8, r2: 25})
+  })
+})
+
+describe('accijnsVoorLiters', () => {
+  const inst: any = {tarief_per_hl_abv: 7.51, tarief_per_hl: 26.13, tarieven_historie: [{jaar: 2027, tarief_per_hl_abv: 7.71, tarief_per_hl: 26.13}]}
+  it('geeft het bedrag met de grondslag voor het record', () => {
+    const r = accijnsVoorLiters(33, 6.27, 0, inst, '2027-03-01')
+    expect(r.bedrag).toBeCloseTo(0.33 * 6.2 * 7.71, 8)
+    expect(r.grondslag.abv_accijns).toBe(6.2)
+    expect(r.grondslag.accijns_per_hl).toBeCloseTo(6.2 * 7.71, 8)
+  })
+  it('legt bij een eigen formule geen grondslag vast', () => {
+    const r = accijnsVoorLiters(33, 6.27, 0, {...inst, customFormulaEnabled: true, customFormula: 'liter * 2'}, '2027-03-01')
+    expect(r).toEqual({bedrag: 66, grondslag: {}})
   })
 })
 
@@ -159,6 +235,17 @@ describe('berekenAccijnsImpact — uitslagen in het jaar, niet batches', () => {
     // Plato wint: 1 hl × 20 Plato × 2 = 40 (ABV-tarief zou 1 × 1 × 15 = 15 zijn)
     expect(r.rijen[0].plato).toBe(20)
     expect(r.rijen[0].nieuwAccijns).toBeCloseTo(40, 4)
+  })
+
+  // Hetzelfde tarief voorstellen mag nooit een verschil geven, ook niet door de
+  // afronding die er bij oude boekingen nog niet was.
+  it('laat alleen het verschil in tarief zien, niet dat van de afronding', () => {
+    const recs = [
+      {id: 1, batch_id: 1, datum: '2027-01-05', liter: 100, abv: 6.27, accijns: 6.27 * 10},
+      {id: 2, batch_id: 1, datum: '2027-01-06', liter: 100, abv: 6.27, abv_accijns: 6.2, accijns_per_hl: 62, accijns: 6.2 * 10},
+    ]
+    expect(berekenAccijnsImpact(recs, batches, inst, 2027, {tarief_per_hl_abv: 10, tarief_per_hl: 0}).rijen.map(x => Math.abs(x.verschil) < 1e-9))
+      .toEqual([true, true])
   })
 
   it('slaat records zonder liters over en sorteert op datum', () => {

@@ -2,7 +2,7 @@ import React from 'react'
 import { t } from '../../../i18n'
 import { fmtD } from '../../../utils/format'
 import { toCent } from '../../../utils/centen'
-import { accijnsVanRecord, accijnsMaandCent } from '../../../utils/aangifteStappen'
+import { accijnsVanRecord, accijnsMaandTotaal } from '../../../utils/aangifteStappen'
 import type { Batch, AccijnsRecord, Uitlevering, Afvulling } from '../../../types'
 import { fmtCent } from './onderdelen'
 
@@ -40,14 +40,16 @@ const AccijnsBoekingen: React.FC<AccijnsBoekingenProps> = ({ records, bat, uit, 
   if (!records.length) return <p className="py-3 text-sm text-gray-500">{t('excise_no_records_month')}</p>
 
   const totLiter = records.reduce((s, a) => s + liter(a), 0)
-  const totCent = accijnsMaandCent(records)
+  const { cent: totCent, afrondingCent } = accijnsMaandTotaal(records)
+  // Het percentage waarmee gerekend is; oude boekingen hebben alleen het gemeten percentage.
+  const abvVan = (a: any) => a?.abv_accijns ?? a?.abv
 
   let regels: React.ReactNode
   if (perBatch) {
     const groep = new Map<string, any>()
     for (const a of records as any[]) {
       const k = `${a.batch_id}__${a.batch_nummer || ''}`
-      const g = groep.get(k) || { k, naam: naam(a), batch_id: a.batch_id, batch_nummer: a.batch_nummer, abv: a.abv, gn: gn(a), liter: 0, cent: 0, betaald: true }
+      const g = groep.get(k) || { k, naam: naam(a), batch_id: a.batch_id, batch_nummer: a.batch_nummer, abv: abvVan(a), gn: gn(a), liter: 0, cent: 0, betaald: true }
       g.liter += liter(a)
       g.cent += toCent(accijnsVanRecord(a))
       if (!a.betaald) g.betaald = false
@@ -84,7 +86,7 @@ const AccijnsBoekingen: React.FC<AccijnsBoekingenProps> = ({ records, bat, uit, 
             {a.bron === 'verplaatsing' && <span className="ml-1.5 text-[11px] px-1.5 py-0.5 rounded-full font-semibold bg-blue-100 text-blue-800 align-middle">{t('excise_bron_verplaatsing')}</span>}
           </span>
           <span className="block text-xs text-gray-500 break-words">
-            {[fmtD(a.datum), a.verpakking_type || a.verpakking_naam || '', `${liter(a).toFixed(1)} L`, a.abv ? `${a.abv}% ${t('excise_abv')}` : '', gn(a) !== '—' ? gn(a) : ''].filter(Boolean).join(' · ')}
+            {[fmtD(a.datum), a.verpakking_type || a.verpakking_naam || '', `${liter(a).toFixed(1)} L`, abvVan(a) ? `${abvVan(a)}% ${t('excise_abv')}` : '', gn(a) !== '—' ? gn(a) : ''].filter(Boolean).join(' · ')}
           </span>
         </span>
         <span className="text-sm font-semibold tabular-nums text-gray-900 whitespace-nowrap">{fmtCent(toCent(accijnsVanRecord(a)))}</span>
@@ -95,6 +97,12 @@ const AccijnsBoekingen: React.FC<AccijnsBoekingenProps> = ({ records, bat, uit, 
   return (
     <div>
       <ul className="divide-y divide-gray-100">{regels}</ul>
+      {afrondingCent !== 0 && (
+        <div className="flex items-baseline gap-3 border-t border-gray-100 py-2 text-xs text-gray-600">
+          <span className="flex-1">{t('agf_acc_afronding')}</span>
+          <span className="tabular-nums whitespace-nowrap">{fmtCent(afrondingCent)}</span>
+        </div>
+      )}
       <div className="flex items-baseline gap-3 border-t border-gray-200 pt-2 text-sm">
         <span className="flex-1 font-semibold text-gray-900">{t('excise_month_total')}</span>
         <span className="text-xs text-gray-500 tabular-nums">{totLiter.toFixed(1)} L</span>

@@ -1069,6 +1069,9 @@ en de stand tegen het vastgelegde etiket, wat nog ontbreekt (allergenen,
 brouwerij, verpakking), "overig" is geen etikettekst, ≥ 10 % vol geen THT, tot
 1,2 % vol de ingrediëntenlijst verplicht, nadruk in de ingrediëntenlijst en de
 vinkjes tegen de ingrediënten.
+Het accijnstarief (`calculations.test.ts`): de rekenvoorbeelden uit de tarievenlijst van 2027, het
+alcoholpercentage naar beneden op één decimaal, een jaartarief dat doorloopt, het oude minimum van 24,17; de
+hoeveelheid per alcoholpercentage op hele liters in `aangifteStappen.test.ts`.
 De kas (`kas.test.ts`): alleen betaalde contante bonnen en de creditnota's daarvan, de volgorde
 (betaalmoment → aanmaakmoment → dag), de stand na de beginstand, na een telling en op een peildatum,
 het kasboek met de stand per regel, wat er niet vastgelegd mag worden (meer dan er in zit, vóór de
@@ -1588,6 +1591,18 @@ onderdelen)` — zo doet `receptKostprijs.ts` het al (`kostprijsPerEenheid`),
 sinds v1.12.48 ook de artikelmarge op de productenpagina, en de COGS
 (`berekenCogs`, per uitlevering met de verpakking van díe afvulling).
 
+**Accijnstarief en afronding (1.13.77).** Bron: Tarievenlijst accijns van de
+Belastingdienst. `tariefVoorDatum` kiest het tarief op de datum van de uitslag:
+de regel van dat jaar, anders de laatste regel vanaf `TARIEF_LOOPT_DOOR_VANAF`
+(2027) ervoor, anders het algemene tarief — een regel van vóór 2027 loopt bewust
+niet door, want toen vulde het algemene tarief de jaren ertussen. Het minimum per
+hL (€ 26,13, `ACCIJNS_STANDAARD`) geldt ook voor het verlaagde tarief. De
+Douane rondt het alcoholpercentage naar beneden af op één decimaal
+(`abvVoorAccijns`, in `accijnsCalc`) en de hoeveelheid per alcoholpercentage op
+0,01 hL; dat laatste kan alleen over de hele maand (`accijnsMaandTotaal`), nooit
+per boeking — één flesje zou nul liter zijn. Een nieuw accijnsrecord krijgt
+zijn bedrag én `grondslag` altijd uit `accijnsVoorLiters`.
+
 **Eén batchkostprijs.** `berekenBatchKostprijs` is de enige afleiding van wat
 een batch kost; de batchpagina ("Financieel resultaat"), het batchdossier, de
 productmarges en de COGS lezen hun posten eruit. Ingrediëntkosten lopen via
@@ -1838,7 +1853,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `batch_ingredienten` | array | Koppelingen batch ↔ ingredient |
 | `afvullingen` | array | Afvullingen / releases. `geblokkeerd` (CCP 2 of een afgekeurde houdtest), `in_quarantaine` (tot de vrijgave voor verkoop) en `etiket_volgt` (vrijgegeven, etiket nog niet gecontroleerd) maken een afvulling niet verkoopbaar — `utils/houdtest.ts` zet en wist de laatste twee |
 | `uitslagen` | array | Biervoorraaduitslagen |
-| `accijns` | array | Accijnsrecords |
+| `accijns` | array | Accijnsrecords. `abv_accijns` + `accijns_per_hl` (1.13.77) = het afgeronde alcoholpercentage en het bedrag per hL waarmee gerekend is; ontbreken op oudere boekingen en bij een eigen formule — die ronden nergens af |
 | `verpakkingen` | array | Verpakkingstypen |
 | `onderdelen` | array | Apparatuur-onderdelen |
 | `voorraad_log` | array | Mutatielog ingrediënten én bier: `afvullen`, `uitslaan` (AGP → vrije voorraad, met accijns), `verkoop` (uitlevering aan een klant; vóór v1.12.80 stond een verkoop óók als `uitslaan` gelogd; een teruggedraaide pick krijgt een tegenregel `verkoop` met negatieve hoeveelheid), `afboeking`, `rebrand` |
@@ -1909,7 +1924,7 @@ Key names are alphanumeric + underscore only (enforced by server). All active ke
 | `accijns_aangiftes` | array | Eén record per maand: `{maand: 'JJJJ-MM', status: open\|berekend\|ingediend\|betaald, berekend_datum, berekend_door, reviewer, controle_status, controle_datum, controle_door, bevindingen, zelfde_persoon_akkoord?, ingediend_datum, ingediend_door, bedrag, betaald_datum}`. "Vraag controle aan" zet `berekend`; indienen kan pas na akkoord en legt het maandtotaal vast als `bedrag` (euro's) — dat maakt het matchen van de bankbetaling mogelijk. € 0 ingediend = nihil (afgerond, geen betaling). Betaald via een bankkoppeling (`{soort:'accijns', maandKey}`, transactiedatum) of met de hand met een gekozen datum. Financieel |
 | `btw_tarieven` | array | Actieve BTW-tarieven (bijv. `[0, 9, 21]`) |
 | `ing_types` | array | Ingrediënttypen |
-| `accijns_instellingen` | object | Accijnstarieven |
+| `accijns_instellingen` | object | Accijnstarieven: `tarief_per_hl_abv` + `tarief_per_hl` (minimum) algemeen, en `tarieven_historie` per jaar (zie "Accijnstarief en afronding") |
 | `btw_instellingen` | object | BTW-aangifte-instellingen: `periode` + `standaard_btw` (voorgesteld tarief bij nieuwe artikelen/verkoopregels, default 21% via `standaardBtwPct` in `utils/btw.ts`) + `aangifte_alleen` (alleen een echte `true` telt: geen tweede persoon, de controlestap van BTW en accijns vervalt — `aangifteAlleen` in `utils/aangifteStappen.ts`) |
 | `ing_type_btw` | object | Standaard BTW% per ingrediënttype |
 | `brewery_details` | object | Brouwerijnaam, adres, land (ISO-2), BTW-nr., KvK, PEPPOL-ID/-schema (e-factuur), website (klikbaar logo in mail), `mail_stijl` (`{stijl: thema\|standaard\|craftery, lettertypen_url}` — de opmaak van de klantmails, `utils/mailTemplate.ts`), `mail_uitnodiging` (`{kop, tekst, knop, url}` — "Wist je dat?" met knop in de voet van elke klantmail, `utils/mailUitnodiging.ts`), `factuur_velden` (zichtbaarheid), `factuur_template` (`{html, css}` — eigen factuurlayout, leeg = de ingebouwde standaard uit `utils/factuurTemplate.ts`) en `pakbon_template` (`{html, css}` — eigen pakbonlayout, ook in de picklijst; leeg = de standaard uit `utils/pakbonTemplate.ts`) |

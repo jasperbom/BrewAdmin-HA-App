@@ -21,7 +21,8 @@
 // Puur rekenwerk: geen React, geen opslag.
 
 import { convertEenheid } from './constants'
-import { accijnsCalc, tariefVoorDatum, sgToPlato } from './calculations'
+import { tod } from './format'
+import { accijnsCalc, abvVoorAccijns, tariefVoorDatum, sgToPlato } from './calculations'
 
 const getal = (x: any): number | null => {
   if (x === null || x === undefined || String(x).trim() === '') return null
@@ -478,7 +479,8 @@ export interface ReceptAccijns {
 }
 
 /**
- * De accijns per liter volgens dit recept.
+ * De accijns per liter volgens dit recept, tegen het tarief van `datum`
+ * (standaard vandaag, dus het tarief van het lopende jaar).
  *
  * Het alcoholpercentage komt uit het recept (het doel-ABV), het Plato-gehalte
  * uit het begin-SG. Zonder allebei valt er niets te rekenen: dan zou alleen het
@@ -492,7 +494,7 @@ export interface ReceptAccijns {
 export function receptAccijns(
   recept: any,
   accijnsInst?: any | null,
-  datum?: string,
+  datum: string = tod(),
 ): ReceptAccijns {
   const tar = tariefVoorDatum(accijnsInst, datum)
   const abv = getal(recept?.ABV) ?? 0
@@ -507,7 +509,7 @@ export function receptAccijns(
 
   // Welke grondslag won? Zelfde termen als in `accijnsCalc`.
   const hl = 0.01
-  const abvBased = hl * abv * tar.r1
+  const abvBased = hl * abvVoorAccijns(abv) * tar.r1
   const platoBased = tar.r3 && plato ? hl * plato * tar.r3 : 0
   const grondslag: ReceptAccijns['grondslag'] =
     accijnsInst?.customFormulaEnabled && accijnsInst?.customFormula ? 'formule'
